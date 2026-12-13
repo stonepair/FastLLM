@@ -1,0 +1,11 @@
+{
+  "anthropic": {
+    "unconvertible": "custom tool items at input[5] have no equivalent in anthropic"
+  },
+  "gemini": {
+    "unconvertible": "custom tool items at input[5] have no equivalent in gemini"
+  },
+  "openai_chat": {
+    "unconvertible": "custom tool items at input[5] have no equivalent in openai_chat"
+  }
+}

@@ -1,0 +1,150 @@
+{
+  "anthropic": {
+    "diagnostics": [
+      {
+        "code": "tool_arguments_not_json",
+        "path": "content[2]"
+      }
+    ],
+    "output": {
+      "content": [
+        {
+          "signature": "fastllm-reasoning-v1:none",
+          "thinking": "The user wants weather data.",
+          "type": "thinking"
+        },
+        {
+          "id": "call_1",
+          "input": {
+            "city": "Paris"
+          },
+          "name": "get_weather",
+          "type": "tool_use"
+        },
+        {
+          "id": "call_2",
+          "input": {
+            "_raw": "{\"city\":\"Ber"
+          },
+          "name": "get_weather",
+          "type": "tool_use"
+        }
+      ],
+      "id": "msg_chatcmpl-456",
+      "model": "client-model",
+      "role": "assistant",
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 50
+      }
+    }
+  },
+  "gemini": {
+    "diagnostics": [
+      {
+        "code": "tool_arguments_not_json",
+        "path": "content"
+      }
+    ],
+    "output": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "The user wants weather data.",
+                "thought": true,
+                "thoughtSignature": "fastllm-reasoning-v1:none"
+              },
+              {
+                "functionCall": {
+                  "args": {
+                    "city": "Paris"
+                  },
+                  "id": "call_1",
+                  "name": "get_weather"
+                }
+              },
+              {
+                "functionCall": {
+                  "args": {
+                    "_raw": "{\"city\":\"Ber"
+                  },
+                  "id": "call_2",
+                  "name": "get_weather"
+                }
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "client-model",
+      "responseId": "chatcmpl-456",
+      "usageMetadata": {
+        "candidatesTokenCount": 50,
+        "promptTokenCount": 100,
+        "totalTokenCount": 150
+      }
+    }
+  },
+  "openai_responses": {
+    "diagnostics": [],
+    "output": {
+      "created_at": 0,
+      "error": null,
+      "id": "resp_chatcmpl-456",
+      "incomplete_details": null,
+      "instructions": null,
+      "model": "client-model",
+      "object": "response",
+      "output": [
+        {
+          "id": "rs_1",
+          "summary": [
+            {
+              "text": "The user wants weather data.",
+              "type": "summary_text"
+            }
+          ],
+          "type": "reasoning"
+        },
+        {
+          "arguments": "{\"city\":\"Paris\"}",
+          "call_id": "call_1",
+          "id": "fc_2",
+          "name": "get_weather",
+          "status": "completed",
+          "type": "function_call"
+        },
+        {
+          "arguments": "{\"city\":\"Ber",
+          "call_id": "call_2",
+          "id": "fc_3",
+          "name": "get_weather",
+          "status": "completed",
+          "type": "function_call"
+        }
+      ],
+      "previous_response_id": null,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 100,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 50,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 150
+      }
+    }
+  }
+}

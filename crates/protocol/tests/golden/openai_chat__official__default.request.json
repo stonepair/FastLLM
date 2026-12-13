@@ -1,0 +1,69 @@
+{
+  "anthropic": {
+    "diagnostics": [
+      {
+        "code": "max_tokens_defaulted",
+        "path": "max_tokens"
+      }
+    ],
+    "output": {
+      "max_tokens": 8192,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Hello!",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model",
+      "system": "You are a helpful assistant."
+    }
+  },
+  "gemini": {
+    "diagnostics": [],
+    "output": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Hello!"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {},
+      "systemInstruction": {
+        "parts": [
+          {
+            "text": "You are a helpful assistant."
+          }
+        ]
+      }
+    }
+  },
+  "openai_responses": {
+    "diagnostics": [],
+    "output": {
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Hello!",
+              "type": "input_text"
+            }
+          ],
+          "role": "user",
+          "type": "message"
+        }
+      ],
+      "instructions": "You are a helpful assistant.",
+      "model": "upstream-model",
+      "store": false
+    }
+  }
+}

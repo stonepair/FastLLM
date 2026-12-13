@@ -1,0 +1,11 @@
+{
+  "anthropic": {
+    "unconvertible": "audio input at messages[1].content[2] cannot be converted"
+  },
+  "gemini": {
+    "unconvertible": "audio input at messages[1].content[2] cannot be converted"
+  },
+  "openai_responses": {
+    "unconvertible": "audio input at messages[1].content[2] cannot be converted"
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "anthropic": {
+    "diagnostics": [
+      {
+        "code": "response_item_dropped",
+        "path": "output[0]"
+      }
+    ],
+    "output": {
+      "content": [
+        {
+          "text": "The attributes of an ancient brown dragon include...",
+          "type": "text"
+        }
+      ],
+      "id": "msg_resp_67ccf4c55fc48190b71bd0463ad3306d09504fb6872380d7",
+      "model": "client-model",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "input_tokens": 18307,
+        "output_tokens": 348
+      }
+    }
+  },
+  "gemini": {
+    "diagnostics": [
+      {
+        "code": "response_item_dropped",
+        "path": "output[0]"
+      }
+    ],
+    "output": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "The attributes of an ancient brown dragon include..."
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "client-model",
+      "responseId": "resp_67ccf4c55fc48190b71bd0463ad3306d09504fb6872380d7",
+      "usageMetadata": {
+        "candidatesTokenCount": 348,
+        "promptTokenCount": 18307,
+        "totalTokenCount": 18655
+      }
+    }
+  },
+  "openai_chat": {
+    "diagnostics": [
+      {
+        "code": "response_item_dropped",
+        "path": "output[0]"
+      }
+    ],
+    "output": {
+      "choices": [
+        {
+          "finish_reason": "stop",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": "The attributes of an ancient brown dragon include...",
+            "refusal": null,
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 0,
+      "id": "chatcmpl-resp_67ccf4c55fc48190b71bd0463ad3306d09504fb6872380d7",
+      "model": "client-model",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 348,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens": 18307,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 18655
+      }
+    }
+  }
+}

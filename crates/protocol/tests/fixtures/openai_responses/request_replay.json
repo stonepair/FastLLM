@@ -1,0 +1,48 @@
+{
+  "model": "gpt-6.2-astra",
+  "instructions": "You are terse.",
+  "input": [
+    {"role": "user", "content": "What's the weather in Paris?"},
+    {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "Use metric units."}]},
+    {
+      "type": "reasoning",
+      "id": "rs_01",
+      "summary": [{"type": "summary_text", "text": "Need to call the weather tool."}],
+      "encrypted_content": "gAAAAABo-opaque-blob"
+    },
+    {"type": "function_call", "id": "fc_01", "call_id": "call_01", "name": "get_weather", "arguments": "{\"city\":\"Paris\"}", "status": "completed"},
+    {"type": "function_call_output", "call_id": "call_01", "output": "15C"},
+    {"type": "custom_tool_call", "call_id": "call_02", "name": "sql", "input": "SELECT 1"},
+    {"type": "custom_tool_call_output", "call_id": "call_02", "output": [{"type": "input_text", "text": "1"}]},
+    {
+      "type": "message",
+      "id": "msg_01",
+      "role": "assistant",
+      "status": "completed",
+      "content": [{"type": "output_text", "text": "It is 15C.", "annotations": []}]
+    },
+    {"role": "user", "content": [
+      {"type": "input_image", "image_url": "https://example.com/cat.png", "detail": "high"},
+      {"type": "input_file", "file_id": "file-abc"},
+      {"type": "input_text", "text": "And this?"}
+    ]},
+    {"type": "item_reference", "id": "msg_00"},
+    {"type": "web_search_call", "id": "ws_01", "status": "completed"}
+  ],
+  "tools": [
+    {"type": "function", "name": "get_weather", "parameters": {"type": "object"}, "strict": true},
+    {"type": "custom", "name": "sql", "format": {"type": "grammar", "syntax": "lark", "definition": "start: /.+/"}},
+    {"type": "web_search", "search_context_size": "low"}
+  ],
+  "tool_choice": {"type": "function", "name": "get_weather"},
+  "reasoning": {"effort": "high", "summary": "auto"},
+  "text": {"format": {"type": "json_schema", "name": "w", "schema": {"type": "object"}}, "verbosity": "low"},
+  "include": ["reasoning.encrypted_content"],
+  "store": false,
+  "stream": true,
+  "max_output_tokens": 2048,
+  "service_tier": "ultrafast",
+  "parallel_tool_calls": false,
+  "safety_identifier": "user-123",
+  "prompt_cache_key": "pk-1"
+}

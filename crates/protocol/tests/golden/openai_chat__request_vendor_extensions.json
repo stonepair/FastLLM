@@ -1,0 +1,254 @@
+{
+  "anthropic": {
+    "diagnostics": [
+      {
+        "code": "unknown_field_dropped",
+        "path": "chat_template_kwargs"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "enable_thinking"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "thinking"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "top_k"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "messages[1].prefix"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "messages[2].content[0].cache_control"
+      },
+      {
+        "code": "reasoning_effort_unknown",
+        "path": "reasoning_effort"
+      },
+      {
+        "code": "thinking_dropped",
+        "path": "messages[1].content[0]"
+      },
+      {
+        "code": "max_tokens_defaulted",
+        "path": "max_tokens"
+      },
+      {
+        "code": "json_object_as_schema",
+        "path": "output_format"
+      }
+    ],
+    "output": {
+      "max_tokens": 8192,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Solve 2+2",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        },
+        {
+          "content": [
+            {
+              "text": "4",
+              "type": "text"
+            }
+          ],
+          "role": "assistant"
+        },
+        {
+          "content": [
+            {
+              "text": "Again",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model",
+      "output_config": {
+        "format": {
+          "schema": {
+            "type": "object"
+          },
+          "type": "json_schema"
+        }
+      },
+      "stop_sequences": [
+        "STOP"
+      ],
+      "tool_choice": {
+        "type": "any"
+      }
+    }
+  },
+  "gemini": {
+    "diagnostics": [
+      {
+        "code": "unknown_field_dropped",
+        "path": "chat_template_kwargs"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "enable_thinking"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "thinking"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "top_k"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "messages[1].prefix"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "messages[2].content[0].cache_control"
+      },
+      {
+        "code": "reasoning_effort_unknown",
+        "path": "reasoning_effort"
+      }
+    ],
+    "output": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Solve 2+2"
+            }
+          ],
+          "role": "user"
+        },
+        {
+          "parts": [
+            {
+              "text": "2 plus 2 is 4.",
+              "thought": true
+            },
+            {
+              "text": "4"
+            }
+          ],
+          "role": "model"
+        },
+        {
+          "parts": [
+            {
+              "text": "Again"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "responseMimeType": "application/json",
+        "stopSequences": [
+          "STOP"
+        ]
+      }
+    }
+  },
+  "openai_responses": {
+    "diagnostics": [
+      {
+        "code": "unknown_field_dropped",
+        "path": "chat_template_kwargs"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "enable_thinking"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "thinking"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "top_k"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "messages[1].prefix"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "messages[2].content[0].cache_control"
+      },
+      {
+        "code": "reasoning_effort_unknown",
+        "path": "reasoning_effort"
+      },
+      {
+        "code": "stop_sequences_dropped",
+        "path": "stop"
+      }
+    ],
+    "output": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Solve 2+2",
+              "type": "input_text"
+            }
+          ],
+          "role": "user",
+          "type": "message"
+        },
+        {
+          "id": "rs_1",
+          "summary": [
+            {
+              "text": "2 plus 2 is 4.",
+              "type": "summary_text"
+            }
+          ],
+          "type": "reasoning"
+        },
+        {
+          "content": [
+            {
+              "annotations": [],
+              "text": "4",
+              "type": "output_text"
+            }
+          ],
+          "role": "assistant",
+          "type": "message"
+        },
+        {
+          "content": [
+            {
+              "text": "Again",
+              "type": "input_text"
+            }
+          ],
+          "role": "user",
+          "type": "message"
+        }
+      ],
+      "model": "upstream-model",
+      "store": false,
+      "text": {
+        "format": {
+          "type": "json_object"
+        }
+      }
+    }
+  }
+}

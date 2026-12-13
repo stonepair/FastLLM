@@ -1,0 +1,19 @@
+{
+  "input": [
+    {
+      "content": [
+        {
+          "text": "what is in this file?",
+          "type": "input_text"
+        },
+        {
+          "detail": "auto",
+          "file_url": "https://www.berkshirehathaway.com/letters/2024ltr.pdf",
+          "type": "input_file"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "gpt-6.2-astra"
+}

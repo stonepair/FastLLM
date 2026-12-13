@@ -1,0 +1,13 @@
+{
+  "input": "What are the attributes of an ancient brown dragon?",
+  "model": "gpt-6.2-astra",
+  "tools": [
+    {
+      "max_num_results": 20,
+      "type": "file_search",
+      "vector_store_ids": [
+        "vs_1234567890"
+      ]
+    }
+  ]
+}

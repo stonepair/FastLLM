@@ -1,0 +1,9 @@
+{
+  "input": "What was a positive news story from today?",
+  "model": "gpt-6.2-astra",
+  "tools": [
+    {
+      "type": "web_search_preview"
+    }
+  ]
+}

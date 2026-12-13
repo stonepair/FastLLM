@@ -1,0 +1,28 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {"text": "I should check the weather.", "thought": true},
+          {"functionCall": {"name": "get_weather", "args": {"city": "Paris"}}, "thoughtSignature": "CiQB0e2Kb7Zf"}
+        ]
+      },
+      "finishReason": "STOP",
+      "index": 0,
+      "safetyRatings": [{"category": "HARM_CATEGORY_HARASSMENT", "probability": "NEGLIGIBLE"}]
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 1200,
+    "candidatesTokenCount": 30,
+    "totalTokenCount": 1330,
+    "cachedContentTokenCount": 1000,
+    "thoughtsTokenCount": 100,
+    "promptTokensDetails": [{"modality": "TEXT", "tokenCount": 1100}, {"modality": "IMAGE", "tokenCount": 100}],
+    "cacheTokensDetails": [{"modality": "TEXT", "tokenCount": 1000}],
+    "serviceTier": "flex"
+  },
+  "modelVersion": "gemini-3.5-pro",
+  "responseId": "abcXYZ"
+}

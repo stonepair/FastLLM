@@ -1,0 +1,398 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * FastLLM's look: neutral greys and black controls; the logo's blue and
+ * green for state and charts.
+ *
+ * Every colour comes from four ramps drawn from the logo, by OKLCH
+ * lightness (50 lightest … 950 darkest), so each step means the same
+ * thing in every hue:
+ *
+ * - brand blue (#245BFF, hue 265) is step 600: the logo, information
+ *   and the first chart series. Controls (buttons, switches, the active
+ *   page, focus) stay neutral: near-black, near-white in dark mode.
+ * - brand green (#34C759, hue 147) is step 400: success and "working".
+ *   Green is the logo's second colour, so state wears the brand too.
+ * - gray is pure neutral: pages, surfaces and borders carry no hue.
+ * - amber (70) and red (25) are added for warning and error. They are
+ *   placed by the same lightness steps so they sit with the brand hues.
+ *
+ * Every text pairing clears WCAG AA (4.5:1) in both themes; dark mode is
+ * its own steps from the same ramps, not an inversion. Charts use a
+ * fixed order of eight hues (brand blue, brand green first) that passes
+ * colour-blind separation checks; see the chart block below.
+ *
+ * - Depth: two levels, no shadow on the page. The page is a faint grey;
+ *   what you read and work in (tables, lists, inputs, `card`) sits on it
+ *   in white with a light border. Only floating layers cast a shadow.
+ * - Shape: one 6px radius for controls, tables and panels.
+ * - Type: Geist for Latin and figures (tabular in tables), the system's
+ *   Chinese face for CJK, Geist Mono for keys, ids and code.
+ */
+
+@theme inline {
+  --font-sans:
+    "Geist Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Source Han Sans SC", ui-sans-serif, system-ui,
+    sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono:
+    "Geist Mono Variable", ui-monospace, "SFMono-Regular", "Menlo", "Consolas",
+    monospace;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-other: var(--chart-other);
+  --color-chart-8: var(--chart-8);
+  --color-chart-7: var(--chart-7);
+  --color-chart-6: var(--chart-6);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-brand-50: var(--blue-50);
+  --color-brand-100: var(--blue-100);
+  --color-brand-200: var(--blue-200);
+  --color-brand-300: var(--blue-300);
+  --color-brand-400: var(--blue-400);
+  --color-brand-500: var(--blue-500);
+  --color-brand-600: var(--blue-600);
+  --color-brand-700: var(--blue-700);
+  --color-brand-800: var(--blue-800);
+  --color-brand-900: var(--blue-900);
+  --color-brand-950: var(--blue-950);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 2px);
+  --radius-2xl: calc(var(--radius) + 4px);
+  --radius-3xl: calc(var(--radius) + 6px);
+  --radius-4xl: calc(var(--radius) + 8px);
+}
+
+:root {
+  --radius: 6px;
+
+  /* -- Ramps, from the logo ------------------------------------------- */
+
+  /* Brand blue, hue 265. #245BFF is step 600. */
+  --blue-50: #f3f7fe;
+  --blue-100: #e4edff;
+  --blue-200: #c9dbff;
+  --blue-300: #a3c0fe;
+  --blue-400: #729efe;
+  --blue-500: #477cfe;
+  --blue-600: #245bff;
+  --blue-700: #1241df;
+  --blue-800: #0629b8;
+  --blue-900: #02168c;
+  --blue-950: #010957;
+
+  /* Brand green, hue 147. #34C759 is step 400. */
+  --green-50: #e6ffe8;
+  --green-100: #c9fdce;
+  --green-200: #a8f0b0;
+  --green-300: #78db87;
+  --green-400: #34c759;
+  --green-500: #05a23d;
+  --green-600: #058933;
+  --green-700: #026e27;
+  --green-800: #03541d;
+
+  /* Gray: pure neutral, so surfaces and controls carry no hue. */
+  --gray-0: #ffffff;
+  --gray-50: #f8f8f8;
+  --gray-100: #f1f1f1;
+  --gray-150: #e9e9e9;
+  --gray-200: #dcdcdc;
+  --gray-300: #d1d1d1;
+  --gray-400: #a2a2a2;
+  --gray-500: #696969;
+  --gray-600: #555555;
+  --gray-700: #404040;
+  --gray-800: #292929;
+  --gray-900: #181818;
+  --gray-950: #0e0e0e;
+
+  /* Added for state, on the same lightness steps. */
+  --amber-300: #f5b25e;
+  --amber-600: #9c6303;
+  --red-400: #ff6b65;
+  --red-600: #d40824;
+
+  /* -- Roles ---------------------------------------------------------- */
+
+  --background: var(--gray-50);
+  --foreground: var(--gray-900);
+  --card: var(--gray-0);
+  --card-foreground: var(--gray-900);
+  --popover: var(--gray-0);
+  --popover-foreground: var(--gray-900);
+  --secondary: var(--gray-100);
+  --secondary-foreground: var(--gray-900);
+  --muted: var(--gray-100);
+  --muted-foreground: var(--gray-500);
+  /* Hover and selection: a neutral grey. */
+  --accent: var(--gray-100);
+  --accent-foreground: var(--gray-900);
+  --border: var(--gray-150);
+  --input: var(--gray-200);
+
+  /* Controls and the active page: near-black, neutral. */
+  --primary: var(--gray-900);
+  --primary-foreground: #ffffff;
+  --ring: var(--gray-400);
+
+  /* State, never decoration. Text steps clear 4.5:1 on cards. */
+  --success: var(--green-600);
+  --success-foreground: #ffffff;
+  --info: var(--blue-600);
+  --info-foreground: #ffffff;
+  --warning: var(--amber-600);
+  --warning-foreground: #ffffff;
+  --destructive: var(--red-600);
+  --destructive-foreground: #ffffff;
+
+  /*
+   * Charts: one fixed order, brand blue then brand green. Checked with
+   * colour-blind simulation (protan/deutan, OKLab): adjacent pairs at
+   * least ΔE 16 in both themes, the first three distinct as any pair, all
+   * at 3:1 or more on the card. Assign in order; never cycle.
+   */
+  --chart-1: #245bff; /* blue, brand */
+  --chart-2: #01a23d; /* green, brand */
+  --chart-3: #0695b5; /* cyan */
+  --chart-4: #cb8100; /* amber */
+  --chart-5: #d13d91; /* magenta */
+  --chart-6: #e15e03; /* orange */
+  --chart-7: #894ed6; /* violet */
+  --chart-8: #099b8f; /* teal */
+  /* Everything past the named series: a quiet grey, so it recedes
+     behind them. Named in the legend, so it never relies on colour. */
+  --chart-other: var(--gray-300);
+
+  --sidebar: var(--gray-50);
+  --sidebar-foreground: var(--gray-700);
+  --sidebar-primary: var(--gray-900);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--gray-100);
+  --sidebar-accent-foreground: var(--gray-900);
+  --sidebar-border: var(--gray-150);
+  --sidebar-ring: var(--gray-400);
+}
+
+.dark {
+  /* Surfaces: the ink hue, from page (darkest) up to floating layers. */
+  --background: #0e0e0e;
+  --foreground: #f5f5f5;
+  --card: #161616;
+  --card-foreground: #f5f5f5;
+  --popover: #1c1c1c;
+  --popover-foreground: #f5f5f5;
+  --secondary: #262626;
+  --secondary-foreground: #f5f5f5;
+  --muted: #1e1e1e;
+  --muted-foreground: #a5a5a5;
+  --accent: #262626;
+  --accent-foreground: #f5f5f5;
+  --border: #2e2e2e;
+  --input: #3d3d3d;
+
+  /* Controls invert to near-white; state takes lighter steps. */
+  --primary: #f5f5f5;
+  --primary-foreground: var(--gray-950);
+  --ring: #6b6b6b;
+
+  --success: var(--green-400);
+  --success-foreground: var(--gray-950);
+  --info: var(--blue-400);
+  --info-foreground: var(--gray-950);
+  --warning: var(--amber-300);
+  --warning-foreground: var(--gray-950);
+  --destructive: var(--red-400);
+  --destructive-foreground: var(--gray-950);
+
+  /* The same eight hues, stepped for the dark card (OKLCH L 0.62–0.69). */
+  --chart-1: #487cfd;
+  --chart-2: #09b747;
+  --chart-3: #0da9cc;
+  --chart-4: #d48807;
+  --chart-5: #e652a3;
+  --chart-6: #f46601;
+  --chart-7: #a167f1;
+  --chart-8: #0eafa2;
+  --chart-other: #434343;
+
+  --sidebar: #0e0e0e;
+  --sidebar-foreground: #d3d3d3;
+  --sidebar-primary: #f5f5f5;
+  --sidebar-primary-foreground: var(--gray-950);
+  --sidebar-accent: #1e1e1e;
+  --sidebar-accent-foreground: #f5f5f5;
+  --sidebar-border: #2e2e2e;
+  --sidebar-ring: #6b6b6b;
+}
+
+/*
+ * Tinted badges: text in a deep step of a hue on a light wash of it, with
+ * a faint ring (the badge adds `ring-1 ring-inset`). One class per meaning, so a badge never picks a raw hue.
+ * Text clears 4.5:1 on its wash in both themes.
+ *
+ * - success / warning / danger / info: state (status tokens).
+ * - neutral: off, or nothing to say.
+ * - c1…c8: identity only (groups, kinds of action), in the chart order.
+ */
+@utility tone-* {
+  background-color: color-mix(
+    in oklab,
+    --value(--tone-*, [color]) 12%,
+    var(--card)
+  );
+  color: --value(--tone-text-*, [color]);
+  /* The badge draws the ring (ring-1 ring-inset); this is its colour. */
+  --tw-ring-color: color-mix(
+    in oklab,
+    --value(--tone-*, [color]) 30%,
+    transparent
+  );
+}
+
+@theme {
+  /* The wash colour (mid step) and the text colour, light theme. */
+  --tone-success: #029b3a;
+  --tone-text-success: #006e27;
+  --tone-warning: #b07008;
+  --tone-text-warning: #774a03;
+  --tone-danger: #de3b3d;
+  --tone-text-danger: #ac011a;
+  --tone-info: #4275f6;
+  --tone-text-info: #1f4cc8;
+  --tone-neutral: #a2a2a2;
+  --tone-text-neutral: #555555;
+  --tone-c1: #4275f6;
+  --tone-text-c1: #1f4cc8;
+  --tone-c2: #029b3a;
+  --tone-text-c2: #006e27;
+  --tone-c3: #078ead;
+  --tone-text-c3: #06657b;
+  --tone-c4: #b07008;
+  --tone-text-c4: #774a03;
+  --tone-c5: #d13d91;
+  --tone-text-c5: #a2006a;
+  --tone-c6: #cf5604;
+  --tone-text-c6: #953b01;
+  --tone-c7: #955be3;
+  --tone-text-c7: #6f2fb7;
+  --tone-c8: #0b9488;
+  --tone-text-c8: #036961;
+}
+
+/* Dark theme: a stronger wash and a light step for the text. */
+.dark {
+  --tone-text-success: #82dd8e;
+  --tone-text-warning: #feb354;
+  --tone-text-danger: #ffaba3;
+  --tone-text-info: #a8c4fe;
+  --tone-text-neutral: #d3d3d3;
+  --tone-text-c1: #a8c4fe;
+  --tone-text-c2: #82dd8e;
+  --tone-text-c3: #45d7ff;
+  --tone-text-c4: #feb354;
+  --tone-text-c5: #ffa3cf;
+  --tone-text-c6: #ffae89;
+  --tone-text-c7: #ceb5ff;
+  --tone-text-c8: #22e1d0;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    /* Geist's slashed zero and single-storey a read better in ids. */
+    font-feature-settings: "ss01";
+  }
+  /* The signed-in pages scroll inside their main area (see AppLayout),
+     not the window: menus and dialogs lock the window's scroll and add a
+     margin for a scrollbar it never shows, which would only shift it. */
+  body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  /* Figures line up in every table and stat. */
+  table,
+  [data-slot="card-title"] {
+    font-variant-numeric: tabular-nums;
+  }
+  code,
+  kbd,
+  samp,
+  pre {
+    @apply font-mono;
+  }
+}
+
+/* Outside the layers, so these win over the `overflow-y-auto` utility
+   on the scroll area. */
+/* The page's scrollbar: thin and quiet, on a clear track, so it does
+   not draw a grey bar down the window's edge. */
+#main-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent)
+    transparent;
+}
+/* While a sheet or dialog is open the page cannot scroll anyway; hide
+   its scrollbar so none shows beside a floating sheet. The gutter is
+   kept (scrollbar-gutter: stable), so nothing moves. */
+body[data-scroll-locked] #main-scroll {
+  overflow-y: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

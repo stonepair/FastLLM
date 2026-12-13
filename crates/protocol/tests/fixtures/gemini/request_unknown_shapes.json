@@ -1,0 +1,10 @@
+{
+  "contents": [
+    {"parts": [{"text": "hi"}]},
+    {"role": "critic", "parts": [{"hologram": {"x": 1}}]}
+  ],
+  "generationConfig": {"thinkingConfig": {"thinkingLevel": "LUDICROUS"}},
+  "toolConfig": {"functionCallingConfig": {"mode": "SOMETIMES"}},
+  "serviceTier": "turbo",
+  "brandNewParam": true
+}

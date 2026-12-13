@@ -1,0 +1,483 @@
+//! `/api/admin/prices` and `/api/admin/price-catalog`: what each model
+//! costs.
+//!
+//! Token prices are integer micro-USD per million tokens on the wire, the
+//! same as in the database. Every change reloads the billing snapshot
+//! before responding and is audited.
+
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use fastllm_core::pricing::{Extras, Price, PriceTier, ServiceTierPrice};
+use fastllm_protocol::relay::ServiceTier;
+use serde::{Deserialize, Serialize};
+
+use super::error::store_error;
+use super::{Admin, AdminError, audit, snapshot};
+use crate::state::AppState;
+
+/// A model's price. Token prices are micro-USD per million tokens.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ModelPrice {
+    model: String,
+    input: i64,
+    output: i64,
+    /// `null`: cache reads cost the input price.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_read: Option<i64>,
+    /// `null`: cache writes cost the input price.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_write: Option<i64>,
+    /// Cache writes with long retention (Anthropic 1 hour, OpenAI 12
+    /// hours). `null`: they cost the cache write price.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_write_long: Option<i64>,
+    /// Flat micro-USD per request, added to the token cost.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    per_request: Option<i64>,
+    /// Long-context tiers of the standard prices. Omitted on `PUT`: none.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    tiers: Option<Vec<ModelPriceTier>>,
+    /// Prices at `flex`, `priority` and `ultrafast`. A request asking for
+    /// a tier missing here is refused. Omitted on `PUT`: none.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    service_tiers: Option<Vec<ModelServiceTierPrice>>,
+    /// Anthropic fast mode: every token price times this, in parts per
+    /// million (2 000 000 is 2x). `null`: fast requests are refused.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    fast_ratio: Option<i64>,
+    /// Audio input, audio output and cached audio, per million tokens.
+    /// `null`: the text price.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    input_audio: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    output_audio: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_read_audio: Option<i64>,
+    /// Reasoning tokens; `null`: the output price.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    reasoning: Option<i64>,
+    /// micro-USD per web search. `null`: requests that turn web search on
+    /// are refused.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    web_search: Option<i64>,
+    /// Gemini 2.x: one search charge per grounded request.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    web_search_per_request: Option<bool>,
+    /// Where the price comes from. Ignored on `PUT`: a saved price is
+    /// always the administrator's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    source: Option<PriceSource>,
+    /// For a bundled price: whose price list it is from, the maker's own
+    /// API (`openai`, `google`, `dashscope`, …) or the cloud reselling it
+    /// (`bedrock`). Ignored on `PUT`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    price_setter: Option<String>,
+    /// When the model was released (`YYYY-MM-DD` or `YYYY-MM`), when the
+    /// bundled catalog knows; for sorting. Ignored on `PUT`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    release_date: Option<String>,
+    /// What the model can do, when the bundled catalog knows: `vision`,
+    /// `tools`, `reasoning`, `json`, `cache`, `search`, `pdf`, `audio`,
+    /// `video`, in that order. For display only. Ignored on `PUT`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    capabilities: Option<Vec<String>>,
+    /// The model's context window in tokens, when the bundled catalog
+    /// knows. Ignored on `PUT`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional, type = "number"))]
+    max_input_tokens: Option<u64>,
+    /// The most tokens the model writes in one answer, when the bundled
+    /// catalog knows. Ignored on `PUT`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional, type = "number"))]
+    max_output_tokens: Option<u64>,
+}
+
+/// Where a model's price comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PriceSource {
+    /// Set by the administrator, for a model the catalog does not price.
+    Custom,
+    /// Set by the administrator in place of the catalog's price: deleting
+    /// it restores the catalog's.
+    Override,
+    /// The bundled official price, used while the model has no custom one.
+    Builtin,
+}
+
+/// `GET /api/admin/price-catalog`: about the bundled prices.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) struct PriceCatalog {
+    /// Whether models without a custom price are billed at the bundled
+    /// ones (the `builtin_prices` setting).
+    enabled: bool,
+    /// Models it prices.
+    models: u32,
+    /// When the prices were taken from litellm (YYYY-MM-DD).
+    date: String,
+}
+
+/// Prices for a request whose input (uncached + cache read + cache write)
+/// is above `above_tokens`. The highest such tier replaces every token
+/// price; missing cache prices fall back within the tier.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ModelPriceTier {
+    above_tokens: i64,
+    input: i64,
+    output: i64,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_read: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_write: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_write_long: Option<i64>,
+    /// Audio input, audio output and cached audio, per million tokens.
+    /// `null`: the text price.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    input_audio: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    output_audio: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_read_audio: Option<i64>,
+    /// Reasoning tokens; `null`: the output price.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    reasoning: Option<i64>,
+}
+
+/// A model's prices at one non-standard service tier.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ModelServiceTierPrice {
+    /// `flex`, `priority` or `ultrafast`.
+    tier: String,
+    input: i64,
+    output: i64,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_read: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_write: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_write_long: Option<i64>,
+    /// Audio input, audio output and cached audio, per million tokens.
+    /// `null`: the text price.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    input_audio: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    output_audio: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_read_audio: Option<i64>,
+    /// Reasoning tokens; `null`: the output price.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    reasoning: Option<i64>,
+    /// This tier's long-context tiers.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    tiers: Option<Vec<ModelPriceTier>>,
+}
+
+impl From<PriceTier> for ModelPriceTier {
+    fn from(t: PriceTier) -> Self {
+        Self {
+            above_tokens: t.above_tokens,
+            input: t.input,
+            output: t.output,
+            cache_read: t.cache_read,
+            cache_write: t.cache_write,
+            cache_write_long: t.cache_write_long,
+            input_audio: t.extras.input_audio,
+            output_audio: t.extras.output_audio,
+            cache_read_audio: t.extras.cache_read_audio,
+            reasoning: t.extras.reasoning,
+        }
+    }
+}
+
+impl From<ModelPriceTier> for PriceTier {
+    fn from(t: ModelPriceTier) -> Self {
+        Self {
+            above_tokens: t.above_tokens,
+            input: t.input,
+            output: t.output,
+            cache_read: t.cache_read,
+            cache_write: t.cache_write,
+            cache_write_long: t.cache_write_long,
+            extras: Extras {
+                input_audio: t.input_audio,
+                output_audio: t.output_audio,
+                cache_read_audio: t.cache_read_audio,
+                reasoning: t.reasoning,
+            },
+        }
+    }
+}
+
+impl ModelPrice {
+    fn with_source(mut self, source: PriceSource) -> Self {
+        use fastllm_core::catalog;
+        self.release_date = catalog::release_date(&self.model).map(str::to_owned);
+        let caps = catalog::capabilities(&self.model);
+        self.capabilities = (!caps.is_empty()).then(|| caps.to_vec());
+        (self.max_input_tokens, self.max_output_tokens) = catalog::token_limits(&self.model);
+        if source != PriceSource::Custom {
+            self.price_setter = catalog::price_setter(&self.model).map(str::to_owned);
+        }
+        self.source = Some(source);
+        self
+    }
+}
+
+impl From<Price> for ModelPrice {
+    fn from(p: Price) -> Self {
+        Self {
+            model: p.model,
+            input: p.input,
+            output: p.output,
+            cache_read: p.cache_read,
+            cache_write: p.cache_write,
+            cache_write_long: p.cache_write_long,
+            per_request: Some(p.per_request),
+            tiers: Some(p.tiers.into_iter().map(Into::into).collect()),
+            service_tiers: Some(
+                p.service_tiers
+                    .into_iter()
+                    .map(|s| ModelServiceTierPrice {
+                        tier: s.tier.as_str().to_owned(),
+                        input: s.input,
+                        output: s.output,
+                        cache_read: s.cache_read,
+                        cache_write: s.cache_write,
+                        cache_write_long: s.cache_write_long,
+                        input_audio: s.extras.input_audio,
+                        output_audio: s.extras.output_audio,
+                        cache_read_audio: s.extras.cache_read_audio,
+                        reasoning: s.extras.reasoning,
+                        tiers: Some(s.tiers.into_iter().map(Into::into).collect()),
+                    })
+                    .collect(),
+            ),
+            fast_ratio: p.fast_ratio,
+            input_audio: p.extras.input_audio,
+            output_audio: p.extras.output_audio,
+            cache_read_audio: p.extras.cache_read_audio,
+            reasoning: p.extras.reasoning,
+            web_search: p.web_search,
+            web_search_per_request: Some(p.web_search_per_request),
+            source: None,
+            price_setter: None,
+            release_date: None,
+            capabilities: None,
+            max_input_tokens: None,
+            max_output_tokens: None,
+        }
+    }
+}
+
+impl TryFrom<ModelPrice> for Price {
+    type Error = AdminError;
+
+    fn try_from(p: ModelPrice) -> Result<Self, AdminError> {
+        let service_tiers = p
+            .service_tiers
+            .unwrap_or_default()
+            .into_iter()
+            .map(|s| {
+                let tier = ServiceTier::from_name(&s.tier)
+                    .filter(|t| *t != ServiceTier::Standard)
+                    .ok_or_else(|| {
+                        AdminError::BadRequest(format!(
+                            "service tier must be flex, priority or ultrafast, not `{}`",
+                            s.tier
+                        ))
+                    })?;
+                Ok(ServiceTierPrice {
+                    tier,
+                    input: s.input,
+                    output: s.output,
+                    cache_read: s.cache_read,
+                    cache_write: s.cache_write,
+                    cache_write_long: s.cache_write_long,
+                    extras: Extras {
+                        input_audio: s.input_audio,
+                        output_audio: s.output_audio,
+                        cache_read_audio: s.cache_read_audio,
+                        reasoning: s.reasoning,
+                    },
+                    tiers: s
+                        .tiers
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(Into::into)
+                        .collect(),
+                })
+            })
+            .collect::<Result<_, AdminError>>()?;
+        Ok(Self {
+            model: p.model,
+            input: p.input,
+            output: p.output,
+            cache_read: p.cache_read,
+            cache_write: p.cache_write,
+            cache_write_long: p.cache_write_long,
+            per_request: p.per_request.unwrap_or(0),
+            tiers: p
+                .tiers
+                .unwrap_or_default()
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            service_tiers,
+            fast_ratio: p.fast_ratio,
+            extras: Extras {
+                input_audio: p.input_audio,
+                output_audio: p.output_audio,
+                cache_read_audio: p.cache_read_audio,
+                reasoning: p.reasoning,
+            },
+            web_search: p.web_search,
+            web_search_per_request: p.web_search_per_request.unwrap_or(false),
+        })
+    }
+}
+
+/// `GET /api/admin/prices`: the custom prices, then, when the built-in
+/// catalog is on, its prices for the models without one, by model.
+pub(super) async fn list_prices(
+    _: Admin,
+    State(st): State<Arc<AppState>>,
+) -> Result<Json<Vec<ModelPrice>>, AdminError> {
+    let custom = st.store().pricing().prices().await.map_err(store_error)?;
+    let mut out: Vec<ModelPrice> = Vec::with_capacity(custom.len());
+    let mut seen = std::collections::HashSet::new();
+    let on = st.builtin_prices();
+    let catalog = fastllm_core::catalog::builtin();
+    for p in custom {
+        seen.insert(p.model.clone());
+        let source = if on && catalog.contains_key(&p.model) {
+            PriceSource::Override
+        } else {
+            PriceSource::Custom
+        };
+        out.push(ModelPrice::from(p).with_source(source));
+    }
+    if on {
+        out.extend(
+            catalog
+                .values()
+                .filter(|p| !seen.contains(&p.model))
+                .map(|p| ModelPrice::from(p.clone()).with_source(PriceSource::Builtin)),
+        );
+    }
+    out.sort_by(|a, b| a.model.cmp(&b.model));
+    Ok(Json(out))
+}
+
+pub(super) async fn price_catalog(_: Admin, State(st): State<Arc<AppState>>) -> Json<PriceCatalog> {
+    Json(PriceCatalog {
+        enabled: st.builtin_prices(),
+        models: u32::try_from(fastllm_core::catalog::builtin().len()).unwrap_or(u32::MAX),
+        date: fastllm_core::catalog::SOURCE_DATE.trim().to_owned(),
+    })
+}
+
+/// `PUT /api/admin/prices`: creates or replaces one model's price.
+pub(super) async fn put_price(
+    who: Admin,
+    State(st): State<Arc<AppState>>,
+    body: Result<Json<ModelPrice>, JsonRejection>,
+) -> Result<Json<ModelPrice>, AdminError> {
+    let Json(body) = body.map_err(|e| AdminError::BadRequest(e.body_text()))?;
+    let billing = st.store().pricing();
+    let before = billing
+        .prices()
+        .await
+        .map_err(store_error)?
+        .into_iter()
+        .find(|p| p.model == body.model.trim())
+        .map(ModelPrice::from);
+    let price = Price::try_from(body)?;
+    billing.set_price(&price).await.map_err(store_error)?;
+    super::reload_billing(&st).await?;
+    let view = ModelPrice::from(price);
+    audit(
+        &st,
+        &who,
+        "price.set",
+        "price",
+        None,
+        before.as_ref().and_then(snapshot),
+        snapshot(&view),
+    )
+    .await;
+    Ok(Json(view))
+}
+
+pub(super) async fn delete_price(
+    who: Admin,
+    State(st): State<Arc<AppState>>,
+    Path(model): Path<String>,
+) -> Result<StatusCode, AdminError> {
+    let billing = st.store().pricing();
+    let before = billing
+        .prices()
+        .await
+        .map_err(store_error)?
+        .into_iter()
+        .find(|p| p.model == model)
+        .map(ModelPrice::from);
+    billing.delete_price(&model).await.map_err(store_error)?;
+    super::reload_billing(&st).await?;
+    audit(
+        &st,
+        &who,
+        "price.delete",
+        "price",
+        None,
+        before.as_ref().and_then(snapshot),
+        None,
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}

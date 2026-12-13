@@ -1,0 +1,16 @@
+{"message":{"content":[],"id":"msg_01UdjYBBipA9omjYhicnevgq","model":"claude-3-7-sonnet-20250219","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":450,"output_tokens":1,"service_tier":"standard"}},"type":"message_start"}
+{"content_block":{"text":"","type":"text"},"index":0,"type":"content_block_start"}
+{"type":"ping"}
+{"delta":{"text":"I","type":"text_delta"},"index":0,"type":"content_block_delta"}
+{"delta":{"text":"'ll create a comprehensive tax guide for","type":"text_delta"},"index":0,"type":"content_block_delta"}
+{"delta":{"text":" someone with multiple W2s an","type":"text_delta"},"index":0,"type":"content_block_delta"}
+{"delta":{"text":"d save it in a file called taxes.txt. Let","type":"text_delta"},"index":0,"type":"content_block_delta"}
+{"delta":{"text":" me do that for you now.","type":"text_delta"},"index":0,"type":"content_block_delta"}
+{"index":0,"type":"content_block_stop"}
+{"content_block":{"id":"toolu_01EKqbqmZrGRXy18eN7m9kvY","input":{},"name":"make_file","type":"tool_use"},"index":1,"type":"content_block_start"}
+{"delta":{"partial_json":"","type":"input_json_delta"},"index":1,"type":"content_block_delta"}
+{"delta":{"partial_json":"{\"filename\": \"taxes.txt","type":"input_json_delta"},"index":1,"type":"content_block_delta"}
+{"delta":{"partial_json":"\", \"lines_of_text\": [\n\"# COMPREHENSIVE TAX GUIDE FOR INDIVIDUALS WITH MULTIPLE W-2s\",\n\"\",\n\"## INTRODUCTION\",\n\"\",","type":"input_json_delta"},"index":1,"type":"content_block_delta"}
+{"delta":{"partial_json":"\n\"Filing taxes","type":"input_json_delta"},"index":1,"type":"content_block_delta"}
+{"delta":{"stop_reason":"max_tokens","stop_sequence":null},"type":"message_delta","usage":{"output_tokens":124}}
+{"type":"message_stop"}

@@ -1,0 +1,66 @@
+# Default deployment: PostgreSQL business database and Redis runtime state.
+name: fastllm
+
+x-fastllm: &fastllm
+  image: ${FASTLLM_IMAGE:-fastllm:latest}
+  pull_policy: never
+
+x-postgres-url: &postgres-url "postgres://fastllm:${FASTLLM_DB_PASSWORD:?Set FASTLLM_DB_PASSWORD in .env}@postgres:5432/fastllm?sslmode=disable"
+
+services:
+  gateway:
+    <<: *fastllm
+    restart: unless-stopped
+    stop_grace_period: ${FASTLLM_STOP_GRACE_PERIOD:-10m}
+    ports:
+      - "${FASTLLM_BIND_ADDRESS:-127.0.0.1}:${FASTLLM_PORT:-8080}:8080"
+    environment:
+      FASTLLM_SHUTDOWN_DEREGISTER_SECS: ${FASTLLM_SHUTDOWN_DEREGISTER_SECS:-0}
+      FASTLLM_DATABASE_URL: *postgres-url
+      FASTLLM_SECRET_KEY: "${FASTLLM_SECRET_KEY:?Set FASTLLM_SECRET_KEY in .env}"
+      FASTLLM_REDIS_URL: redis://redis:6379
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  migrate:
+    <<: *fastllm
+    command: ["migrate-db"]
+    environment:
+      FASTLLM_MIGRATION_DATABASE_URL: *postgres-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fastllm
+      POSTGRES_USER: fastllm
+      POSTGRES_PASSWORD: "${FASTLLM_DB_PASSWORD:?Set FASTLLM_DB_PASSWORD in .env}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fastllm", "-d", "fastllm"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.4
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:
+  redis-data:

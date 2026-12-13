@@ -1,0 +1,6 @@
+{"message":{"content":[],"id":"msg_01FallbackCreditUsage0000001","model":"claude-sonnet-4-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"input_tokens":25,"output_tokens":1}},"type":"message_start"}
+{"content_block":{"text":"","type":"text"},"index":0,"type":"content_block_start"}
+{"delta":{"text":"Hello there!","type":"text_delta"},"index":0,"type":"content_block_delta"}
+{"index":0,"type":"content_block_stop"}
+{"delta":{"stop_reason":"end_turn","stop_sequence":null},"type":"message_delta","usage":{"fallback_credit":{"status":{"type":"redeemed"}},"output_tokens":8}}
+{"type":"message_stop"}

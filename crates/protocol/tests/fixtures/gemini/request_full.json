@@ -1,0 +1,54 @@
+{
+  "systemInstruction": {"parts": [{"text": "You are terse."}]},
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {"text": "What is in this image and video?"},
+        {"inlineData": {"mimeType": "image/png", "data": "iVBORw0KGgo="}},
+        {"fileData": {"mimeType": "video/mp4", "fileUri": "https://generativelanguage.googleapis.com/v1beta/files/abc"}, "videoMetadata": {"startOffset": "1s"}}
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {"text": "Thinking about the weather tool.", "thought": true},
+        {"functionCall": {"name": "get_weather", "args": {"city": "Paris"}, "id": "call_01"}, "thoughtSignature": "CiQB0e2Kb7Zf"}
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [{"functionResponse": {"name": "get_weather", "id": "call_01", "response": {"temp": 15}}}]
+    }
+  ],
+  "tools": [
+    {
+      "functionDeclarations": [
+        {
+          "name": "get_weather",
+          "description": "Get weather by city",
+          "parameters": {"type": "OBJECT", "properties": {"city": {"type": "STRING"}}, "required": ["city"]}
+        },
+        {"name": "lookup", "parametersJsonSchema": {"type": "object"}}
+      ]
+    },
+    {"googleSearch": {}},
+    {"codeExecution": {}}
+  ],
+  "toolConfig": {"functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": ["get_weather"]}},
+  "generationConfig": {
+    "temperature": 1,
+    "topP": 0.95,
+    "topK": 40,
+    "maxOutputTokens": 8192,
+    "candidateCount": 1,
+    "stopSequences": ["END"],
+    "responseMimeType": "application/json",
+    "responseJsonSchema": {"type": "object"},
+    "thinkingConfig": {"includeThoughts": true, "thinkingBudget": -1},
+    "seed": 7
+  },
+  "safetySettings": [{"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"}],
+  "cachedContent": "cachedContents/abc123",
+  "serviceTier": "flex"
+}

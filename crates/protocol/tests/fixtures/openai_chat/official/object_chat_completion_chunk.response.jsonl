@@ -1,0 +1,2 @@
+{"choices":[{"delta":{"content":"Hello"},"finish_reason":null,"index":0,"logprobs":null}],"created":1694268190,"id":"chatcmpl-123","model":"gpt-6.2-astra","obfuscation":"p9K3xT6w","object":"chat.completion.chunk","system_fingerprint":"fp_44709d6fcb"}
+{"choices":[{"delta":{},"finish_reason":"stop","index":0,"logprobs":null}],"created":1694268190,"id":"chatcmpl-123","model":"gpt-6.2-astra","obfuscation":"","object":"chat.completion.chunk","system_fingerprint":"fp_44709d6fcb"}

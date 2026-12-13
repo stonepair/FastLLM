@@ -1,0 +1,150 @@
+{
+  "anthropic": {
+    "diagnostics": [],
+    "output": [
+      {
+        "message": {
+          "content": [],
+          "id": "msg_resp_67c9fdcecf488190bdd9a0409de3a1ec07b8b0ad4e5eb654",
+          "model": "client-model",
+          "role": "assistant",
+          "stop_reason": null,
+          "stop_sequence": null,
+          "type": "message",
+          "usage": {
+            "input_tokens": 0,
+            "output_tokens": 0
+          }
+        },
+        "type": "message_start"
+      },
+      {
+        "content_block": {
+          "text": "",
+          "type": "text"
+        },
+        "index": 0,
+        "type": "content_block_start"
+      },
+      {
+        "delta": {
+          "text": "Hi",
+          "type": "text_delta"
+        },
+        "index": 0,
+        "type": "content_block_delta"
+      },
+      {
+        "index": 0,
+        "type": "content_block_stop"
+      },
+      {
+        "delta": {
+          "stop_reason": "end_turn",
+          "stop_sequence": null
+        },
+        "type": "message_delta",
+        "usage": {
+          "input_tokens": 37,
+          "output_tokens": 11
+        }
+      },
+      {
+        "type": "message_stop"
+      }
+    ]
+  },
+  "gemini": {
+    "diagnostics": [],
+    "output": [
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "Hi"
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "resp_67c9fdcecf488190bdd9a0409de3a1ec07b8b0ad4e5eb654"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "resp_67c9fdcecf488190bdd9a0409de3a1ec07b8b0ad4e5eb654",
+        "usageMetadata": {
+          "candidatesTokenCount": 11,
+          "promptTokenCount": 37,
+          "totalTokenCount": 48
+        }
+      }
+    ]
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": [
+      {
+        "choices": [
+          {
+            "delta": {
+              "content": "Hi",
+              "role": "assistant"
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-resp_67c9fdcecf488190bdd9a0409de3a1ec07b8b0ad4e5eb654",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {},
+            "finish_reason": "stop",
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-resp_67c9fdcecf488190bdd9a0409de3a1ec07b8b0ad4e5eb654",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [],
+        "created": 0,
+        "id": "chatcmpl-resp_67c9fdcecf488190bdd9a0409de3a1ec07b8b0ad4e5eb654",
+        "model": "client-model",
+        "object": "chat.completion.chunk",
+        "usage": {
+          "completion_tokens": 11,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens": 37,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "total_tokens": 48
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "gemini": {
+    "unconvertible": "unsupported content block `web_search_tool_result` at messages[2].content[2]"
+  },
+  "openai_chat": {
+    "unconvertible": "unsupported content block `web_search_tool_result` at messages[2].content[2]"
+  },
+  "openai_responses": {
+    "unconvertible": "unsupported content block `web_search_tool_result` at messages[2].content[2]"
+  }
+}

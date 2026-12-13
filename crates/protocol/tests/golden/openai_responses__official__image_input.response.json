@@ -1,0 +1,81 @@
+{
+  "anthropic": {
+    "diagnostics": [],
+    "output": {
+      "content": [
+        {
+          "text": "The image depicts a scenic landscape with a wooden boardwalk or pathway leading through lush, green grass under a blue sky with some clouds. The setting suggests a peaceful natural area, possibly a park or nature reserve. There are trees and shrubs in the background.",
+          "type": "text"
+        }
+      ],
+      "id": "msg_resp_67ccd3a9da748190baa7f1570fe91ac604becb25c45c1d41",
+      "model": "client-model",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "input_tokens": 328,
+        "output_tokens": 52
+      }
+    }
+  },
+  "gemini": {
+    "diagnostics": [],
+    "output": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "The image depicts a scenic landscape with a wooden boardwalk or pathway leading through lush, green grass under a blue sky with some clouds. The setting suggests a peaceful natural area, possibly a park or nature reserve. There are trees and shrubs in the background."
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "client-model",
+      "responseId": "resp_67ccd3a9da748190baa7f1570fe91ac604becb25c45c1d41",
+      "usageMetadata": {
+        "candidatesTokenCount": 52,
+        "promptTokenCount": 328,
+        "totalTokenCount": 380
+      }
+    }
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": {
+      "choices": [
+        {
+          "finish_reason": "stop",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": "The image depicts a scenic landscape with a wooden boardwalk or pathway leading through lush, green grass under a blue sky with some clouds. The setting suggests a peaceful natural area, possibly a park or nature reserve. There are trees and shrubs in the background.",
+            "refusal": null,
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 0,
+      "id": "chatcmpl-resp_67ccd3a9da748190baa7f1570fe91ac604becb25c45c1d41",
+      "model": "client-model",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 52,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens": 328,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 380
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+# Add to the PostgreSQL or MySQL stack. Run the offline log cutover before serving.
+services:
+  gateway:
+    environment:
+      FASTLLM_LOG_DATABASES: "logs=clickhouse://fastllm:${FASTLLM_LOG_DB_PASSWORD:?Set FASTLLM_LOG_DB_PASSWORD in .env}@clickhouse:8123/fastllm_logs"
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: fastllm_logs
+      CLICKHOUSE_USER: fastllm
+      CLICKHOUSE_PASSWORD: "${FASTLLM_LOG_DB_PASSWORD:?Set FASTLLM_LOG_DB_PASSWORD in .env}"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - clickhouse-client --host 127.0.0.1 --user "$$CLICKHOUSE_USER" --password "$$CLICKHOUSE_PASSWORD" --database "$$CLICKHOUSE_DB" --query 'SELECT 1'
+      interval: 2s
+      timeout: 4s
+      retries: 30
+
+volumes:
+  clickhouse-data:

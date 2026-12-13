@@ -1,0 +1,222 @@
+{
+  "anthropic": {
+    "diagnostics": [],
+    "output": [
+      {
+        "message": {
+          "content": [],
+          "id": "msg_resp_67ccfcdd16748190a91872c75d38539e09e4d4aac714747c",
+          "model": "client-model",
+          "role": "assistant",
+          "stop_reason": null,
+          "stop_sequence": null,
+          "type": "message",
+          "usage": {
+            "input_tokens": 0,
+            "output_tokens": 0
+          }
+        },
+        "type": "message_start"
+      },
+      {
+        "error": {
+          "message": "Something went wrong",
+          "type": "api_error"
+        },
+        "type": "error"
+      },
+      {
+        "error": {
+          "message": "The model failed to generate a response.",
+          "type": "api_error"
+        },
+        "type": "error"
+      },
+      {
+        "content_block": {
+          "text": "",
+          "type": "text"
+        },
+        "index": 0,
+        "type": "content_block_start"
+      },
+      {
+        "delta": {
+          "text": "refusal text so far",
+          "type": "text_delta"
+        },
+        "index": 0,
+        "type": "content_block_delta"
+      },
+      {
+        "delta": {
+          "text": "In",
+          "type": "text_delta"
+        },
+        "index": 0,
+        "type": "content_block_delta"
+      },
+      {
+        "index": 0,
+        "type": "content_block_stop"
+      },
+      {
+        "delta": {
+          "stop_reason": "max_tokens",
+          "stop_sequence": null
+        },
+        "type": "message_delta",
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0
+        }
+      },
+      {
+        "type": "message_stop"
+      }
+    ]
+  },
+  "gemini": {
+    "diagnostics": [
+      {
+        "code": "upstream_stream_error",
+        "path": "stream"
+      },
+      {
+        "code": "upstream_stream_error",
+        "path": "stream"
+      }
+    ],
+    "output": [
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "refusal text so far"
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "resp_67ccfcdd16748190a91872c75d38539e09e4d4aac714747c"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "In"
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "resp_67ccfcdd16748190a91872c75d38539e09e4d4aac714747c"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [],
+              "role": "model"
+            },
+            "finishReason": "MAX_TOKENS",
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "resp_67ccfcdd16748190a91872c75d38539e09e4d4aac714747c",
+        "usageMetadata": {
+          "candidatesTokenCount": 0,
+          "promptTokenCount": 0,
+          "totalTokenCount": 0
+        }
+      }
+    ]
+  },
+  "openai_chat": {
+    "diagnostics": [
+      {
+        "code": "upstream_stream_error",
+        "path": "stream"
+      },
+      {
+        "code": "upstream_stream_error",
+        "path": "stream"
+      }
+    ],
+    "output": [
+      {
+        "choices": [
+          {
+            "delta": {
+              "content": "refusal text so far",
+              "role": "assistant"
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-resp_67ccfcdd16748190a91872c75d38539e09e4d4aac714747c",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "content": "In"
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-resp_67ccfcdd16748190a91872c75d38539e09e4d4aac714747c",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {},
+            "finish_reason": "length",
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-resp_67ccfcdd16748190a91872c75d38539e09e4d4aac714747c",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [],
+        "created": 0,
+        "id": "chatcmpl-resp_67ccfcdd16748190a91872c75d38539e09e4d4aac714747c",
+        "model": "client-model",
+        "object": "chat.completion.chunk",
+        "usage": {
+          "completion_tokens": 0,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens": 0,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "total_tokens": 0
+        }
+      }
+    ]
+  }
+}

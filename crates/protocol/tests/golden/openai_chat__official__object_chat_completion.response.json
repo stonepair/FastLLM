@@ -1,0 +1,90 @@
+{
+  "anthropic": {
+    "diagnostics": [],
+    "output": {
+      "content": [
+        {
+          "text": "The image shows a wooden boardwalk path running through a lush green field or meadow. The sky is bright blue with some scattered clouds, giving the scene a serene and peaceful atmosphere. Trees and shrubs are visible in the background.",
+          "type": "text"
+        }
+      ],
+      "id": "msg_chatcmpl-B9MHDbslfkBeAs8l4bebGdFOJ6PeG",
+      "model": "client-model",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "input_tokens": 1117,
+        "output_tokens": 46
+      }
+    }
+  },
+  "gemini": {
+    "diagnostics": [],
+    "output": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "The image shows a wooden boardwalk path running through a lush green field or meadow. The sky is bright blue with some scattered clouds, giving the scene a serene and peaceful atmosphere. Trees and shrubs are visible in the background."
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "client-model",
+      "responseId": "chatcmpl-B9MHDbslfkBeAs8l4bebGdFOJ6PeG",
+      "usageMetadata": {
+        "candidatesTokenCount": 46,
+        "promptTokenCount": 1117,
+        "totalTokenCount": 1163
+      }
+    }
+  },
+  "openai_responses": {
+    "diagnostics": [],
+    "output": {
+      "created_at": 0,
+      "error": null,
+      "id": "resp_chatcmpl-B9MHDbslfkBeAs8l4bebGdFOJ6PeG",
+      "incomplete_details": null,
+      "instructions": null,
+      "model": "client-model",
+      "object": "response",
+      "output": [
+        {
+          "content": [
+            {
+              "annotations": [],
+              "text": "The image shows a wooden boardwalk path running through a lush green field or meadow. The sky is bright blue with some scattered clouds, giving the scene a serene and peaceful atmosphere. Trees and shrubs are visible in the background.",
+              "type": "output_text"
+            }
+          ],
+          "id": "msg_1",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        }
+      ],
+      "previous_response_id": null,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 1117,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 46,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 1163
+      }
+    }
+  }
+}

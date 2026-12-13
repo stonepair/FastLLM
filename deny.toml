@@ -1,0 +1,32 @@
+# cargo-deny: licenses, security advisories and where dependencies come
+# from. Run `make deny` (needs cargo-deny and, for advisories, the network).
+
+[advisories]
+version = 2
+ignore = [
+    # Unmaintained, not vulnerable. chrono is the calendar maths of quota
+    # periods (fastllm_core::quota); replace it when a maintained crate
+    # with fixed-offset calendar arithmetic is settled on.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no vulnerability" },
+]
+
+[licenses]
+version = 2
+# Workspace packages use the project license. This allowlist covers dependencies.
+private = { ignore = true }
+# What the dependency graph uses today. A new license fails the check, to
+# be looked at before it is allowed.
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "CDLA-Permissive-2.0"]
+# Redis uses xxhash-rust for non-cryptographic hashing.
+exceptions = [{ allow = ["BSL-1.0"], crate = "xxhash-rust" }]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# The workspace's own crates depend on each other by path; none is published.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

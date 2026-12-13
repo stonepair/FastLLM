@@ -1,0 +1,138 @@
+{
+  "anthropic": {
+    "diagnostics": [
+      {
+        "code": "max_tokens_defaulted",
+        "path": "max_tokens"
+      }
+    ],
+    "output": {
+      "max_tokens": 8192,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "What is the weather like in Boston today?",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model",
+      "tools": [
+        {
+          "description": "Get the current weather in a given location",
+          "input_schema": {
+            "properties": {
+              "location": {
+                "description": "The city and state, e.g. San Francisco, CA",
+                "type": "string"
+              },
+              "unit": {
+                "enum": [
+                  "celsius",
+                  "fahrenheit"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "location",
+              "unit"
+            ],
+            "type": "object"
+          },
+          "name": "get_current_weather"
+        }
+      ]
+    }
+  },
+  "gemini": {
+    "diagnostics": [],
+    "output": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "What is the weather like in Boston today?"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {},
+      "tools": [
+        {
+          "functionDeclarations": [
+            {
+              "description": "Get the current weather in a given location",
+              "name": "get_current_weather",
+              "parametersJsonSchema": {
+                "properties": {
+                  "location": {
+                    "description": "The city and state, e.g. San Francisco, CA",
+                    "type": "string"
+                  },
+                  "unit": {
+                    "enum": [
+                      "celsius",
+                      "fahrenheit"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "location",
+                  "unit"
+                ],
+                "type": "object"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": {
+      "messages": [
+        {
+          "content": "What is the weather like in Boston today?",
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model",
+      "tools": [
+        {
+          "function": {
+            "description": "Get the current weather in a given location",
+            "name": "get_current_weather",
+            "parameters": {
+              "properties": {
+                "location": {
+                  "description": "The city and state, e.g. San Francisco, CA",
+                  "type": "string"
+                },
+                "unit": {
+                  "enum": [
+                    "celsius",
+                    "fahrenheit"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location",
+                "unit"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    }
+  }
+}

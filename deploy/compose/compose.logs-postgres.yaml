@@ -1,0 +1,36 @@
+# Add to the PostgreSQL or MySQL stack. Run the offline log cutover before serving.
+services:
+  gateway:
+    environment:
+      FASTLLM_LOG_DATABASES: "logs=postgres://fastllm:${FASTLLM_LOG_DB_PASSWORD:?Set FASTLLM_LOG_DB_PASSWORD in .env}@logs-postgres:5432/fastllm_logs?sslmode=disable"
+    depends_on:
+      logs-migrate:
+        condition: service_completed_successfully
+
+  logs-migrate:
+    image: ${FASTLLM_IMAGE:-fastllm:latest}
+    pull_policy: never
+    command: ["migrate-db"]
+    environment:
+      FASTLLM_MIGRATION_DATABASE_URL: "postgres://fastllm:${FASTLLM_LOG_DB_PASSWORD:?Set FASTLLM_LOG_DB_PASSWORD in .env}@logs-postgres:5432/fastllm_logs?sslmode=disable"
+    depends_on:
+      logs-postgres:
+        condition: service_healthy
+
+  logs-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fastllm_logs
+      POSTGRES_USER: fastllm
+      POSTGRES_PASSWORD: "${FASTLLM_LOG_DB_PASSWORD:?Set FASTLLM_LOG_DB_PASSWORD in .env}"
+    volumes:
+      - logs-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fastllm", "-d", "fastllm_logs"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  logs-postgres-data:

@@ -1,0 +1,11 @@
+{
+  "anthropic": {
+    "unconvertible": "hosted tool `file_search` runs only on OpenAI"
+  },
+  "gemini": {
+    "unconvertible": "hosted tool `file_search` runs only on OpenAI"
+  },
+  "openai_chat": {
+    "unconvertible": "hosted tool `file_search` runs only on OpenAI"
+  }
+}

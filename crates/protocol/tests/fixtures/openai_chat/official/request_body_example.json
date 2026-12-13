@@ -1,0 +1,9 @@
+{
+  "messages": [
+    {
+      "content": "Say hello in one sentence.",
+      "role": "user"
+    }
+  ],
+  "model": "gpt-6.2-astra"
+}

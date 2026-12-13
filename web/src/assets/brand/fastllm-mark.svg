@@ -1,0 +1,18 @@
+<svg width="178" height="165" viewBox="0 0 178 165" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M35.8821 1H68.3821L41.2798 109.691H110.03L102.53 139.77H1.27979L35.8821 1Z" fill="#34C759" stroke-width="2" stroke="#379B50"/>
+<path d="M92.4635 67H158.28L149.096 97H83.2798L92.4635 67Z" fill="#245BFF"/>
+<mask id="stroke0_0_1" fill="white">
+<path d="M92.4635 67H158.28L149.096 97H83.2798L92.4635 67Z"/>
+</mask>
+<path d="M92.4635 67H158.28L149.096 97H83.2798L92.4635 67Z" stroke-width="4" stroke="#1550FF" mask="url(#stroke0_0_1)"/>
+<path d="M73.6548 26H177.405L169.905 56.0781H66.1548L73.6548 26Z" fill="#245BFF"/>
+<mask id="stroke1_0_1" fill="white">
+<path d="M73.6548 26H177.405L169.905 56.0781H66.1548L73.6548 26Z"/>
+</mask>
+<path d="M73.6548 26H177.405L169.905 56.0781H66.1548L73.6548 26Z" stroke-width="4" stroke="#1550FF" mask="url(#stroke1_0_1)"/>
+<path d="M63.6548 67.0156H96.1548L71.7798 164.77H39.2798L63.6548 67.0156Z" fill="#245BFF"/>
+<mask id="stroke2_0_1" fill="white">
+<path d="M63.6548 67.0156H96.1548L71.7798 164.77H39.2798L63.6548 67.0156Z"/>
+</mask>
+<path d="M63.6548 67.0156H96.1548L71.7798 164.77H39.2798L63.6548 67.0156Z" stroke-width="4" stroke="#1550FF" mask="url(#stroke2_0_1)"/>
+</svg>

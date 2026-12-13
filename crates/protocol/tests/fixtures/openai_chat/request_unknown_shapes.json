@@ -1,0 +1,15 @@
+{
+  "model": "future-model",
+  "messages": [
+    {"role": "critic", "content": "an unknown role"},
+    {"role": "user", "content": [
+      {"type": "video_url", "video_url": {"url": "https://example.com/v.mp4"}},
+      {"type": "text", "text": "Describe it"}
+    ]}
+  ],
+  "tools": [
+    {"type": "custom", "custom": {"name": "grammar_tool", "format": {"type": "grammar"}}},
+    {"type": "web_search_preview"}
+  ],
+  "response_format": {"type": "regex", "pattern": "[0-9]+"}
+}

@@ -1,0 +1,14 @@
+{
+  "model": "claude-future-9",
+  "max_tokens": 100,
+  "system": "Plain string system prompt.",
+  "messages": [
+    {"role": "user", "content": [{"type": "hologram", "data": "..."}, {"type": "text", "text": "hi"}]},
+    {"role": "critic", "content": "an unknown role"}
+  ],
+  "tool_choice": {"type": "sometimes"},
+  "thinking": {"type": "deep", "level": 9},
+  "service_tier": "turbo",
+  "output_config": {"effort": "ludicrous"},
+  "brand_new_param": {"x": 1}
+}

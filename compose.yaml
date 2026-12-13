@@ -1,0 +1,24 @@
+# Default deployment. Keep PostgreSQL and Redis settings in the named variant.
+name: fastllm
+
+services:
+  gateway:
+    extends:
+      file: deploy/compose/compose.postgres.yaml
+      service: gateway
+  migrate:
+    extends:
+      file: deploy/compose/compose.postgres.yaml
+      service: migrate
+  postgres:
+    extends:
+      file: deploy/compose/compose.postgres.yaml
+      service: postgres
+  redis:
+    extends:
+      file: deploy/compose/compose.postgres.yaml
+      service: redis
+
+volumes:
+  postgres-data:
+  redis-data:

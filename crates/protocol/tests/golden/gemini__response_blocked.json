@@ -1,0 +1,79 @@
+{
+  "anthropic": {
+    "diagnostics": [],
+    "output": {
+      "content": [],
+      "id": "msg_",
+      "model": "client-model",
+      "role": "assistant",
+      "stop_reason": "refusal",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "input_tokens": 12,
+        "output_tokens": 0
+      }
+    }
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": {
+      "choices": [
+        {
+          "finish_reason": "content_filter",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": "",
+            "refusal": null,
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 0,
+      "id": "chatcmpl-",
+      "model": "client-model",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 0,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens": 12,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 12
+      }
+    }
+  },
+  "openai_responses": {
+    "diagnostics": [],
+    "output": {
+      "created_at": 0,
+      "error": null,
+      "id": "resp_",
+      "incomplete_details": {
+        "reason": "content_filter"
+      },
+      "instructions": null,
+      "model": "client-model",
+      "object": "response",
+      "output": [],
+      "previous_response_id": null,
+      "status": "incomplete",
+      "usage": {
+        "input_tokens": 12,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 0,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 12
+      }
+    }
+  }
+}

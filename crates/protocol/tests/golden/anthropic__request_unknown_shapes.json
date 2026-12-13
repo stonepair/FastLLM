@@ -1,0 +1,11 @@
+{
+  "gemini": {
+    "unconvertible": "unsupported content block `hologram` at messages[0].content[0]"
+  },
+  "openai_chat": {
+    "unconvertible": "unsupported content block `hologram` at messages[0].content[0]"
+  },
+  "openai_responses": {
+    "unconvertible": "unsupported content block `hologram` at messages[0].content[0]"
+  }
+}

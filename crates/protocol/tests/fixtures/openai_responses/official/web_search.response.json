@@ -1,0 +1,100 @@
+{
+  "access_programs": null,
+  "completed_at": 1741484431,
+  "created_at": 1741484430,
+  "error": null,
+  "id": "resp_67ccf18ef5fc8190b16dbee19bc54e5f087bb177ab789d5c",
+  "incomplete_details": null,
+  "instructions": null,
+  "max_output_tokens": null,
+  "metadata": {},
+  "model": "gpt-6.2-astra",
+  "object": "response",
+  "output": [
+    {
+      "id": "ws_67ccf18f64008190a39b619f4c8455ef087bb177ab789d5c",
+      "status": "completed",
+      "type": "web_search_call"
+    },
+    {
+      "content": [
+        {
+          "annotations": [
+            {
+              "end_index": 557,
+              "start_index": 442,
+              "title": "...",
+              "type": "url_citation",
+              "url": "https://.../?utm_source=chatgpt.com"
+            },
+            {
+              "end_index": 1077,
+              "start_index": 962,
+              "title": "...",
+              "type": "url_citation",
+              "url": "https://.../?utm_source=chatgpt.com"
+            },
+            {
+              "end_index": 1451,
+              "start_index": 1336,
+              "title": "...",
+              "type": "url_citation",
+              "url": "https://.../?utm_source=chatgpt.com"
+            }
+          ],
+          "logprobs": [],
+          "text": "As of today, March 9, 2025, one notable positive news story...",
+          "type": "output_text"
+        }
+      ],
+      "id": "msg_67ccf190ca3881909d433c50b1f6357e087bb177ab789d5c",
+      "role": "assistant",
+      "status": "completed",
+      "type": "message"
+    }
+  ],
+  "parallel_tool_calls": true,
+  "previous_response_id": null,
+  "reasoning": {
+    "effort": null,
+    "summary": null
+  },
+  "status": "completed",
+  "store": true,
+  "temperature": 1.0,
+  "text": {
+    "format": {
+      "type": "text"
+    }
+  },
+  "tool_choice": "auto",
+  "tools": [
+    {
+      "domains": [],
+      "search_context_size": "medium",
+      "type": "web_search_preview",
+      "user_location": {
+        "city": null,
+        "country": "US",
+        "region": null,
+        "timezone": null,
+        "type": "approximate"
+      }
+    }
+  ],
+  "top_p": 1.0,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 328,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cached_tokens": 0
+    },
+    "output_tokens": 356,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 684
+  },
+  "user": null
+}

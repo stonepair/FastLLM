@@ -1,0 +1,590 @@
+{
+  "gemini": {
+    "diagnostics": [],
+    "output": [
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "I"
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_01UdjYBBipA9omjYhicnevgq"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "'ll create a comprehensive tax guide for"
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_01UdjYBBipA9omjYhicnevgq"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": " someone with multiple W2s an"
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_01UdjYBBipA9omjYhicnevgq"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "d save it in a file called taxes.txt. Let"
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_01UdjYBBipA9omjYhicnevgq"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": " me do that for you now."
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_01UdjYBBipA9omjYhicnevgq"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [],
+              "role": "model"
+            },
+            "finishReason": "MAX_TOKENS",
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_01UdjYBBipA9omjYhicnevgq",
+        "usageMetadata": {
+          "candidatesTokenCount": 124,
+          "promptTokenCount": 450,
+          "totalTokenCount": 574
+        }
+      }
+    ]
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": [
+      {
+        "choices": [
+          {
+            "delta": {
+              "content": "I",
+              "role": "assistant"
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "content": "'ll create a comprehensive tax guide for"
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "content": " someone with multiple W2s an"
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "content": "d save it in a file called taxes.txt. Let"
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "content": " me do that for you now."
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "",
+                    "name": "make_file"
+                  },
+                  "id": "toolu_01EKqbqmZrGRXy18eN7m9kvY",
+                  "index": 0,
+                  "type": "function"
+                }
+              ]
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": ""
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "{\"filename\": \"taxes.txt"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "\", \"lines_of_text\": [\n\"# COMPREHENSIVE TAX GUIDE FOR INDIVIDUALS WITH MULTIPLE W-2s\",\n\"\",\n\"## INTRODUCTION\",\n\"\","
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "\n\"Filing taxes"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {},
+            "finish_reason": "length",
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [],
+        "created": 0,
+        "id": "chatcmpl-msg_01UdjYBBipA9omjYhicnevgq",
+        "model": "client-model",
+        "object": "chat.completion.chunk",
+        "usage": {
+          "completion_tokens": 124,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens": 450,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "total_tokens": 574
+        }
+      }
+    ]
+  },
+  "openai_responses": {
+    "diagnostics": [],
+    "output": [
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_01UdjYBBipA9omjYhicnevgq",
+          "incomplete_details": null,
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [],
+          "previous_response_id": null,
+          "status": "in_progress",
+          "usage": null
+        },
+        "sequence_number": 0,
+        "type": "response.created"
+      },
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_01UdjYBBipA9omjYhicnevgq",
+          "incomplete_details": null,
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [],
+          "previous_response_id": null,
+          "status": "in_progress",
+          "usage": null
+        },
+        "sequence_number": 1,
+        "type": "response.in_progress"
+      },
+      {
+        "item": {
+          "content": [],
+          "id": "msg_0",
+          "role": "assistant",
+          "status": "in_progress",
+          "type": "message"
+        },
+        "output_index": 0,
+        "sequence_number": 2,
+        "type": "response.output_item.added"
+      },
+      {
+        "content_index": 0,
+        "item_id": "msg_0",
+        "output_index": 0,
+        "part": {
+          "annotations": [],
+          "text": "",
+          "type": "output_text"
+        },
+        "sequence_number": 3,
+        "type": "response.content_part.added"
+      },
+      {
+        "content_index": 0,
+        "delta": "I",
+        "item_id": "msg_0",
+        "output_index": 0,
+        "sequence_number": 4,
+        "type": "response.output_text.delta"
+      },
+      {
+        "content_index": 0,
+        "delta": "'ll create a comprehensive tax guide for",
+        "item_id": "msg_0",
+        "output_index": 0,
+        "sequence_number": 5,
+        "type": "response.output_text.delta"
+      },
+      {
+        "content_index": 0,
+        "delta": " someone with multiple W2s an",
+        "item_id": "msg_0",
+        "output_index": 0,
+        "sequence_number": 6,
+        "type": "response.output_text.delta"
+      },
+      {
+        "content_index": 0,
+        "delta": "d save it in a file called taxes.txt. Let",
+        "item_id": "msg_0",
+        "output_index": 0,
+        "sequence_number": 7,
+        "type": "response.output_text.delta"
+      },
+      {
+        "content_index": 0,
+        "delta": " me do that for you now.",
+        "item_id": "msg_0",
+        "output_index": 0,
+        "sequence_number": 8,
+        "type": "response.output_text.delta"
+      },
+      {
+        "content_index": 0,
+        "item_id": "msg_0",
+        "output_index": 0,
+        "sequence_number": 9,
+        "text": "I'll create a comprehensive tax guide for someone with multiple W2s and save it in a file called taxes.txt. Let me do that for you now.",
+        "type": "response.output_text.done"
+      },
+      {
+        "content_index": 0,
+        "item_id": "msg_0",
+        "output_index": 0,
+        "part": {
+          "annotations": [],
+          "text": "I'll create a comprehensive tax guide for someone with multiple W2s and save it in a file called taxes.txt. Let me do that for you now.",
+          "type": "output_text"
+        },
+        "sequence_number": 10,
+        "type": "response.content_part.done"
+      },
+      {
+        "item": {
+          "content": [
+            {
+              "annotations": [],
+              "text": "I'll create a comprehensive tax guide for someone with multiple W2s and save it in a file called taxes.txt. Let me do that for you now.",
+              "type": "output_text"
+            }
+          ],
+          "id": "msg_0",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        },
+        "output_index": 0,
+        "sequence_number": 11,
+        "type": "response.output_item.done"
+      },
+      {
+        "item": {
+          "arguments": "",
+          "call_id": "toolu_01EKqbqmZrGRXy18eN7m9kvY",
+          "id": "fc_1",
+          "name": "make_file",
+          "status": "in_progress",
+          "type": "function_call"
+        },
+        "output_index": 1,
+        "sequence_number": 12,
+        "type": "response.output_item.added"
+      },
+      {
+        "delta": "",
+        "item_id": "fc_1",
+        "output_index": 1,
+        "sequence_number": 13,
+        "type": "response.function_call_arguments.delta"
+      },
+      {
+        "delta": "{\"filename\": \"taxes.txt",
+        "item_id": "fc_1",
+        "output_index": 1,
+        "sequence_number": 14,
+        "type": "response.function_call_arguments.delta"
+      },
+      {
+        "delta": "\", \"lines_of_text\": [\n\"# COMPREHENSIVE TAX GUIDE FOR INDIVIDUALS WITH MULTIPLE W-2s\",\n\"\",\n\"## INTRODUCTION\",\n\"\",",
+        "item_id": "fc_1",
+        "output_index": 1,
+        "sequence_number": 15,
+        "type": "response.function_call_arguments.delta"
+      },
+      {
+        "delta": "\n\"Filing taxes",
+        "item_id": "fc_1",
+        "output_index": 1,
+        "sequence_number": 16,
+        "type": "response.function_call_arguments.delta"
+      },
+      {
+        "arguments": "{\"filename\": \"taxes.txt\", \"lines_of_text\": [\n\"# COMPREHENSIVE TAX GUIDE FOR INDIVIDUALS WITH MULTIPLE W-2s\",\n\"\",\n\"## INTRODUCTION\",\n\"\",\n\"Filing taxes",
+        "item_id": "fc_1",
+        "output_index": 1,
+        "sequence_number": 17,
+        "type": "response.function_call_arguments.done"
+      },
+      {
+        "item": {
+          "arguments": "{\"filename\": \"taxes.txt\", \"lines_of_text\": [\n\"# COMPREHENSIVE TAX GUIDE FOR INDIVIDUALS WITH MULTIPLE W-2s\",\n\"\",\n\"## INTRODUCTION\",\n\"\",\n\"Filing taxes",
+          "call_id": "toolu_01EKqbqmZrGRXy18eN7m9kvY",
+          "id": "fc_1",
+          "name": "make_file",
+          "status": "completed",
+          "type": "function_call"
+        },
+        "output_index": 1,
+        "sequence_number": 18,
+        "type": "response.output_item.done"
+      },
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_01UdjYBBipA9omjYhicnevgq",
+          "incomplete_details": {
+            "reason": "max_output_tokens"
+          },
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [
+            {
+              "content": [
+                {
+                  "annotations": [],
+                  "text": "I'll create a comprehensive tax guide for someone with multiple W2s and save it in a file called taxes.txt. Let me do that for you now.",
+                  "type": "output_text"
+                }
+              ],
+              "id": "msg_0",
+              "role": "assistant",
+              "status": "completed",
+              "type": "message"
+            },
+            {
+              "arguments": "{\"filename\": \"taxes.txt\", \"lines_of_text\": [\n\"# COMPREHENSIVE TAX GUIDE FOR INDIVIDUALS WITH MULTIPLE W-2s\",\n\"\",\n\"## INTRODUCTION\",\n\"\",\n\"Filing taxes",
+              "call_id": "toolu_01EKqbqmZrGRXy18eN7m9kvY",
+              "id": "fc_1",
+              "name": "make_file",
+              "status": "completed",
+              "type": "function_call"
+            }
+          ],
+          "previous_response_id": null,
+          "status": "incomplete",
+          "usage": {
+            "input_tokens": 450,
+            "input_tokens_details": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0
+            },
+            "output_tokens": 124,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 574
+          }
+        },
+        "sequence_number": 19,
+        "type": "response.incomplete"
+      }
+    ]
+  }
+}

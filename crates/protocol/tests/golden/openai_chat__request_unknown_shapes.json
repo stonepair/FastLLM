@@ -1,0 +1,11 @@
+{
+  "anthropic": {
+    "unconvertible": "unknown role at messages[0]"
+  },
+  "gemini": {
+    "unconvertible": "unknown role at messages[0]"
+  },
+  "openai_responses": {
+    "unconvertible": "unknown role at messages[0]"
+  }
+}

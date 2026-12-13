@@ -1,0 +1,82 @@
+{
+  "anthropic": {
+    "diagnostics": [],
+    "output": {
+      "content": [
+        {
+          "text": "The classic tongue twister...",
+          "type": "text"
+        }
+      ],
+      "id": "msg_resp_67ccd7eca01881908ff0b5146584e408072912b2993db808",
+      "model": "client-model",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "input_tokens": 81,
+        "output_tokens": 1035
+      }
+    }
+  },
+  "gemini": {
+    "diagnostics": [],
+    "output": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "The classic tongue twister..."
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "client-model",
+      "responseId": "resp_67ccd7eca01881908ff0b5146584e408072912b2993db808",
+      "usageMetadata": {
+        "candidatesTokenCount": 203,
+        "promptTokenCount": 81,
+        "thoughtsTokenCount": 832,
+        "totalTokenCount": 1116
+      }
+    }
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": {
+      "choices": [
+        {
+          "finish_reason": "stop",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": "The classic tongue twister...",
+            "refusal": null,
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 0,
+      "id": "chatcmpl-resp_67ccd7eca01881908ff0b5146584e408072912b2993db808",
+      "model": "client-model",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 1035,
+        "completion_tokens_details": {
+          "reasoning_tokens": 832
+        },
+        "prompt_tokens": 81,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 1116
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+# Only sources go into the build context.
+target
+reference
+data
+web/node_modules
+web/dist
+.git
+.env
+.env.*
+**/.env
+**/.env.*
+.playwright-mcp
+*.db
+*.db-*
+*.db.key
+*.db.admin

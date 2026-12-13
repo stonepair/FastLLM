@@ -1,0 +1,520 @@
+{
+  "gemini": {
+    "diagnostics": [],
+    "output": [
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "I"
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_019Q1hrJbZG26Fb9BQhrkHEr"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "'ll check the current weather in Paris for you."
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_019Q1hrJbZG26Fb9BQhrkHEr"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "args": {
+                      "location": "Paris"
+                    },
+                    "id": "toolu_01NRLabsLyVHZPKxbKvkfSMn",
+                    "name": "get_weather"
+                  }
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_019Q1hrJbZG26Fb9BQhrkHEr"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_019Q1hrJbZG26Fb9BQhrkHEr",
+        "usageMetadata": {
+          "candidatesTokenCount": 65,
+          "promptTokenCount": 377,
+          "totalTokenCount": 442
+        }
+      }
+    ]
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": [
+      {
+        "choices": [
+          {
+            "delta": {
+              "content": "I",
+              "role": "assistant"
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_019Q1hrJbZG26Fb9BQhrkHEr",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "content": "'ll check the current weather in Paris for you."
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_019Q1hrJbZG26Fb9BQhrkHEr",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "",
+                    "name": "get_weather"
+                  },
+                  "id": "toolu_01NRLabsLyVHZPKxbKvkfSMn",
+                  "index": 0,
+                  "type": "function"
+                }
+              ]
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_019Q1hrJbZG26Fb9BQhrkHEr",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": ""
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_019Q1hrJbZG26Fb9BQhrkHEr",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "{\"locati"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_019Q1hrJbZG26Fb9BQhrkHEr",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "on\": \"P"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_019Q1hrJbZG26Fb9BQhrkHEr",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "ar"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_019Q1hrJbZG26Fb9BQhrkHEr",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "is\"}"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_019Q1hrJbZG26Fb9BQhrkHEr",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {},
+            "finish_reason": "tool_calls",
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_019Q1hrJbZG26Fb9BQhrkHEr",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [],
+        "created": 0,
+        "id": "chatcmpl-msg_019Q1hrJbZG26Fb9BQhrkHEr",
+        "model": "client-model",
+        "object": "chat.completion.chunk",
+        "usage": {
+          "completion_tokens": 65,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens": 377,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "total_tokens": 442
+        }
+      }
+    ]
+  },
+  "openai_responses": {
+    "diagnostics": [],
+    "output": [
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_019Q1hrJbZG26Fb9BQhrkHEr",
+          "incomplete_details": null,
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [],
+          "previous_response_id": null,
+          "status": "in_progress",
+          "usage": null
+        },
+        "sequence_number": 0,
+        "type": "response.created"
+      },
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_019Q1hrJbZG26Fb9BQhrkHEr",
+          "incomplete_details": null,
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [],
+          "previous_response_id": null,
+          "status": "in_progress",
+          "usage": null
+        },
+        "sequence_number": 1,
+        "type": "response.in_progress"
+      },
+      {
+        "item": {
+          "content": [],
+          "id": "msg_0",
+          "role": "assistant",
+          "status": "in_progress",
+          "type": "message"
+        },
+        "output_index": 0,
+        "sequence_number": 2,
+        "type": "response.output_item.added"
+      },
+      {
+        "content_index": 0,
+        "item_id": "msg_0",
+        "output_index": 0,
+        "part": {
+          "annotations": [],
+          "text": "",
+          "type": "output_text"
+        },
+        "sequence_number": 3,
+        "type": "response.content_part.added"
+      },
+      {
+        "content_index": 0,
+        "delta": "I",
+        "item_id": "msg_0",
+        "output_index": 0,
+        "sequence_number": 4,
+        "type": "response.output_text.delta"
+      },
+      {
+        "content_index": 0,
+        "delta": "'ll check the current weather in Paris for you.",
+        "item_id": "msg_0",
+        "output_index": 0,
+        "sequence_number": 5,
+        "type": "response.output_text.delta"
+      },
+      {
+        "content_index": 0,
+        "item_id": "msg_0",
+        "output_index": 0,
+        "sequence_number": 6,
+        "text": "I'll check the current weather in Paris for you.",
+        "type": "response.output_text.done"
+      },
+      {
+        "content_index": 0,
+        "item_id": "msg_0",
+        "output_index": 0,
+        "part": {
+          "annotations": [],
+          "text": "I'll check the current weather in Paris for you.",
+          "type": "output_text"
+        },
+        "sequence_number": 7,
+        "type": "response.content_part.done"
+      },
+      {
+        "item": {
+          "content": [
+            {
+              "annotations": [],
+              "text": "I'll check the current weather in Paris for you.",
+              "type": "output_text"
+            }
+          ],
+          "id": "msg_0",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        },
+        "output_index": 0,
+        "sequence_number": 8,
+        "type": "response.output_item.done"
+      },
+      {
+        "item": {
+          "arguments": "",
+          "call_id": "toolu_01NRLabsLyVHZPKxbKvkfSMn",
+          "id": "fc_1",
+          "name": "get_weather",
+          "status": "in_progress",
+          "type": "function_call"
+        },
+        "output_index": 1,
+        "sequence_number": 9,
+        "type": "response.output_item.added"
+      },
+      {
+        "delta": "",
+        "item_id": "fc_1",
+        "output_index": 1,
+        "sequence_number": 10,
+        "type": "response.function_call_arguments.delta"
+      },
+      {
+        "delta": "{\"locati",
+        "item_id": "fc_1",
+        "output_index": 1,
+        "sequence_number": 11,
+        "type": "response.function_call_arguments.delta"
+      },
+      {
+        "delta": "on\": \"P",
+        "item_id": "fc_1",
+        "output_index": 1,
+        "sequence_number": 12,
+        "type": "response.function_call_arguments.delta"
+      },
+      {
+        "delta": "ar",
+        "item_id": "fc_1",
+        "output_index": 1,
+        "sequence_number": 13,
+        "type": "response.function_call_arguments.delta"
+      },
+      {
+        "delta": "is\"}",
+        "item_id": "fc_1",
+        "output_index": 1,
+        "sequence_number": 14,
+        "type": "response.function_call_arguments.delta"
+      },
+      {
+        "arguments": "{\"location\": \"Paris\"}",
+        "item_id": "fc_1",
+        "output_index": 1,
+        "sequence_number": 15,
+        "type": "response.function_call_arguments.done"
+      },
+      {
+        "item": {
+          "arguments": "{\"location\": \"Paris\"}",
+          "call_id": "toolu_01NRLabsLyVHZPKxbKvkfSMn",
+          "id": "fc_1",
+          "name": "get_weather",
+          "status": "completed",
+          "type": "function_call"
+        },
+        "output_index": 1,
+        "sequence_number": 16,
+        "type": "response.output_item.done"
+      },
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_019Q1hrJbZG26Fb9BQhrkHEr",
+          "incomplete_details": null,
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [
+            {
+              "content": [
+                {
+                  "annotations": [],
+                  "text": "I'll check the current weather in Paris for you.",
+                  "type": "output_text"
+                }
+              ],
+              "id": "msg_0",
+              "role": "assistant",
+              "status": "completed",
+              "type": "message"
+            },
+            {
+              "arguments": "{\"location\": \"Paris\"}",
+              "call_id": "toolu_01NRLabsLyVHZPKxbKvkfSMn",
+              "id": "fc_1",
+              "name": "get_weather",
+              "status": "completed",
+              "type": "function_call"
+            }
+          ],
+          "previous_response_id": null,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 377,
+            "input_tokens_details": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0
+            },
+            "output_tokens": 65,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 442
+          }
+        },
+        "sequence_number": 17,
+        "type": "response.completed"
+      }
+    ]
+  }
+}

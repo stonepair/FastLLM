@@ -1,0 +1,103 @@
+{
+  "anthropic": {
+    "diagnostics": [],
+    "output": {
+      "content": [
+        {
+          "id": "call_unLAR8MvFNptuiZK6K6HCy5k",
+          "input": {
+            "location": "Boston, MA",
+            "unit": "celsius"
+          },
+          "name": "get_current_weather",
+          "type": "tool_use"
+        }
+      ],
+      "id": "msg_resp_67ca09c5efe0819096d0511c92b8c890096610f474011cc0",
+      "model": "client-model",
+      "role": "assistant",
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "input_tokens": 291,
+        "output_tokens": 23
+      }
+    }
+  },
+  "gemini": {
+    "diagnostics": [],
+    "output": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "functionCall": {
+                  "args": {
+                    "location": "Boston, MA",
+                    "unit": "celsius"
+                  },
+                  "id": "call_unLAR8MvFNptuiZK6K6HCy5k",
+                  "name": "get_current_weather"
+                }
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "client-model",
+      "responseId": "resp_67ca09c5efe0819096d0511c92b8c890096610f474011cc0",
+      "usageMetadata": {
+        "candidatesTokenCount": 23,
+        "promptTokenCount": 291,
+        "totalTokenCount": 314
+      }
+    }
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": {
+      "choices": [
+        {
+          "finish_reason": "tool_calls",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": null,
+            "refusal": null,
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{\"location\":\"Boston, MA\",\"unit\":\"celsius\"}",
+                  "name": "get_current_weather"
+                },
+                "id": "call_unLAR8MvFNptuiZK6K6HCy5k",
+                "type": "function"
+              }
+            ]
+          }
+        }
+      ],
+      "created": 0,
+      "id": "chatcmpl-resp_67ca09c5efe0819096d0511c92b8c890096610f474011cc0",
+      "model": "client-model",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 23,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens": 291,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 314
+      }
+    }
+  }
+}

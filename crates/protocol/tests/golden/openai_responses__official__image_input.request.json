@@ -1,0 +1,58 @@
+{
+  "anthropic": {
+    "diagnostics": [
+      {
+        "code": "max_tokens_defaulted",
+        "path": "max_tokens"
+      }
+    ],
+    "output": {
+      "max_tokens": 8192,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "what is in this image?",
+              "type": "text"
+            },
+            {
+              "source": {
+                "type": "url",
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dd/Gfp-wisconsin-madison-the-nature-boardwalk.jpg/2560px-Gfp-wisconsin-madison-the-nature-boardwalk.jpg"
+              },
+              "type": "image"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model"
+    }
+  },
+  "gemini": {
+    "unconvertible": "media URL at messages[0].content[1]: Gemini only accepts inline data or Gemini file URIs"
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": {
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "what is in this image?",
+              "type": "text"
+            },
+            {
+              "image_url": {
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dd/Gfp-wisconsin-madison-the-nature-boardwalk.jpg/2560px-Gfp-wisconsin-madison-the-nature-boardwalk.jpg"
+              },
+              "type": "image_url"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model"
+    }
+  }
+}

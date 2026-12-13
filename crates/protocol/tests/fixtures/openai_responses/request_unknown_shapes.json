@@ -1,0 +1,12 @@
+{
+  "model": "future",
+  "conversation": {"id": "conv_01"},
+  "input": [
+    {"type": "hologram_call", "id": "h_01"},
+    {"role": "critic", "content": "unknown role"},
+    {"role": "user", "content": [{"type": "input_video", "video_url": "https://x"}]}
+  ],
+  "tools": [{"type": "teleport", "range": 3}],
+  "tool_choice": {"type": "web_search_preview"},
+  "brand_new_param": true
+}

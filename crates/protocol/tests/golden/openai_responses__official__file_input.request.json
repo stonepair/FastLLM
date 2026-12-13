@@ -1,0 +1,38 @@
+{
+  "anthropic": {
+    "diagnostics": [
+      {
+        "code": "max_tokens_defaulted",
+        "path": "max_tokens"
+      }
+    ],
+    "output": {
+      "max_tokens": 8192,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "what is in this file?",
+              "type": "text"
+            },
+            {
+              "source": {
+                "type": "url",
+                "url": "https://www.berkshirehathaway.com/letters/2024ltr.pdf"
+              },
+              "type": "document"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model"
+    }
+  },
+  "gemini": {
+    "unconvertible": "media URL at messages[0].content[1]: Gemini only accepts inline data or Gemini file URIs"
+  },
+  "openai_chat": {
+    "unconvertible": "document URL at messages[0].content[1]: Chat Completions only accepts inline data or file ids"
+  }
+}

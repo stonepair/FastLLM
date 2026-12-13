@@ -1,0 +1,11 @@
+{
+  "anthropic": {
+    "unconvertible": "previous_response_id / conversation refer to history stored by OpenAI; resend the full input instead"
+  },
+  "gemini": {
+    "unconvertible": "previous_response_id / conversation refer to history stored by OpenAI; resend the full input instead"
+  },
+  "openai_chat": {
+    "unconvertible": "previous_response_id / conversation refer to history stored by OpenAI; resend the full input instead"
+  }
+}

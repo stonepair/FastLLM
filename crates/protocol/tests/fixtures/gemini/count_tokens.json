@@ -1,0 +1,1 @@
+{"generateContentRequest": {"model": "models/gemini-3.5-flash", "contents": [{"role": "user", "parts": [{"text": "hi"}]}]}}

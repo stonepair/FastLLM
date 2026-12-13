@@ -1,0 +1,25 @@
+[package]
+name = "fastllm-core"
+description = "Pricing, reservations, session affinity, health and scheduling logic for fastllm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+fastllm-protocol.workspace = true
+
+arc-swap.workspace = true
+argon2.workspace = true
+serde_json.workspace = true
+chrono = { workspace = true, features = ["clock", "std"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

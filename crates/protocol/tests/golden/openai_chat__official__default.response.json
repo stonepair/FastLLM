@@ -1,0 +1,90 @@
+{
+  "anthropic": {
+    "diagnostics": [],
+    "output": {
+      "content": [
+        {
+          "text": "Hello! How can I assist you today?",
+          "type": "text"
+        }
+      ],
+      "id": "msg_chatcmpl-B9MBs8CjcvOU2jLn4n570S5qMJKcT",
+      "model": "client-model",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "input_tokens": 19,
+        "output_tokens": 10
+      }
+    }
+  },
+  "gemini": {
+    "diagnostics": [],
+    "output": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "Hello! How can I assist you today?"
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "client-model",
+      "responseId": "chatcmpl-B9MBs8CjcvOU2jLn4n570S5qMJKcT",
+      "usageMetadata": {
+        "candidatesTokenCount": 10,
+        "promptTokenCount": 19,
+        "totalTokenCount": 29
+      }
+    }
+  },
+  "openai_responses": {
+    "diagnostics": [],
+    "output": {
+      "created_at": 0,
+      "error": null,
+      "id": "resp_chatcmpl-B9MBs8CjcvOU2jLn4n570S5qMJKcT",
+      "incomplete_details": null,
+      "instructions": null,
+      "model": "client-model",
+      "object": "response",
+      "output": [
+        {
+          "content": [
+            {
+              "annotations": [],
+              "text": "Hello! How can I assist you today?",
+              "type": "output_text"
+            }
+          ],
+          "id": "msg_1",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        }
+      ],
+      "previous_response_id": null,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 19,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 10,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 29
+      }
+    }
+  }
+}

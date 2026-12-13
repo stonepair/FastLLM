@@ -1,0 +1,17 @@
+/target
+.env
+.env.*
+!/.env.example
+!/deploy/compose/.env.example
+
+# 参考项目源码（只读参考，不纳入版本控制）
+/reference/
+
+# Local runtime data: the database (holds encrypted upstream keys), the
+# master key that decrypts them, and the admin login token
+/data/
+# Where earlier versions put them, and key files next to any database
+/fastllm.db
+/fastllm.db-*
+*.db.key
+*.db.admin

@@ -1,0 +1,18 @@
+# Standalone single-gateway deployment. Use this file by itself.
+name: fastllm-sqlite
+
+services:
+  gateway:
+    image: ${FASTLLM_IMAGE:-fastllm:latest}
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: ${FASTLLM_STOP_GRACE_PERIOD:-10m}
+    ports:
+      - "${FASTLLM_BIND_ADDRESS:-127.0.0.1}:${FASTLLM_PORT:-8080}:8080"
+    environment:
+      FASTLLM_SHUTDOWN_DEREGISTER_SECS: ${FASTLLM_SHUTDOWN_DEREGISTER_SECS:-0}
+    volumes:
+      - sqlite-data:/data
+
+volumes:
+  sqlite-data:

@@ -1,0 +1,96 @@
+{
+  "anthropic": {
+    "diagnostics": [
+      {
+        "code": "response_item_dropped",
+        "path": "output[0]"
+      }
+    ],
+    "output": {
+      "content": [
+        {
+          "text": "As of today, March 9, 2025, one notable positive news story...",
+          "type": "text"
+        }
+      ],
+      "id": "msg_resp_67ccf18ef5fc8190b16dbee19bc54e5f087bb177ab789d5c",
+      "model": "client-model",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "input_tokens": 328,
+        "output_tokens": 356
+      }
+    }
+  },
+  "gemini": {
+    "diagnostics": [
+      {
+        "code": "response_item_dropped",
+        "path": "output[0]"
+      }
+    ],
+    "output": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "As of today, March 9, 2025, one notable positive news story..."
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "client-model",
+      "responseId": "resp_67ccf18ef5fc8190b16dbee19bc54e5f087bb177ab789d5c",
+      "usageMetadata": {
+        "candidatesTokenCount": 356,
+        "promptTokenCount": 328,
+        "totalTokenCount": 684
+      }
+    }
+  },
+  "openai_chat": {
+    "diagnostics": [
+      {
+        "code": "response_item_dropped",
+        "path": "output[0]"
+      }
+    ],
+    "output": {
+      "choices": [
+        {
+          "finish_reason": "stop",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": "As of today, March 9, 2025, one notable positive news story...",
+            "refusal": null,
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 0,
+      "id": "chatcmpl-resp_67ccf18ef5fc8190b16dbee19bc54e5f087bb177ab789d5c",
+      "model": "client-model",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 356,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens": 328,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 684
+      }
+    }
+  }
+}

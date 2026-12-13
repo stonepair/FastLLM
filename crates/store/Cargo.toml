@@ -1,0 +1,36 @@
+[package]
+name = "fastllm-store"
+description = "Database storage and migrations for fastllm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+fastllm-core.workspace = true
+fastllm-protocol.workspace = true
+fastllm-providers.workspace = true
+
+aes-gcm.workspace = true
+base64.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+hex.workspace = true
+percent-encoding = "2"
+reqwest = { workspace = true, features = ["rustls"] }
+chrono = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite-bundled", "postgres", "mysql", "tls-rustls-aws-lc-rs", "migrate", "macros"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "macros"] }
+tracing.workspace = true
+uuid = { workspace = true, features = ["std", "v7"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

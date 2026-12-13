@@ -1,0 +1,23 @@
+[package]
+name = "fastllm-providers"
+description = "Upstream provider adapters for fastllm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+fastllm-protocol.workspace = true
+
+serde.workspace = true
+serde_json.workspace = true
+aws-sigv4 = { workspace = true, features = ["sign-http", "http1"] }
+aws-credential-types.workspace = true
+aws-smithy-runtime-api = { workspace = true, features = ["client"] }
+http.workspace = true
+jsonwebtoken = { workspace = true, features = ["aws_lc_rs", "use_pem"] }
+thiserror.workspace = true
+
+[lints]
+workspace = true

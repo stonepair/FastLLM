@@ -1,0 +1,11 @@
+{
+  "anthropic": {
+    "unconvertible": "unknown role `critic` at contents[1]"
+  },
+  "openai_chat": {
+    "unconvertible": "unknown role `critic` at contents[1]"
+  },
+  "openai_responses": {
+    "unconvertible": "unknown role `critic` at contents[1]"
+  }
+}

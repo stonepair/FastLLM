@@ -1,0 +1,517 @@
+/**
+ * The usage half of an overview page, shared by the console and a
+ * customer's portal: a summary card (period total against the one
+ * before, a daily chart stacked by model, the top models) and a year of
+ * activity as a heatmap. Fed one `DailyUsageReport` covering a year;
+ * the period picker only slices it, so switching costs no request.
+ */
+
+import { useMemo, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
+import { enUS, zhCN } from "date-fns/locale"
+
+import type { DailyUsageReport, DailyUsageView } from "@/api/types"
+import {
+  CalendarHeatmap,
+  CalendarHeatmapBlock,
+  CalendarHeatmapBody,
+  CalendarHeatmapLegend,
+} from "@/components/calendar-heatmap"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  type ChartConfig,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "@/components/ui/chart"
+import { Progress } from "@/components/ui/progress"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Separator } from "@/components/ui/separator"
+import { Skeleton } from "@/components/ui/skeleton"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { usd } from "@/lib/format"
+
+/** What the figures count. */
+export type Metric = "requests" | "tokens" | "cost"
+export const METRICS: Metric[] = ["requests", "tokens", "cost"]
+/** Days the summary covers. */
+const PERIODS = [7, 30, 90] as const
+type Period = (typeof PERIODS)[number]
+/** Days the report spans: a year, plus a period before the longest. */
+export const REPORT_DAYS = 400
+/** Models drawn separately in the chart; the rest are "other". */
+const TOP = 5
+const OTHER = "__other"
+
+/** `YYYY-MM-DD`, `n` days before `day` (both in the gateway's zone). */
+export function minusDays(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number)
+  const t = new Date(Date.UTC(y, m - 1, d - n))
+  return t.toISOString().slice(0, 10)
+}
+
+/** Every day from `from` to `to`, inclusive. */
+function daysBetween(from: string, to: string): string[] {
+  const out: string[] = []
+  for (let d = from; d <= to; d = minusDays(d, -1)) out.push(d)
+  return out
+}
+
+function valueOf(
+  r: { requests: number; tokens: number; cost: number },
+  m: Metric
+) {
+  return m === "requests" ? r.requests : m === "tokens" ? r.tokens : r.cost
+}
+
+/** 1,234 · 1.2M · $0.42: a figure for `metric`. */
+export function useFigure(metric: Metric) {
+  const { i18n } = useTranslation()
+  const lang = i18n.language
+  return useMemo(() => {
+    const compact = new Intl.NumberFormat(lang, {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    })
+    const whole = new Intl.NumberFormat(lang)
+    return {
+      full: (v: number) => (metric === "cost" ? usd(v, lang) : whole.format(v)),
+      short: (v: number) =>
+        metric === "cost" ? usd(v, lang) : compact.format(v),
+    }
+  }, [metric, lang])
+}
+
+export function UsageOverview({
+  report,
+  loading,
+}: {
+  report: DailyUsageReport | undefined
+  loading: boolean
+}) {
+  const { t } = useTranslation()
+  const [metric, setMetric] = useState<Metric>("requests")
+  const [period, setPeriod] = useState<Period>(7)
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("overview.summary")}</CardTitle>
+          <CardDescription>{t("overview.summaryHint")}</CardDescription>
+          <CardAction className="flex flex-wrap items-center gap-2">
+            <Select
+              value={String(period)}
+              onValueChange={(v) => setPeriod(Number(v) as Period)}
+            >
+              <SelectTrigger size="sm" aria-label={t("overview.period")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {PERIODS.map((p) => (
+                    <SelectItem key={p} value={String(p)}>
+                      {t("overview.lastDays", { count: p })}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={metric}
+              onValueChange={(v) => v && setMetric(v as Metric)}
+              aria-label={t("overview.metric")}
+            >
+              {METRICS.map((m) => (
+                <ToggleGroupItem key={m} value={m}>
+                  {t(`overview.metrics.${m}`)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          {loading || !report ? (
+            <Skeleton className="h-72 w-full" />
+          ) : (
+            <Summary report={report} metric={metric} period={period} />
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("overview.activity")}</CardTitle>
+          <CardDescription>{t("overview.activityHint")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading || !report ? (
+            <Skeleton className="h-44 w-full" />
+          ) : (
+            <Activity report={report} metric={metric} />
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+/** The period's total and change, its chart, and its top models. */
+function Summary({
+  report,
+  metric,
+  period,
+}: {
+  report: DailyUsageReport
+  metric: Metric
+  period: Period
+}) {
+  const { t } = useTranslation()
+  const fig = useFigure(metric)
+  const from = minusDays(report.today, period - 1)
+  const before = minusDays(from, period)
+
+  const data = useMemo(() => {
+    let total = 0
+    let prior = 0
+    const byModel = new Map<string, number>()
+    for (const r of report.days) {
+      const v = valueOf(r, metric)
+      if (r.day >= from) {
+        total += v
+        byModel.set(r.model, (byModel.get(r.model) ?? 0) + v)
+      } else if (r.day >= before) {
+        prior += v
+      }
+    }
+    const ranked = [...byModel.entries()]
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+    return { total, prior, ranked }
+  }, [report, metric, from, before])
+
+  const change =
+    data.prior === 0 ? null : (data.total - data.prior) / data.prior
+
+  return (
+    <div className="grid gap-6 @4xl/main:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <span className="text-3xl font-semibold tracking-tight tabular-nums">
+            {fig.full(data.total)}
+          </span>
+          <span className="text-sm text-muted-foreground">
+            {change === null
+              ? t("overview.noPrior")
+              : t("overview.vsPrior", {
+                  change: `${change >= 0 ? "+" : ""}${Math.round(change * 100)}%`,
+                })}
+          </span>
+        </div>
+        <UsageBars
+          days={report.days}
+          from={from}
+          to={report.today}
+          metric={metric}
+        />
+      </div>
+      <div className="flex flex-col gap-3 @4xl/main:border-l @4xl/main:pl-6">
+        <h3 className="text-sm font-medium">{t("overview.topModels")}</h3>
+        {data.ranked.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {t("overview.noUsage")}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {data.ranked.slice(0, TOP).map(([model, v]) => (
+              <li key={model} className="flex flex-col gap-1.5">
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="truncate font-mono text-xs">
+                    {model || t("overview.noModel")}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{fig.short(v)}</span>
+                </div>
+                <Progress value={(v / data.total) * 100} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Usage per day from `from` to `to`, a bar each, stacked by the top
+ * five models (the rest as "other").
+ */
+export function UsageBars({
+  days,
+  from,
+  to,
+  metric,
+}: {
+  days: DailyUsageView[]
+  /** `YYYY-MM-DD`, inclusive. */
+  from: string
+  to: string
+  metric: Metric
+}) {
+  const { t } = useTranslation()
+  const fig = useFigure(metric)
+  const data = useMemo(() => {
+    const byModel = new Map<string, number>()
+    for (const r of days) {
+      if (r.day < from || r.day > to) continue
+      byModel.set(r.model, (byModel.get(r.model) ?? 0) + valueOf(r, metric))
+    }
+    const ranked = [...byModel.entries()]
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+    const top = ranked.slice(0, TOP).map(([m]) => m)
+    const shown = new Set(top)
+    const rows = new Map<string, Record<string, number | string>>(
+      daysBetween(from, to).map((d) => [d, { day: d }])
+    )
+    // Series are keyed `s0`..`s5`, not by model name: the chart turns
+    // keys into CSS variables, and model names hold dots and slashes.
+    const series = ranked.length > TOP ? [...top, OTHER] : top
+    const keyOf = new Map(series.map((m, i) => [m, `s${i}`]))
+    for (const r of days) {
+      const row = rows.get(r.day)
+      if (!row) continue
+      const key = keyOf.get(shown.has(r.model) ? r.model : OTHER)
+      if (!key) continue
+      row[key] = ((row[key] as number | undefined) ?? 0) + valueOf(r, metric)
+    }
+    return { series, rows: [...rows.values()] }
+  }, [days, from, to, metric])
+
+  const config = useMemo(() => {
+    const c: ChartConfig = {}
+    data.series.forEach((s, i) => {
+      c[`s${i}`] = {
+        label: s === OTHER ? t("overview.other") : s || t("overview.noModel"),
+        // The top five models take chart slots 1–5 in order (brand blue,
+        // brand green, …); the rest are one quiet "other".
+        color: s === OTHER ? "var(--chart-other)" : `var(--chart-${i + 1})`,
+      }
+    })
+    return c
+  }, [data.series, t])
+  const tick = (d: string) => d.slice(5).replace("-", "/")
+
+  if (data.series.length === 0)
+    return (
+      <div className="flex h-56 items-center justify-center rounded-md border border-dashed text-sm text-muted-foreground">
+        {t("overview.noUsage")}
+      </div>
+    )
+  return (
+    <ChartContainer config={config} className="aspect-auto h-56 w-full">
+      <BarChart data={data.rows} accessibilityLayer>
+        <CartesianGrid vertical={false} />
+        <XAxis
+          dataKey="day"
+          tickLine={false}
+          axisLine={false}
+          tickMargin={8}
+          minTickGap={24}
+          tickFormatter={tick}
+        />
+        <YAxis
+          tickLine={false}
+          axisLine={false}
+          width={48}
+          tickFormatter={(v: number) => fig.short(v)}
+        />
+        <ChartTooltip
+          content={
+            <ChartTooltipContent
+              labelFormatter={(_, p) =>
+                String((p[0]?.payload as { day?: string } | undefined)?.day)
+              }
+              formatter={(v, name) => (
+                <div className="flex flex-1 items-center justify-between gap-3">
+                  <span className="text-muted-foreground">
+                    {config[String(name)]?.label ?? name}
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    {fig.full(Number(v))}
+                  </span>
+                </div>
+              )}
+            />
+          }
+        />
+        {data.series.map((s, i) => (
+          <Bar
+            key={s}
+            dataKey={`s${i}`}
+            stackId="a"
+            fill={`var(--color-s${i})`}
+            radius={i === data.series.length - 1 ? [3, 3, 0, 0] : 0}
+          />
+        ))}
+      </BarChart>
+    </ChartContainer>
+  )
+}
+
+/** A year of daily activity, with its streak and averages. */
+function Activity({
+  report,
+  metric,
+}: {
+  report: DailyUsageReport
+  metric: Metric
+}) {
+  const { t, i18n } = useTranslation()
+  const fig = useFigure(metric)
+  const start = minusDays(report.today, 364)
+
+  const { cells, stats } = useMemo(() => {
+    const byDay = new Map<string, number>()
+    for (const r of report.days) {
+      if (r.day < start) continue
+      byDay.set(r.day, (byDay.get(r.day) ?? 0) + valueOf(r, metric))
+    }
+    const days = daysBetween(start, report.today)
+    const cells = days.map((d) => ({ date: d, value: byDay.get(d) ?? 0 }))
+    let total = 0
+    let streak = 0
+    let run = 0
+    for (const c of cells) {
+      total += c.value
+      run = c.value > 0 ? run + 1 : 0
+      streak = Math.max(streak, run)
+    }
+    return {
+      cells,
+      stats: {
+        total,
+        streak,
+        perDay: Math.round(total / days.length),
+        perWeek: Math.round((total / days.length) * 7),
+      },
+    }
+  }, [report, metric, start])
+
+  const zh = i18n.language.startsWith("zh")
+  // The heatmap fills in `{{date}}` and `{{value}}` itself: passed
+  // through i18next as values, they stay as written.
+  const labels = useMemo(
+    () => ({
+      cellLabel: t("overview.cellLabel", {
+        date: "{{date}}",
+        value: "{{value}}",
+        interpolation: { escapeValue: false },
+      }),
+      heatmapLabel: t("overview.heatmapLabel"),
+      legendLabel: t("overview.legend"),
+    }),
+    [t]
+  )
+
+  // Blocks and gaps sized so the 53 weeks fill the card exactly: the
+  // drawing is 46px of weekday labels and stroke padding, then 53
+  // columns of a block and a gap, less one gap. Labels keep their size.
+  const [width, setWidth] = useState(0)
+  const span = Math.max(0, width - 46)
+  const block = width === 0 ? 12 : Math.max(6, Math.floor((span + 3) / 53) - 3)
+  const gap = width === 0 ? 3 : (span - 53 * block) / 52
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap gap-x-8 gap-y-3">
+        <Stat
+          label={t("overview.streak")}
+          value={t("overview.streakDays", { count: stats.streak })}
+        />
+        <Separator orientation="vertical" className="h-10" />
+        <Stat label={t("overview.perDay")} value={fig.short(stats.perDay)} />
+        <Separator orientation="vertical" className="h-10" />
+        <Stat label={t("overview.perWeek")} value={fig.short(stats.perWeek)} />
+        <Separator orientation="vertical" className="h-10" />
+        <Stat label={t("overview.yearTotal")} value={fig.short(stats.total)} />
+      </div>
+      <div
+        className="min-w-0"
+        ref={(el) => {
+          if (!el) return
+          const ro = new ResizeObserver(([e]) =>
+            setWidth(Math.floor(e.contentRect.width))
+          )
+          ro.observe(el)
+          return () => ro.disconnect()
+        }}
+      >
+        <CalendarHeatmap
+          data={cells}
+          rolling
+          weekStart={1}
+          blockSize={block}
+          blockMargin={gap}
+          fontSize={11}
+          locale={zh ? zhCN : enUS}
+          labels={labels}
+          className="w-full p-0"
+        >
+          <CalendarHeatmapBody hideYearLabels fit className="py-0">
+            {({ activity, dayIndex, weekIndex }) => (
+              <Tooltip key={activity.date}>
+                <TooltipTrigger asChild>
+                  <CalendarHeatmapBlock
+                    activity={activity}
+                    dayIndex={dayIndex}
+                    weekIndex={weekIndex}
+                  />
+                </TooltipTrigger>
+                <TooltipContent>
+                  {t("overview.cellTip", {
+                    date: activity.date,
+                    value: fig.full(activity.value),
+                  })}
+                </TooltipContent>
+              </Tooltip>
+            )}
+          </CalendarHeatmapBody>
+          <CalendarHeatmapLegend
+            labels={{ less: t("overview.less"), more: t("overview.more") }}
+          />
+        </CalendarHeatmap>
+      </div>
+    </div>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-base font-medium tabular-nums">{value}</span>
+    </div>
+  )
+}

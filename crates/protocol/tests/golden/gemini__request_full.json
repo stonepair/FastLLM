@@ -1,0 +1,11 @@
+{
+  "anthropic": {
+    "unconvertible": "cachedContent is stored in one Google project and cannot be sent elsewhere"
+  },
+  "openai_chat": {
+    "unconvertible": "cachedContent is stored in one Google project and cannot be sent elsewhere"
+  },
+  "openai_responses": {
+    "unconvertible": "cachedContent is stored in one Google project and cannot be sent elsewhere"
+  }
+}

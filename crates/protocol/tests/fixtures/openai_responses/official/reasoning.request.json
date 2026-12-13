@@ -1,0 +1,7 @@
+{
+  "input": "How much wood would a woodchuck chuck?",
+  "model": "gpt-6.2-astra",
+  "reasoning": {
+    "effort": "high"
+  }
+}

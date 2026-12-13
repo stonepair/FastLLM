@@ -1,0 +1,6 @@
+{
+  "input": "Hello!",
+  "instructions": "You are a helpful assistant.",
+  "model": "gpt-6.2-astra",
+  "stream": true
+}

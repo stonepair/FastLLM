@@ -1,0 +1,67 @@
+{
+  "anthropic": {
+    "diagnostics": [
+      {
+        "code": "max_tokens_raised",
+        "path": "max_tokens"
+      },
+      {
+        "code": "max_tokens_defaulted",
+        "path": "max_tokens"
+      }
+    ],
+    "output": {
+      "max_tokens": 25600,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "How much wood would a woodchuck chuck?",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model",
+      "thinking": {
+        "budget_tokens": 24576,
+        "type": "enabled"
+      }
+    }
+  },
+  "gemini": {
+    "diagnostics": [],
+    "output": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "How much wood would a woodchuck chuck?"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "thinkingConfig": {
+          "includeThoughts": true,
+          "thinkingBudget": 24576
+        }
+      }
+    }
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": {
+      "messages": [
+        {
+          "content": "How much wood would a woodchuck chuck?",
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model",
+      "reasoning_effort": "high"
+    }
+  }
+}

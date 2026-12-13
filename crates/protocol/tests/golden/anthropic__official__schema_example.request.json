@@ -1,0 +1,53 @@
+{
+  "gemini": {
+    "diagnostics": [],
+    "output": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Hello, world"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 1024
+      }
+    }
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Hello, world",
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model"
+    }
+  },
+  "openai_responses": {
+    "diagnostics": [],
+    "output": {
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Hello, world",
+              "type": "input_text"
+            }
+          ],
+          "role": "user",
+          "type": "message"
+        }
+      ],
+      "max_output_tokens": 1024,
+      "model": "upstream-model",
+      "store": false
+    }
+  }
+}

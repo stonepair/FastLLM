@@ -1,0 +1,15 @@
+{"message":{"content":[],"id":"msg_019Q1hrJbZG26Fb9BQhrkHEr","model":"claude-sonnet-4-20250514","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":377,"output_tokens":1,"service_tier":"standard"}},"type":"message_start"}
+{"content_block":{"text":"","type":"text"},"index":0,"type":"content_block_start"}
+{"type":"ping"}
+{"delta":{"text":"I","type":"text_delta"},"index":0,"type":"content_block_delta"}
+{"delta":{"text":"'ll check the current weather in Paris for you.","type":"text_delta"},"index":0,"type":"content_block_delta"}
+{"index":0,"type":"content_block_stop"}
+{"content_block":{"caller":{"type":"direct"},"id":"toolu_01NRLabsLyVHZPKxbKvkfSMn","input":{},"name":"get_weather","type":"tool_use"},"index":1,"type":"content_block_start"}
+{"delta":{"partial_json":"","type":"input_json_delta"},"index":1,"type":"content_block_delta"}
+{"delta":{"partial_json":"{\"locati","type":"input_json_delta"},"index":1,"type":"content_block_delta"}
+{"delta":{"partial_json":"on\": \"P","type":"input_json_delta"},"index":1,"type":"content_block_delta"}
+{"delta":{"partial_json":"ar","type":"input_json_delta"},"index":1,"type":"content_block_delta"}
+{"delta":{"partial_json":"is\"}","type":"input_json_delta"},"index":1,"type":"content_block_delta"}
+{"index":1,"type":"content_block_stop"}
+{"delta":{"stop_reason":"tool_use","stop_sequence":null},"type":"message_delta","usage":{"output_tokens":65}}
+{"type":"message_stop"}

@@ -1,0 +1,8 @@
+{"message":{"content":[],"id":"msg_01FallbackModelRelabel000001","model":"claude-opus-4-7","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"input_tokens":25,"output_tokens":1}},"type":"message_start"}
+{"content_block":{"from":{"model":"claude-opus-4-7"},"to":{"model":"claude-sonnet-4-5"},"trigger":{"category":null,"type":"refusal"},"type":"fallback"},"index":0,"type":"content_block_start"}
+{"index":0,"type":"content_block_stop"}
+{"content_block":{"text":"","type":"text"},"index":1,"type":"content_block_start"}
+{"delta":{"text":"Hello there!","type":"text_delta"},"index":1,"type":"content_block_delta"}
+{"index":1,"type":"content_block_stop"}
+{"delta":{"stop_reason":"end_turn","stop_sequence":null},"type":"message_delta","usage":{"output_tokens":8}}
+{"type":"message_stop"}

@@ -1,0 +1,133 @@
+{
+  "gemini": {
+    "diagnostics": [],
+    "output": [
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [],
+              "role": "model"
+            },
+            "finishReason": "SAFETY",
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_01RefusalTestMessage123456789",
+        "usageMetadata": {
+          "candidatesTokenCount": 1,
+          "promptTokenCount": 20,
+          "totalTokenCount": 21
+        }
+      }
+    ]
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": [
+      {
+        "choices": [
+          {
+            "delta": {
+              "role": "assistant"
+            },
+            "finish_reason": "content_filter",
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01RefusalTestMessage123456789",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [],
+        "created": 0,
+        "id": "chatcmpl-msg_01RefusalTestMessage123456789",
+        "model": "client-model",
+        "object": "chat.completion.chunk",
+        "usage": {
+          "completion_tokens": 1,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens": 20,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "total_tokens": 21
+        }
+      }
+    ]
+  },
+  "openai_responses": {
+    "diagnostics": [],
+    "output": [
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_01RefusalTestMessage123456789",
+          "incomplete_details": null,
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [],
+          "previous_response_id": null,
+          "status": "in_progress",
+          "usage": null
+        },
+        "sequence_number": 0,
+        "type": "response.created"
+      },
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_01RefusalTestMessage123456789",
+          "incomplete_details": null,
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [],
+          "previous_response_id": null,
+          "status": "in_progress",
+          "usage": null
+        },
+        "sequence_number": 1,
+        "type": "response.in_progress"
+      },
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_01RefusalTestMessage123456789",
+          "incomplete_details": {
+            "reason": "content_filter"
+          },
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [],
+          "previous_response_id": null,
+          "status": "incomplete",
+          "usage": {
+            "input_tokens": 20,
+            "input_tokens_details": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0
+            },
+            "output_tokens": 1,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 21
+          }
+        },
+        "sequence_number": 2,
+        "type": "response.incomplete"
+      }
+    ]
+  }
+}

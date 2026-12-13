@@ -1,0 +1,17 @@
+{
+  "model": "deepseek-reasoner",
+  "messages": [
+    {"role": "user", "content": "Solve 2+2"},
+    {"role": "assistant", "content": "4", "reasoning_content": "2 plus 2 is 4.", "prefix": false},
+    {"role": "user", "content": [{"type": "text", "text": "Again", "cache_control": {"type": "ephemeral"}}]}
+  ],
+  "top_k": 20,
+  "enable_thinking": true,
+  "thinking": {"type": "enabled", "budget_tokens": 2048},
+  "chat_template_kwargs": {"enable_thinking": true},
+  "service_tier": "turbo",
+  "reasoning_effort": "ultra",
+  "tool_choice": "required",
+  "stop": "STOP",
+  "response_format": {"type": "json_object"}
+}

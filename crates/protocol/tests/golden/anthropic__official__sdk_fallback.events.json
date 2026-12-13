@@ -1,0 +1,261 @@
+{
+  "gemini": {
+    "diagnostics": [
+      {
+        "code": "stream_block_dropped",
+        "path": "content_block[0]"
+      }
+    ],
+    "output": [
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "Hello there!"
+                }
+              ],
+              "role": "model"
+            },
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_01FallbackModelRelabel000001"
+      },
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "modelVersion": "client-model",
+        "responseId": "msg_01FallbackModelRelabel000001",
+        "usageMetadata": {
+          "candidatesTokenCount": 8,
+          "promptTokenCount": 25,
+          "totalTokenCount": 33
+        }
+      }
+    ]
+  },
+  "openai_chat": {
+    "diagnostics": [
+      {
+        "code": "stream_block_dropped",
+        "path": "content_block[0]"
+      }
+    ],
+    "output": [
+      {
+        "choices": [
+          {
+            "delta": {
+              "content": "Hello there!",
+              "role": "assistant"
+            },
+            "finish_reason": null,
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01FallbackModelRelabel000001",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "delta": {},
+            "finish_reason": "stop",
+            "index": 0
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-msg_01FallbackModelRelabel000001",
+        "model": "client-model",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [],
+        "created": 0,
+        "id": "chatcmpl-msg_01FallbackModelRelabel000001",
+        "model": "client-model",
+        "object": "chat.completion.chunk",
+        "usage": {
+          "completion_tokens": 8,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens": 25,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "total_tokens": 33
+        }
+      }
+    ]
+  },
+  "openai_responses": {
+    "diagnostics": [
+      {
+        "code": "stream_block_dropped",
+        "path": "content_block[0]"
+      }
+    ],
+    "output": [
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_01FallbackModelRelabel000001",
+          "incomplete_details": null,
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [],
+          "previous_response_id": null,
+          "status": "in_progress",
+          "usage": null
+        },
+        "sequence_number": 0,
+        "type": "response.created"
+      },
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_01FallbackModelRelabel000001",
+          "incomplete_details": null,
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [],
+          "previous_response_id": null,
+          "status": "in_progress",
+          "usage": null
+        },
+        "sequence_number": 1,
+        "type": "response.in_progress"
+      },
+      {
+        "item": {
+          "content": [],
+          "id": "msg_0",
+          "role": "assistant",
+          "status": "in_progress",
+          "type": "message"
+        },
+        "output_index": 0,
+        "sequence_number": 2,
+        "type": "response.output_item.added"
+      },
+      {
+        "content_index": 0,
+        "item_id": "msg_0",
+        "output_index": 0,
+        "part": {
+          "annotations": [],
+          "text": "",
+          "type": "output_text"
+        },
+        "sequence_number": 3,
+        "type": "response.content_part.added"
+      },
+      {
+        "content_index": 0,
+        "delta": "Hello there!",
+        "item_id": "msg_0",
+        "output_index": 0,
+        "sequence_number": 4,
+        "type": "response.output_text.delta"
+      },
+      {
+        "content_index": 0,
+        "item_id": "msg_0",
+        "output_index": 0,
+        "sequence_number": 5,
+        "text": "Hello there!",
+        "type": "response.output_text.done"
+      },
+      {
+        "content_index": 0,
+        "item_id": "msg_0",
+        "output_index": 0,
+        "part": {
+          "annotations": [],
+          "text": "Hello there!",
+          "type": "output_text"
+        },
+        "sequence_number": 6,
+        "type": "response.content_part.done"
+      },
+      {
+        "item": {
+          "content": [
+            {
+              "annotations": [],
+              "text": "Hello there!",
+              "type": "output_text"
+            }
+          ],
+          "id": "msg_0",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        },
+        "output_index": 0,
+        "sequence_number": 7,
+        "type": "response.output_item.done"
+      },
+      {
+        "response": {
+          "created_at": 0,
+          "error": null,
+          "id": "resp_msg_01FallbackModelRelabel000001",
+          "incomplete_details": null,
+          "instructions": null,
+          "model": "client-model",
+          "object": "response",
+          "output": [
+            {
+              "content": [
+                {
+                  "annotations": [],
+                  "text": "Hello there!",
+                  "type": "output_text"
+                }
+              ],
+              "id": "msg_0",
+              "role": "assistant",
+              "status": "completed",
+              "type": "message"
+            }
+          ],
+          "previous_response_id": null,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 25,
+            "input_tokens_details": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0
+            },
+            "output_tokens": 8,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 33
+          }
+        },
+        "sequence_number": 8,
+        "type": "response.completed"
+      }
+    ]
+  }
+}

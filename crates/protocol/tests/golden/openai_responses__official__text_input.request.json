@@ -1,0 +1,53 @@
+{
+  "anthropic": {
+    "diagnostics": [
+      {
+        "code": "max_tokens_defaulted",
+        "path": "max_tokens"
+      }
+    ],
+    "output": {
+      "max_tokens": 8192,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Tell me a three sentence bedtime story about a unicorn.",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model"
+    }
+  },
+  "gemini": {
+    "diagnostics": [],
+    "output": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Tell me a three sentence bedtime story about a unicorn."
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {}
+    }
+  },
+  "openai_chat": {
+    "diagnostics": [],
+    "output": {
+      "messages": [
+        {
+          "content": "Tell me a three sentence bedtime story about a unicorn.",
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model"
+    }
+  }
+}

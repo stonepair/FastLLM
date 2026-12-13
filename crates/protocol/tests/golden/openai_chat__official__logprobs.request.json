@@ -1,0 +1,100 @@
+{
+  "anthropic": {
+    "diagnostics": [
+      {
+        "code": "unknown_field_dropped",
+        "path": "logprobs"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "top_logprobs"
+      },
+      {
+        "code": "max_tokens_defaulted",
+        "path": "max_tokens"
+      }
+    ],
+    "output": {
+      "max_tokens": 8192,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Hello!",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "upstream-model",
+      "thinking": {
+        "type": "disabled"
+      }
+    }
+  },
+  "gemini": {
+    "diagnostics": [
+      {
+        "code": "unknown_field_dropped",
+        "path": "logprobs"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "top_logprobs"
+      }
+    ],
+    "output": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Hello!"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "thinkingConfig": {
+          "thinkingBudget": 0
+        }
+      }
+    }
+  },
+  "openai_responses": {
+    "diagnostics": [
+      {
+        "code": "unknown_field_dropped",
+        "path": "logprobs"
+      },
+      {
+        "code": "unknown_field_dropped",
+        "path": "top_logprobs"
+      }
+    ],
+    "output": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Hello!",
+              "type": "input_text"
+            }
+          ],
+          "role": "user",
+          "type": "message"
+        }
+      ],
+      "model": "upstream-model",
+      "reasoning": {
+        "effort": "none",
+        "summary": "auto"
+      },
+      "store": false
+    }
+  }
+}
