@@ -47,7 +47,8 @@ RUN set -eu; \
 WORKDIR /src
 COPY . .
 COPY --from=web /src/web/dist web/dist
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+# Each target extracts registry crates independently during concurrent builds.
+RUN --mount=type=cache,id=fastllm-cargo-registry-${BUILDARCH}-${TARGETARCH},target=/usr/local/cargo/registry \
     --mount=type=cache,id=fastllm-cargo-target-${BUILDARCH}-${TARGETARCH},target=/src/target \
     target="$(cat /rust-target)" \
     && cargo build --release --locked -p fastllm --target "$target" \
