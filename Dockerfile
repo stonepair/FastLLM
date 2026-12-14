@@ -7,16 +7,9 @@
 #   make docker PLATFORM=linux/arm64 IMAGE=fastllm:arm64
 #   make docker-multi
 #
-# The database and its master key are kept in /data; mount a volume
-# there. The relay serves API keys only, each billed to an account, so
-# make one first with the same image:
-#
-#   docker run --rm -v fastllm-data:/data fastllm group create default
-#   docker run --rm -v fastllm-data:/data fastllm token create app --group default
-#   docker run -d -p 8080:8080 -v fastllm-data:/data fastllm
-#
-# Then open the console to create the first administrator. Configure with
-# the FASTLLM_* variables (crates/server/src/config.rs).
+# For a single gateway with SQLite, follow the quick start in README.md.
+# Mount a volume at /data to persist the database and its master key.
+# For configuration, see the FASTLLM_* variables in crates/server/src/config.rs.
 
 ARG RUST_VERSION=1.100
 ARG NODE_VERSION=24
