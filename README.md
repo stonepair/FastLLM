@@ -44,6 +44,10 @@ The response contains the reply in `choices[0].message.content`. You can check t
 
 Run `docker compose -f deploy/compose/compose.sqlite.yaml down` to stop the gateway and keep its data. See the [Compose deployment guide](deploy/compose/README.md) for PostgreSQL, MySQL, and reverse-proxy setups.
 
+## Contributing
+
+See the [contribution guide](CONTRIBUTING.md) for pull request and commit formatting.
+
 ## Enterprise Adoption and Collaboration
 
 If your team is evaluating FastLLM or running it in production, share your use case in [GitHub Issues](https://github.com/doublefix/FastLLM/issues). We welcome discussions about product integrations, production support, and joint development.
