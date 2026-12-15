@@ -1,10 +1,19 @@
-<a href="https://fastllm.vip"><img src="https://fastllm.vip/favicon-96.png" alt="FastLLM website" width="64" height="64"></a>
+<p align="center">
+  <a href="https://fastllm.vip">
+    <img src="https://fastllm.vip/favicon-96.png" alt="FastLLM website" width="64" height="64">
+  </a>
+</p>
 
-# FastLLM
+<h1 align="center">FastLLM</h1>
 
-High-performance, self-hosted AI gateway built in Rust for teams and enterprises.
+<p align="center">High-performance, self-hosted AI gateway built in Rust for teams and enterprises.</p>
 
-[Website](https://fastllm.vip) · [Documentation](https://fastllm.vip/docs/) · [中文文档](https://fastllm.vip/zh-cn/docs/) · [Issues](https://github.com/stonepair/FastLLM/issues)
+<p align="center">
+  <a href="https://fastllm.vip">Website</a> ·
+  <a href="https://fastllm.vip/docs/">Documentation</a> ·
+  <a href="https://fastllm.vip/zh-cn/docs/">中文文档</a> ·
+  <a href="https://github.com/stonepair/FastLLM/issues">Issues</a>
+</p>
 
 FastLLM routes requests across model providers and other FastLLM instances. Give each application its own API key, choose which models it can access, and track token usage and costs in the console.
 
