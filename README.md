@@ -1,3 +1,5 @@
+<a href="https://fastllm.vip"><img src="https://fastllm.vip/favicon-96.png" alt="FastLLM website" width="64" height="64"></a>
+
 # FastLLM
 
 High-performance, self-hosted AI gateway built in Rust for teams and enterprises.
