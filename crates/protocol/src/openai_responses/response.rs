@@ -98,6 +98,7 @@ open_enum! {
         MaxMessages = "max_messages",
         ContentFilter = "content_filter",
         Steered = "steered",
+        ReasoningDeadlineExceeded = "reasoning_deadline_exceeded",
     }
 }
 

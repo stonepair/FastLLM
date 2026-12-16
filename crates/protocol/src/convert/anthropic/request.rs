@@ -247,6 +247,21 @@ fn decode_block(
             arguments: Arguments::Json(t.input.clone()),
         }),
         a::ContentBlock::ToolResult(r) => {
+            let is_error = match (&r.status, r.is_error) {
+                (None, is_error) => is_error.unwrap_or(false),
+                (Some(_), Some(_)) => {
+                    return Err(deny(format!(
+                        "tool_result at {path} mixes status and is_error"
+                    )));
+                }
+                (Some(a::ToolResultStatus::Completed), None) => false,
+                (Some(a::ToolResultStatus::Failed), None) => true,
+                (Some(status), None) => {
+                    return Err(deny(format!(
+                        "tool_result status `{status}` at {path} has no portable form"
+                    )));
+                }
+            };
             let mut content = Vec::new();
             if let Some(c) = &r.content {
                 for (i, inner) in body_blocks(c).iter().enumerate() {
@@ -264,7 +279,7 @@ fn decode_block(
             Part::ToolResult(ToolResult {
                 call_id: r.tool_use_id.clone(),
                 content,
-                is_error: r.is_error.unwrap_or(false),
+                is_error,
             })
         }
         a::ContentBlock::Thinking(t) => Part::Thinking {
@@ -648,6 +663,7 @@ pub(super) fn encode_part(
                 tool_use_id: ids.get(&r.call_id, path, d),
                 content: Some(a::Content::Blocks(blocks)),
                 is_error: r.is_error.then_some(true),
+                status: None,
                 cache_control: None,
                 extra: Map::new(),
             })

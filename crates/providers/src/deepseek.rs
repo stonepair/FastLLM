@@ -3,13 +3,13 @@
 //!
 //! Sources: <https://api-docs.deepseek.com/guides/thinking_mode> and
 //! <https://api-docs.deepseek.com/guides/anthropic_api/> (checked
-//! 2026-11-25). Differences handled here:
+//! 2026-12-16). Differences handled here:
 //!
 //! - Thinking is on by default. Effort levels are `low`, `high` and `max`
 //!   only (`xhigh` is served as `high`); the Anthropic endpoint ignores
 //!   `budget_tokens` and reads `output_config.effort`.
-//! - On the Chat endpoint, thinking is switched off with
-//!   `thinking: {"type": "disabled"}`, not `reasoning_effort`.
+//! - On the Chat endpoint, the explicit `thinking` switch takes precedence
+//!   over `reasoning_effort`. The gateway uses it to turn thinking off.
 //! - Anthropic endpoint, thinking mode: `tool_choice` `any` with only
 //!   client tools and a named tool both return 400, so they are relaxed to
 //!   `auto`.

@@ -255,9 +255,20 @@ pub struct ToolResultBlock {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_error: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<ToolResultStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_control: Option<CacheControl>,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+open_enum! {
+    /// Whether the tool call stays open or ends after this result.
+    pub enum ToolResultStatus {
+        Running = "running",
+        Completed = "completed",
+        Failed = "failed",
+    }
 }
 
 /// `thinking` block.

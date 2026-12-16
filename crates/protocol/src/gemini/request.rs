@@ -13,9 +13,8 @@ use crate::open_enum;
 /// optional and rarely sent). Streaming is selected by the endpoint
 /// (`:streamGenerateContent`, usually with `?alt=sse`), not by a field.
 ///
-/// Fields use camelCase on the wire. The API also accepts snake_case
-/// (proto field names); those land in [`extra`] and pass through unchanged
-/// but are not read by the gateway.
+/// Fields use camelCase on the wire. Unaliased snake_case field names land
+/// in [`extra`] and pass through unchanged.
 ///
 /// [`extra`]: GenerateContentRequest::extra
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -39,6 +38,13 @@ pub struct GenerateContentRequest {
     /// request to another upstream account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cached_content: Option<String>,
+    /// Controls automatic prefix caching for this request.
+    #[serde(
+        default,
+        alias = "cache_control",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cache_control: Option<RequestCacheControl>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service_tier: Option<ServiceTier>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -46,6 +52,21 @@ pub struct GenerateContentRequest {
 
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RequestCacheControl {
+    pub mode: RequestCacheMode,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+open_enum! {
+    /// Request-level prefix caching mode.
+    pub enum RequestCacheMode {
+        Unspecified = "MODE_UNSPECIFIED",
+        Off = "OFF",
+    }
 }
 
 /// `countTokens` request: either bare `contents`, or a full
@@ -135,9 +156,37 @@ pub struct Part {
     /// (`MISSING_THOUGHT_SIGNATURE`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thought_signature: Option<String>,
+    #[serde(
+        default,
+        alias = "image_metadata",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub image_metadata: Option<ImageMetadata>,
 
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+/// The role of an input image in an image edit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageMetadata {
+    #[serde(
+        default,
+        alias = "reference_type",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reference_type: Option<ImageReferenceType>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+open_enum! {
+    pub enum ImageReferenceType {
+        Unspecified = "REFERENCE_TYPE_UNSPECIFIED",
+        BaseImage = "BASE_IMAGE",
+        Mask = "MASK",
+    }
 }
 
 /// Inline media bytes.

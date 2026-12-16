@@ -14,6 +14,31 @@ use serde_json::{Value, json};
 
 const BYPASS: &str = "c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I=";
 
+#[test]
+fn gemini_cache_and_image_edit_options_are_not_silently_converted() {
+    let mut req: g::GenerateContentRequest = serde_json::from_value(json!({
+        "cache_control": {"mode": "OFF"},
+        "contents": [{"parts": [{
+            "inlineData": {"mimeType": "image/png", "data": "AAAA"},
+            "image_metadata": {"reference_type": "MASK"}
+        }]}]
+    }))
+    .unwrap();
+    let canonical = serde_json::to_value(&req).unwrap();
+    assert_eq!(canonical["cacheControl"]["mode"], "OFF");
+    assert_eq!(
+        canonical["contents"][0]["parts"][0]["imageMetadata"]["referenceType"],
+        "MASK"
+    );
+    let mut d = Diagnostics::default();
+    let error = cg::decode_request(&req, "gem", false, Protocol::OpenAiChat, &mut d).unwrap_err();
+    assert!(error.to_string().contains("cacheControl"));
+
+    req.cache_control = None;
+    let error = cg::decode_request(&req, "gem", false, Protocol::OpenAiChat, &mut d).unwrap_err();
+    assert!(error.to_string().contains("imageMetadata"));
+}
+
 /// Chat client request -> Gemini upstream request.
 fn chat_to_gemini(v: Value) -> (Value, Diagnostics) {
     let mut d = Diagnostics::default();
