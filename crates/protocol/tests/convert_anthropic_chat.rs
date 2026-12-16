@@ -111,6 +111,31 @@ fn anthropic_tool_conversation_to_chat() {
 }
 
 #[test]
+fn anthropic_tool_result_status_preserves_failure_and_rejects_running() {
+    let mut req = json!({
+        "model": "claude-x",
+        "max_tokens": 100,
+        "messages": [
+            {"role": "assistant", "content": [
+                {"type": "tool_use", "id": "toolu_1", "name": "lookup", "input": {}}
+            ]},
+            {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "toolu_1", "status": "failed", "content": "offline"}
+            ]}
+        ]
+    });
+    let mut d = Diagnostics::default();
+    let ir = ca::decode_request(&anth_req(req.clone()), Protocol::OpenAiChat, &mut d).unwrap();
+    assert!(ir.messages.iter().flat_map(|m| &m.content).any(|part| {
+        matches!(part, Part::ToolResult(result) if result.call_id == "toolu_1" && result.is_error)
+    }));
+
+    req["messages"][1]["content"][0]["status"] = json!("running");
+    let error = ca::decode_request(&anth_req(req), Protocol::OpenAiChat, &mut d).unwrap_err();
+    assert!(error.to_string().contains("status `running`"));
+}
+
+#[test]
 fn chat_tool_conversation_to_anthropic() {
     let (out, d) = chat_to_anth(json!({
         "model": "gpt-x",

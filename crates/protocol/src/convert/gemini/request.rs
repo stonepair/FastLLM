@@ -26,6 +26,18 @@ pub fn decode_request(
             "cachedContent is stored in one Google project and cannot be sent elsewhere".into(),
         ));
     }
+    if req.cache_control.is_some() {
+        return Err(deny("cacheControl has no portable form".into()));
+    }
+    if req
+        .contents
+        .iter()
+        .chain(req.system_instruction.iter())
+        .flat_map(|content| content.parts.iter().flatten())
+        .any(|part| part.image_metadata.is_some())
+    {
+        return Err(deny("imageMetadata has no portable form".into()));
+    }
     let gc = req.generation_config.clone().unwrap_or_default();
     if gc.candidate_count.is_some_and(|n| n > 1) {
         return Err(deny(
@@ -598,6 +610,7 @@ pub fn encode_request(
         }),
         safety_settings: None,
         cached_content: None,
+        cache_control: None,
         service_tier: None,
         model: None,
         extra: Map::new(),
