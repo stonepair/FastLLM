@@ -1,9 +1,6 @@
 name: Public CI
 
-on:
-  pull_request:
-  push:
-    branches: [main]
+on: pull_request
 
 permissions:
   contents: read
