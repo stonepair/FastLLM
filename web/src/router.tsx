@@ -358,6 +358,13 @@ const upstreamsRoute = createRoute({
   },
 })
 
+/** `?x=1` as the router parses it: "1", 1 or true. */
+const flag = (v: unknown) => v === "1" || v === 1 || v === true
+
+function setupSearch(search: Record<string, unknown>): { setup?: "1" } {
+  return flag(search.setup) ? { setup: "1" } : {}
+}
+
 const newUpstreamRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/upstreams/new",
@@ -365,28 +372,25 @@ const newUpstreamRoute = createRoute({
   // upstream starts in that group (from a group with no upstreams).
   validateSearch: (
     search: Record<string, unknown>
-  ): { batch?: boolean; group?: string } => ({
-    ...(search.batch === 1 || search.batch === "1" || search.batch === true
-      ? { batch: true }
-      : {}),
+  ): { batch?: boolean; group?: string; setup?: "1" } => ({
+    ...(flag(search.batch) ? { batch: true } : {}),
     ...(typeof search.group === "string" && search.group !== ""
       ? { group: search.group }
       : {}),
+    ...setupSearch(search),
   }),
   component: function NewUpstream() {
-    const { batch, group } = newUpstreamRoute.useSearch()
+    const { batch, group, setup } = newUpstreamRoute.useSearch()
     return (
       <UpstreamEditorPage
         key={`${String(batch)}-${group ?? ""}`}
         batch={batch}
         group={group}
+        fromSetup={setup === "1"}
       />
     )
   },
 })
-
-/** `?x=1` as the router parses it: "1", 1 or true. */
-const flag = (v: unknown) => v === "1" || v === 1 || v === true
 
 const upstreamRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -483,7 +487,11 @@ const groupsRoute = createRoute({
 const newGroupRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/groups/new",
-  component: () => <GroupEditorPage />,
+  validateSearch: setupSearch,
+  component: function NewGroup() {
+    const { setup } = newGroupRoute.useSearch()
+    return <GroupEditorPage fromSetup={setup === "1"} />
+  },
 })
 
 const groupRoute = createRoute({
@@ -577,16 +585,25 @@ const apiKeysRoute = createRoute({
   path: "/api-keys",
   // `?create=1`: the new API key dialog, open. Search values arrive as
   // strings (see `parseSearch`), so it is kept as "1".
-  validateSearch: (search: Record<string, unknown>): { create?: "1" } =>
-    search.create === "1" || search.create === "true" ? { create: "1" } : {},
+  validateSearch: (
+    search: Record<string, unknown>
+  ): { create?: "1"; setup?: "1" } =>
+    search.create === "1" || search.create === "true"
+      ? { create: "1", ...setupSearch(search) }
+      : {},
   component: function ApiKeys() {
-    const { create } = apiKeysRoute.useSearch()
+    const { create, setup } = apiKeysRoute.useSearch()
     const navigate = apiKeysRoute.useNavigate()
     return (
       <ApiKeysPage
         creating={create === "1"}
         onCreating={(open) =>
-          void navigate({ search: open ? { create: "1" } : {}, replace: true })
+          !open && setup
+            ? void navigate({ to: "/", replace: true })
+            : void navigate({
+                search: open ? { create: "1" } : {},
+                replace: true,
+              })
         }
       />
     )
@@ -598,8 +615,9 @@ const apiKeysRoute = createRoute({
 const newApiKeyRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/api-keys/new",
-  beforeLoad: () => {
-    throw redirect({ to: "/api-keys", search: { create: "1" } })
+  validateSearch: setupSearch,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/api-keys", search: { create: "1", ...search } })
   },
 })
 

@@ -12,6 +12,7 @@ import type { SetupRequest } from "@/api/types"
 import { LanguageMenu } from "@/app/language-menu"
 import { useSignIn } from "@/app/session"
 import { ThemeMenu } from "@/app/theme-menu"
+import { QueryError } from "@/components/query-error"
 import { Wordmark } from "@/components/wordmark"
 import { Button } from "@/components/ui/button"
 import {
@@ -80,11 +81,14 @@ export function LoginPage({ redirect }: { redirect?: string }) {
           </div>
           {state.isPending ? (
             <Skeleton className="h-48 w-full" />
+          ) : state.isError && !state.data ? (
+            <QueryError error={state.error} retry={state.refetch} />
           ) : firstRun ? (
             <NewLoginForm
               send={setup}
               submit={t("auth.setupSubmit")}
               redirect={redirect}
+              onError={() => void state.refetch()}
             />
           ) : signingUp ? (
             <div className="flex flex-col gap-4">
@@ -175,10 +179,12 @@ export function NewLoginForm({
   send,
   submit,
   redirect,
+  onError,
 }: {
   send: (body: SetupRequest) => Promise<unknown>
   submit: string
   redirect?: string
+  onError?: () => void
 }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -201,6 +207,7 @@ export function NewLoginForm({
       await qc.fetchQuery(infoQuery)
       await navigate({ to: redirect ?? "/", replace: true })
     },
+    onError,
   })
   return (
     <form noValidate onSubmit={form.handleSubmit((v) => create.mutate(v))}>

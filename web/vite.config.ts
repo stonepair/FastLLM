@@ -16,7 +16,8 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/api": gateway,
+      // Keep the browser-facing Host for the gateway's same-origin check.
+      "/api": { target: gateway, changeOrigin: false },
       "/health": gateway,
     },
   },

@@ -40,6 +40,25 @@ pub(crate) async fn audit(
     before: Option<serde_json::Value>,
     after: Option<serde_json::Value>,
 ) {
+    record(
+        &store.audit_log(),
+        action,
+        object_type,
+        object_id,
+        before,
+        after,
+    )
+    .await;
+}
+
+pub(crate) async fn record(
+    log: &fastllm_store::AuditLog,
+    action: &'static str,
+    object_type: &'static str,
+    object_id: Option<i64>,
+    before: Option<serde_json::Value>,
+    after: Option<serde_json::Value>,
+) {
     let entry = fastllm_store::AuditEntry {
         actor: fastllm_store::Actor::Cli,
         member: None,
@@ -52,7 +71,7 @@ pub(crate) async fn audit(
         before,
         after,
     };
-    if let Err(e) = store.audit_log().record(&entry).await {
+    if let Err(e) = log.record(&entry).await {
         eprintln!("warning: could not write the audit log: {e}");
     }
 }

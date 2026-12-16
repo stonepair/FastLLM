@@ -176,6 +176,8 @@ const zhCN = {
       hint: "三步配好网关，再发第一个请求。做完一步会自动打勾",
       progress: "已完成 {{done}} / {{total}}",
       doneLabel: "已完成",
+      collapse: "收起引导",
+      expand: "展开引导",
       upstream: {
         title: "添加渠道",
         hint: "渠道是上游的接入点：厂商地址、你的 key，以及它提供哪些模型",
@@ -196,7 +198,13 @@ const zhCN = {
       },
       request: {
         title: "发第一个请求",
-        hint: "四种协议用同一个 API 密钥，选你的 SDK 对应的那一种",
+        hint: "用绑定了分组的 API 密钥发送示例请求，再检查网关是否记录了成功的客户端调用。",
+        check: "检查请求结果",
+        waiting: "还没有成功的客户端调用。发送请求后再检查。",
+        success: "已收到成功的客户端请求",
+        missingPrice: "{{model}} 暂无价格",
+        priceRequired: "为模型设置价格后，才能用 API 密钥发送请求。",
+        setPrice: "设置模型价格",
       },
     },
   },
