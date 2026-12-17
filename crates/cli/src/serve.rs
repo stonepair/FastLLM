@@ -276,8 +276,7 @@ pub(crate) async fn serve(database: Option<&Path>, database_url: Option<&str>) -
     );
     if !admins.platform_has_members().await.unwrap_or(true) {
         tracing::warn!(
-            "no administrator yet: open http://{}/ to create the first one, before anyone else \
-             can reach the console",
+            "no administrator yet: run `fastllm init-admin USERNAME` or open http://{}/ to create the first owner",
             settings.listen
         );
     }

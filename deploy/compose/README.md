@@ -25,6 +25,14 @@ Compose 会等待 PostgreSQL 就绪并完成迁移，再启动网关。默认监
 
 公开入口前先创建首个 Owner。使用外部负载均衡器时，配置它按 `/readyz` 摘流，并在 `.env` 中用 `FASTLLM_SHUTDOWN_DEREGISTER_SECS` 设置摘流所需秒数。网关收到 SIGTERM 后立即让 `/readyz` 返回 503，等待该时长后停止接收新连接并排空在途请求。默认的 `FASTLLM_STOP_GRACE_PERIOD=10m` 包含摘流、流式请求和数据库收尾时间。单机没有按就绪状态摘流的代理时，先在入口切走流量。
 
+自动化部署可以在迁移完成后、开启公开入口前，使用网关的数据库配置预建首个 Owner：
+
+```sh
+docker compose run --rm -T gateway init-admin site-owner < /path/to/admin-password
+```
+
+命令从标准输入读取密码，也支持 `--password-env` 指定环境变量名。已有平台成员时，命令直接成功退出，无需读取密码。通过同一个数据库运行的多个初始化命令只会创建一个首位 Owner。该命令也支持 MySQL 和 SQLite。
+
 ## SQLite 单机
 
 ```sh

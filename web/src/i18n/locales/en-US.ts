@@ -179,6 +179,8 @@ const enUS: Messages = {
       hint: "Three steps to set the gateway up, then a first request. Each is ticked once done",
       progress: "{{done}} of {{total}} done",
       doneLabel: "done",
+      collapse: "Collapse guide",
+      expand: "Expand guide",
       upstream: {
         title: "Add an upstream",
         hint: "An upstream is where requests go: the vendor's URL, your key, and the models it serves",
@@ -199,7 +201,14 @@ const enUS: Messages = {
       },
       request: {
         title: "Send your first request",
-        hint: "One API key works for all four protocols; pick the one your SDK speaks",
+        hint: "Send an example with an API key assigned to a routing group, then check for a successful client request.",
+        check: "Check request result",
+        waiting:
+          "No successful client request yet. Send a request and check again.",
+        success: "Successful client request recorded",
+        missingPrice: "{{model}} has no price",
+        priceRequired: "Set a price for this model before sending requests with an API key.",
+        setPrice: "Set model price",
       },
     },
   },

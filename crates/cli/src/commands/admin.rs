@@ -1,13 +1,13 @@
 //! `fastllm admin ...`: the platform's console members.
 
 use std::io::{BufRead, IsTerminal};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::Subcommand;
-use fastllm_store::Store;
+use fastllm_store::{NetworkStore, Store, StoreError};
 
-use crate::commands::audit::audit;
+use crate::commands::audit::{audit, record};
 use crate::secret::secret_key;
 use fastllm_core::clock::unix_secs;
 
@@ -63,6 +63,61 @@ pub(crate) fn read_password(env: Option<&str>) -> Result<String> {
     let p = raw.trim_end_matches(['\r', '\n']).to_owned();
     fastllm_core::password::check(&p)?;
     Ok(p)
+}
+
+#[allow(clippy::print_stdout)]
+pub(crate) async fn init_admin(
+    database: Option<&Path>,
+    database_url: Option<&str>,
+    username: &str,
+    password_env: Option<&str>,
+) -> Result<()> {
+    let (members, log) = if let Some(url) = database_url {
+        let store = NetworkStore::open_with_limit(url, 1)
+            .await
+            .context("opening the network database")?;
+        (store.members(), store.audit_log())
+    } else {
+        let path = crate::sqlite_database(database)?;
+        let store = Store::open(&path, secret_key(&path)?)
+            .await
+            .with_context(|| format!("opening {}", path.display()))?;
+        (store.members(), store.audit_log())
+    };
+    if members.platform_has_members().await? {
+        println!("the console is already set up");
+        return Ok(());
+    }
+
+    let password = read_password(password_env)?;
+    let hashed = fastllm_core::password::hash(&password)?;
+    let platform = members.platform_account().await?;
+    let id = match members
+        .create_first(platform, username, None, &hashed)
+        .await
+    {
+        Ok(id) => id,
+        Err(StoreError::AlreadySetUp) => {
+            println!("the console is already set up");
+            return Ok(());
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let member = members.get(id).await?;
+    record(
+        &log,
+        "member.create",
+        "member",
+        Some(id),
+        None,
+        Some(serde_json::json!({"username": member.username, "role": "owner", "setup": true})),
+    )
+    .await;
+    println!(
+        "created owner `{}`; sign in to the console with it",
+        member.username
+    );
+    Ok(())
 }
 
 #[allow(clippy::print_stdout)]

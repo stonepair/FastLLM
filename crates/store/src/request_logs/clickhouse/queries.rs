@@ -36,6 +36,9 @@ fn scope(q: &LogQuery) -> String {
     if !q.account_id.is_empty() {
         let _ = write!(conditions, " AND user_id IN ({})", csv(&q.account_id));
     }
+    if let Some(origin) = q.origin {
+        let _ = write!(conditions, " AND origin = {}", literal(origin.as_str()));
+    }
     conditions
 }
 

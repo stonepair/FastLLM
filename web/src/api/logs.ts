@@ -74,6 +74,18 @@ export const requestLogsQuery = (where: Where, f: LogFilters) =>
     f
   )
 
+/** Whether an actual client has completed a request through the gateway. */
+export const firstClientRequestQuery = queryOptions({
+  queryKey: [...keys.logs({}), "client-success"],
+  queryFn: async ({ signal }) => {
+    const rows = await api<RequestLog[]>("/logs", {
+      query: { origin: "client", outcome: "ok", limit: 1 },
+      signal,
+    })
+    return rows.length > 0
+  },
+})
+
 /** What the request log's model and status filters can offer over a
  * range and scope: each model and status with its count. */
 export const logFacetsQuery = (

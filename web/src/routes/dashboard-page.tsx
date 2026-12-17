@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query"
+import { type ReactNode, useState } from "react"
+import { type UseQueryResult, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
   Check,
@@ -11,16 +12,19 @@ import {
   TriangleAlert,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 
 import { useCanWrite } from "@/app/can"
 import { usersQuery } from "@/api/accounts"
 import { upstreamsQuery } from "@/api/upstreams"
 import { groupsQuery } from "@/api/groups"
-import { dailyUsageQuery } from "@/api/prices"
+import { dailyUsageQuery, pricesQuery } from "@/api/prices"
+import { firstClientRequestQuery } from "@/api/logs"
 import { apiKeysQuery } from "@/api/api-keys"
 import type { ApiKey, Upstream, Group, User } from "@/api/types"
 import { PageHeader } from "@/components/page-header"
 import { QueryError } from "@/components/query-error"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -44,16 +48,14 @@ import { ConnectExamples, ConnectSheet } from "@/components/connect"
 import { REPORT_DAYS, UsageOverview } from "@/components/usage-overview"
 import { cn } from "@/lib/utils"
 import { statusOf } from "@/routes/api-keys/api-key-status"
+import { offeredModels } from "@/routes/groups/group-models"
+import { PriceDialog } from "@/routes/prices/price-dialog"
 import { unorderedIn } from "@/routes/upstreams/order"
 
 /** API keys expiring within this many days are flagged. */
 const EXPIRY_WARNING_DAYS = 7
 
-/**
- * `/`: the console's overview. A gateway with nothing set up yet gets
- * the steps to its first request; one in use gets its usage over the
- * last year, how its upstreams are doing and what needs a look.
- */
+/** The console overview and the guide to a first client request. */
 export function DashboardPage() {
   const { t } = useTranslation()
   const upstreams = useQuery(upstreamsQuery)
@@ -62,25 +64,37 @@ export function DashboardPage() {
   const users = useQuery(usersQuery)
   const usage = useQuery(dailyUsageQuery(REPORT_DAYS))
 
-  const error = upstreams.error ?? apiKeys.error ?? groups.error ?? usage.error
-  // A model an upstream serves, so the examples ask for something real.
-  const model = upstreams.data
-    ?.filter((c) => c.enabled)
-    .flatMap((c) => c.models.map((m) => m.model))[0]
-  const setUp =
-    upstreams.data !== undefined &&
-    apiKeys.data !== undefined &&
-    upstreams.data.length > 0 &&
-    apiKeys.data.length > 0
+  const error = upstreams.error ?? apiKeys.error ?? groups.error
+  const enabledUpstreams = (upstreams.data ?? []).filter(
+    (upstream) => upstream.enabled && upstream.key && upstream.models.length > 0
+  )
+  const routingGroups = groups.data ?? []
+  const hasGroup = offeredModels(routingGroups, enabledUpstreams).length > 0
+  const activeGroups = new Set(
+    (apiKeys.data ?? [])
+      .filter((key) => statusOf(key, apiKeys.dataUpdatedAt) === "active")
+      .flatMap((key) => key.groups)
+  )
+  const models = offeredModels(
+    routingGroups.filter((group) => activeGroups.has(group.id)),
+    enabledUpstreams
+  )
+  const configured = models.length > 0
+  const firstRequest = useQuery({
+    ...firstClientRequestQuery,
+    enabled: configured,
+  })
+  const showOverview = Boolean(upstreams.data?.length && apiKeys.data?.length)
 
   return (
-    // Roomier cards than the list pages': the overview is read, not
-    // worked through.
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 **:data-[slot=card]:[--card-spacing:--spacing(6)]">
       <PageHeader
         title={t("nav.dashboard")}
         description={t("dashboard.description")}
-        actions={setUp && <ConnectSheet model={model} />}
+        actions={
+          configured &&
+          firstRequest.data === true && <ConnectSheet model={models[0]} />
+        }
       />
       {error ? (
         <QueryError
@@ -89,37 +103,51 @@ export function DashboardPage() {
             void upstreams.refetch()
             void apiKeys.refetch()
             void groups.refetch()
-            void usage.refetch()
           }}
         />
-      ) : upstreams.isPending || apiKeys.isPending ? (
-        <div className="flex flex-col gap-4">
+      ) : upstreams.isPending || apiKeys.isPending || groups.isPending ? (
+        <>
           <Skeleton className="h-80 w-full" />
           <Skeleton className="h-52 w-full" />
-        </div>
-      ) : !setUp ? (
-        <GettingStarted
-          upstreams={upstreams.data?.length ?? 0}
-          groups={groups.data?.length ?? 0}
-          apiKeys={apiKeys.data?.length ?? 0}
-          model={model}
-        />
+        </>
       ) : (
         <>
-          <UsageOverview report={usage.data} loading={usage.isPending} />
-          <div className="grid gap-6 @4xl/main:grid-cols-2">
-            <UpstreamHealth
-              upstreams={upstreams.data}
-              now={upstreams.dataUpdatedAt}
+          {(!configured ||
+            firstRequest.data === false ||
+            firstRequest.isError) && (
+            <GettingStarted
+              hasUpstream={enabledUpstreams.length > 0}
+              hasGroup={hasGroup}
+              hasApiKey={configured}
+              request={
+                configured && (
+                  <FirstRequestStep models={models} check={firstRequest} />
+                )
+              }
             />
-            <Attention
-              apiKeys={apiKeys.data}
-              users={users.data ?? []}
-              upstreams={upstreams.data}
-              groups={groups.data ?? []}
-              now={apiKeys.dataUpdatedAt}
-            />
-          </div>
+          )}
+          {showOverview && (
+            <>
+              {usage.error ? (
+                <QueryError error={usage.error} retry={usage.refetch} />
+              ) : (
+                <UsageOverview report={usage.data} loading={usage.isPending} />
+              )}
+              <div className="grid gap-6 @4xl/main:grid-cols-2">
+                <UpstreamHealth
+                  upstreams={upstreams.data ?? []}
+                  now={upstreams.dataUpdatedAt}
+                />
+                <Attention
+                  apiKeys={apiKeys.data ?? []}
+                  users={users.data ?? []}
+                  upstreams={upstreams.data ?? []}
+                  groups={groups.data ?? []}
+                  now={apiKeys.dataUpdatedAt}
+                />
+              </div>
+            </>
+          )}
         </>
       )}
     </div>
@@ -315,13 +343,98 @@ function Attention({
   )
 }
 
+/** Pick a priced, reachable model for the example or price one in place. */
+function FirstRequestStep({
+  models,
+  check,
+}: {
+  models: string[]
+  check: UseQueryResult<boolean>
+}) {
+  const { t } = useTranslation()
+  const canPrice = useCanWrite("prices")
+  const prices = useQuery(pricesQuery)
+  const [priceModel, setPriceModel] = useState<string | null>(null)
+  const [checked, setChecked] = useState(false)
+
+  if (prices.isPending) return <Skeleton className="h-20 w-full" />
+  if (prices.isError && !prices.data)
+    return <QueryError error={prices.error} retry={prices.refetch} />
+
+  const priced = new Set((prices.data ?? []).map((row) => row.model))
+  const model = models.find((name) => priced.has(name))
+  return (
+    <div className="flex flex-col gap-3">
+      {model === undefined ? (
+        <Alert>
+          <TriangleAlert />
+          <AlertTitle>
+            {t("dashboard.start.request.missingPrice", { model: models[0] })}
+          </AlertTitle>
+          <AlertDescription>
+            <p>{t("dashboard.start.request.priceRequired")}</p>
+            {canPrice && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setPriceModel(models[0])}
+              >
+                {t("dashboard.start.request.setPrice")}
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <>
+          <ConnectExamples model={model} />
+          {check.error ? (
+            <QueryError error={check.error} retry={check.refetch} />
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={check.isFetching}
+                onClick={async () => {
+                  const result = await check.refetch()
+                  if (result.data)
+                    toast.success(t("dashboard.start.request.success"))
+                  setChecked(true)
+                }}
+              >
+                {t("dashboard.start.request.check")}
+              </Button>
+              {checked && check.data === false && (
+                <span role="status" className="text-sm text-muted-foreground">
+                  {t("dashboard.start.request.waiting")}
+                </span>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {priceModel && (
+        <PriceDialog
+          model={priceModel}
+          lockModel
+          taken={priced}
+          onClose={() => setPriceModel(null)}
+        />
+      )}
+    </div>
+  )
+}
+
 /** One step of getting started. */
 type Step = {
   key: "upstream" | "group" | "apiKey" | "request"
   icon: LucideIcon
   done: boolean
   /** The primary action and, if any, a secondary one. */
-  action?: { to: string; can: boolean }
+  action?: {
+    to: "/upstreams/new" | "/groups/new" | "/api-keys/new"
+    can: boolean
+  }
   secondary?: { to: string }
 }
 
@@ -331,39 +444,39 @@ type Step = {
  * action filled in, the rest waiting.
  */
 function GettingStarted({
-  upstreams,
-  groups,
-  apiKeys,
-  model,
+  hasUpstream,
+  hasGroup,
+  hasApiKey,
+  request,
 }: {
-  upstreams: number
-  groups: number
-  apiKeys: number
-  /** A model the gateway serves, for the example request. */
-  model?: string
+  hasUpstream: boolean
+  hasGroup: boolean
+  hasApiKey: boolean
+  request: ReactNode
 }) {
   const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(true)
   const canUpstreams = useCanWrite("upstreams")
   const canApiKeys = useCanWrite("api_keys")
   const steps: Step[] = [
     {
       key: "upstream",
       icon: Server,
-      done: upstreams > 0,
+      done: hasUpstream,
       action: { to: "/upstreams/new", can: canUpstreams },
       secondary: { to: "/upstreams" },
     },
     {
       key: "group",
       icon: Layers,
-      done: groups > 0,
+      done: hasGroup,
       action: { to: "/groups/new", can: canUpstreams },
       secondary: { to: "/groups" },
     },
     {
       key: "apiKey",
       icon: KeyRound,
-      done: apiKeys > 0,
+      done: hasApiKey,
       action: { to: "/api-keys/new", can: canApiKeys },
       secondary: { to: "/api-keys" },
     },
@@ -383,23 +496,39 @@ function GettingStarted({
             {t("dashboard.start.hint")}
           </p>
         </div>
-        <Badge variant="secondary" className="tabular-nums">
-          {t("dashboard.start.progress", { done, total: steps.length - 1 })}
-        </Badge>
-      </div>
-      <ol className="flex flex-col">
-        {steps.map((s, i) => (
-          <li key={s.key} className="flex flex-col">
-            {i > 0 && (
-              <span
-                aria-hidden
-                className="ml-[2.375rem] h-6 border-l border-dashed border-border"
-              />
+        <div className="flex items-center gap-2">
+          <Badge variant="secondary" className="tabular-nums">
+            {t("dashboard.start.progress", { done, total: steps.length })}
+          </Badge>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {t(
+              expanded ? "dashboard.start.collapse" : "dashboard.start.expand"
             )}
-            <StepCard step={s} n={i + 1} current={i === next} model={model} />
-          </li>
-        ))}
-      </ol>
+          </Button>
+        </div>
+      </div>
+      {expanded && (
+        <ol className="flex flex-col [--step-inset:--spacing(4)] sm:[--step-inset:--spacing(6)]">
+          {steps.map((s, i) => (
+            <li key={s.key} className="flex flex-col">
+              {i > 0 && (
+                <span
+                  aria-hidden
+                  className="ml-[calc(var(--step-inset)+0.875rem+0.5px)] h-6 border-l border-dashed border-border"
+                />
+              )}
+              <StepCard step={s} n={i + 1} current={i === next}>
+                {s.key === "request" && request}
+              </StepCard>
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   )
 }
@@ -408,20 +537,20 @@ function StepCard({
   step: s,
   n,
   current,
-  model,
+  children,
 }: {
   step: Step
   n: number
   /** The first step not done: outlined, its action the primary one. */
   current: boolean
-  model?: string
+  children: ReactNode
 }) {
   const { t } = useTranslation()
   const k = `dashboard.start.${s.key}` as const
   return (
     <Card
       className={cn(
-        "gap-4 transition-colors",
+        "gap-4 px-(--step-inset) transition-colors",
         current && "border-primary/40 ring-1 ring-primary/40",
         s.done && "bg-card/60"
       )}
@@ -455,37 +584,33 @@ function StepCard({
               </span>
             )}
           </h3>
-          <p className="text-sm text-muted-foreground">{t(`${k}.hint`)}</p>
+          {!s.done && (
+            <p className="text-sm text-muted-foreground">{t(`${k}.hint`)}</p>
+          )}
         </div>
       </div>
-      {s.key === "request" ? (
-        // Shown from the start, so the last step is not an empty box;
-        // the guide goes once an API key exists.
-        <div className="pl-10">
-          <ConnectExamples model={model} />
-        </div>
-      ) : (
-        !s.done &&
-        (s.action?.can || s.secondary) && (
-          <div className="flex flex-wrap gap-2 pl-10">
-            {s.action?.can && (
-              <Button variant={current ? "default" : "outline"} asChild>
-                <Link to={s.action.to}>
-                  <s.icon data-icon="inline-start" />
-                  {t(`${k}.action` as "dashboard.start.upstream.action")}
-                </Link>
-              </Button>
-            )}
-            {s.secondary && (
-              <Button variant="outline" asChild>
-                <Link to={s.secondary.to}>
-                  {t(`${k}.view` as "dashboard.start.upstream.view")}
-                </Link>
-              </Button>
-            )}
-          </div>
-        )
-      )}
+      {s.key === "request"
+        ? children && <div className="pl-10">{children}</div>
+        : !s.done &&
+          (s.action?.can || s.secondary) && (
+            <div className="flex flex-wrap gap-2 pl-10">
+              {s.action?.can && (
+                <Button variant={current ? "default" : "outline"} asChild>
+                  <Link to={s.action.to} search={{ setup: "1" }}>
+                    <s.icon data-icon="inline-start" />
+                    {t(`${k}.action` as "dashboard.start.upstream.action")}
+                  </Link>
+                </Button>
+              )}
+              {s.secondary && (
+                <Button variant="outline" asChild>
+                  <Link to={s.secondary.to}>
+                    {t(`${k}.view` as "dashboard.start.upstream.view")}
+                  </Link>
+                </Button>
+              )}
+            </div>
+          )}
     </Card>
   )
 }

@@ -84,12 +84,14 @@ const opt = (v: string) => (v === "" ? null : micro(v))
 export function PriceDialog({
   price,
   model,
+  lockModel,
   taken,
   onClose,
 }: {
   price?: ModelPrice
   /** A model to price, e.g. one that has requests but no price. */
   model?: string
+  lockModel?: boolean
   taken: Set<string>
   onClose: () => void
 }) {
@@ -218,6 +220,7 @@ export function PriceDialog({
                 className="font-mono"
                 placeholder="gpt-4o"
                 disabled={editing}
+                readOnly={lockModel}
                 aria-invalid={Boolean(e.model)}
                 {...form.register("model")}
               />

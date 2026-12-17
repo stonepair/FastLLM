@@ -435,13 +435,13 @@ function Activity({
     [t]
   )
 
-  // Blocks and gaps sized so the 53 weeks fill the card exactly: the
-  // drawing is 46px of weekday labels and stroke padding, then 53
-  // columns of a block and a gap, less one gap. Labels keep their size.
+  // Fit the 53 weeks after the labels and padding. Narrow cards scroll
+  // the heatmap to keep the cells usable.
   const [width, setWidth] = useState(0)
   const span = Math.max(0, width - 46)
   const block = width === 0 ? 12 : Math.max(6, Math.floor((span + 3) / 53) - 3)
-  const gap = width === 0 ? 3 : (span - 53 * block) / 52
+  const remaining = span - 53 * block
+  const gap = width === 0 ? 3 : Math.max(0, remaining / 52)
 
   return (
     <div className="flex flex-col gap-4">
@@ -479,7 +479,11 @@ function Activity({
           labels={labels}
           className="w-full p-0"
         >
-          <CalendarHeatmapBody hideYearLabels fit className="py-0">
+          <CalendarHeatmapBody
+            hideYearLabels
+            fit={width === 0 || remaining >= 0}
+            className="py-0"
+          >
             {({ activity, dayIndex, weekIndex }) => (
               <Tooltip key={activity.date}>
                 <TooltipTrigger asChild>

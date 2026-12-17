@@ -10,7 +10,9 @@ use axum::Json;
 use axum::extract::{RawQuery, State};
 use axum::http::header;
 use axum::response::IntoResponse;
-use fastllm_store::{DailyUsage, Latency, LogQuery, ModelUsage, RequestLogRecord, UsageSubject};
+use fastllm_store::{
+    DailyUsage, Latency, LogQuery, ModelUsage, Origin, RequestLogRecord, UsageSubject,
+};
 use serde::Serialize;
 
 use super::error::store_error;
@@ -183,6 +185,17 @@ fn query_of(p: &[(&str, &str)]) -> Result<LogQuery, AdminError> {
             )));
         }
     };
+    let origin = match p.iter().find(|(k, _)| *k == "origin").map(|(_, v)| *v) {
+        None | Some("") => None,
+        Some("client") => Some(Origin::Client),
+        Some("test") => Some(Origin::Test),
+        Some("probe") => Some(Origin::Probe),
+        Some(_) => {
+            return Err(AdminError::BadRequest(
+                "`origin` must be client, test or probe".into(),
+            ));
+        }
+    };
     let numbers = |name: &str| {
         p.iter()
             .filter(|(k, _)| *k == name)
@@ -213,6 +226,7 @@ fn query_of(p: &[(&str, &str)]) -> Result<LogQuery, AdminError> {
         account_id: numbers("account")?,
         member_id: int(p, "member")?,
         failed,
+        origin,
         status,
         since_ms: int(p, "since")?,
         until_ms: int(p, "until")?,
@@ -239,7 +253,7 @@ fn scoped(mut q: LogQuery, scope: LogScope) -> LogQuery {
     q
 }
 
-/// `GET /api/admin/logs?before=&api_key=&upstream=&model=&account=&member=&outcome=&status=&since=&until=&limit=`:
+/// `GET /api/admin/logs?before=&api_key=&upstream=&model=&account=&member=&outcome=&origin=&status=&since=&until=&limit=`:
 /// every request, for the platform. `model`, `account` and `status` may
 /// repeat: any of them.
 pub(super) async fn list(

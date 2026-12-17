@@ -110,7 +110,7 @@ export const toPpm = (s: string) => Math.round(Number(s) * 1_000_000)
  * `/groups/new`. A group is edited on its own page, a tab per part
  * (`group-settings.tsx`), not through this form.
  */
-export function GroupEditorPage() {
+export function GroupEditorPage({ fromSetup }: { fromSetup?: boolean }) {
   const upstreams = useQuery(upstreamsQuery)
   if (upstreams.error)
     return <QueryError error={upstreams.error} retry={upstreams.refetch} />
@@ -121,11 +121,17 @@ export function GroupEditorPage() {
         <Skeleton className="h-64 w-full" />
       </div>
     )
-  return <GroupForm upstreams={upstreams.data} />
+  return <GroupForm upstreams={upstreams.data} fromSetup={fromSetup} />
 }
 
 /** The new-group form: every part at once, so a group starts complete. */
-function GroupForm({ upstreams }: { upstreams: Upstream[] }) {
+function GroupForm({
+  upstreams,
+  fromSetup,
+}: {
+  upstreams: Upstream[]
+  fromSetup?: boolean
+}) {
   const { t, i18n } = useTranslation()
   useCrumbs({ label: t("groups.form.createTitle") })
   const canWrite = useCanWrite("upstreams")
@@ -153,7 +159,8 @@ function GroupForm({ upstreams }: { upstreams: Upstream[] }) {
   const users = useQuery(usersQuery)
 
   // Up a level: back to the list as it was left.
-  const back = () => void navigate(listView("/groups"))
+  const back = () =>
+    void navigate(fromSetup ? { to: "/", replace: true } : listView("/groups"))
   // Leaving with changes asks first; saving lets the page go.
   const unsaved = useUnsavedChanges(formState.isDirty)
 
@@ -170,11 +177,15 @@ function GroupForm({ upstreams }: { upstreams: Upstream[] }) {
     onSuccess: async (saved) => {
       unsaved.release()
       toast.success(t("groups.created", { name: saved.name }))
-      await navigate({
-        to: "/groups/$id",
-        params: { id: saved.sid },
-        replace: true,
-      })
+      await navigate(
+        fromSetup
+          ? { to: "/", replace: true }
+          : {
+              to: "/groups/$id",
+              params: { id: saved.sid },
+              replace: true,
+            }
+      )
     },
   })
 

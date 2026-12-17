@@ -111,10 +111,12 @@ const FIRST = "__first__"
 export function UpstreamEditorPage({
   batch,
   group,
+  fromSetup,
 }: {
   batch?: boolean
   /** A new upstream starts in this group (its short id). */
   group?: string
+  fromSetup?: boolean
 }) {
   const upstreams = useQuery(upstreamsQuery)
   // The form starts from every group (a row each), so it waits for them.
@@ -128,6 +130,7 @@ export function UpstreamEditorPage({
       firstLevel={firstLevelIn(upstreams.data ?? [])}
       batch={batch}
       startIn={groups.data.find((g) => g.sid === group)?.id}
+      fromSetup={fromSetup}
     />
   )
 }
@@ -149,6 +152,7 @@ function UpstreamForm({
   firstLevel,
   batch: startBatch = false,
   startIn,
+  fromSetup,
 }: {
   /** Every group, a row each in the form. */
   groups: Group[]
@@ -158,6 +162,7 @@ function UpstreamForm({
   batch?: boolean
   /** A new upstream's form starts with this group checked. */
   startIn?: number
+  fromSetup?: boolean
 }) {
   const { t } = useTranslation()
   useCrumbs({ label: t("upstreams.form.createTitle") })
@@ -223,17 +228,20 @@ function UpstreamForm({
   // from a group's page goes back there, saved or not.
   const fromGroup =
     startIn !== undefined ? allGroups.find((g) => g.id === startIn) : undefined
-  const back = () =>
-    fromGroup
-      ? void navigate({ to: "/groups/$id", params: { id: fromGroup.sid } })
-      : void navigate(listView("/upstreams"))
+  const back = () => {
+    if (fromSetup) return void navigate({ to: "/", replace: true })
+    if (fromGroup)
+      return void navigate({ to: "/groups/$id", params: { id: fromGroup.sid } })
+    void navigate(listView("/upstreams"))
+  }
   // Leaving with changes asks first; saving lets the page go.
   const unsaved = useUnsavedChanges(formState.isDirty)
 
   // Where saving goes: a new upstream to its own page, a batch to the
   // list.
   const done = async (saved: Upstream[]) => {
-    if (saved.length > 1) await navigate(listView("/upstreams"))
+    if (fromSetup) await navigate({ to: "/", replace: true })
+    else if (saved.length > 1) await navigate(listView("/upstreams"))
     else
       await navigate({
         to: "/upstreams/$id",

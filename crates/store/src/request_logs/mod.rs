@@ -187,6 +187,8 @@ pub struct LogQuery {
     pub status: Vec<u16>,
     /// Only the request with this id.
     pub request_id: Option<String>,
+    /// Only requests from this source.
+    pub origin: Option<Origin>,
     /// Unix milliseconds, `[since, until)`.
     pub since_ms: Option<i64>,
     pub until_ms: Option<i64>,
@@ -349,6 +351,11 @@ where
         query.push(" AND user_id IN (");
         dialect.push_json_list(query, accounts, true);
         query.push(")");
+    }
+    if let Some(origin) = filters.origin {
+        query
+            .push(" AND origin = ")
+            .push_bind(origin.as_str().to_owned());
     }
 }
 
@@ -1154,6 +1161,29 @@ pub(super) mod tests {
             .unwrap();
         assert_eq!((report[0].totals.requests, report[0].totals.failed), (1, 0));
         assert_eq!(report[0].totals.cost, 10);
+    }
+
+    #[tokio::test]
+    async fn successful_client_requests_exclude_tests_probes_and_failures() {
+        let logs = logs().await;
+        let success = row(1, Some(1), "m");
+        let mut failure = row(2, Some(1), "m");
+        failure.outcome = Outcome::ClientGone;
+        let mut test = row(3, None, "m");
+        test.origin = Origin::Test;
+        let mut probe = row(4, None, "m");
+        probe.origin = Origin::Probe;
+        let query = LogQuery {
+            origin: Some(Origin::Client),
+            failed: Some(false),
+            limit: 1,
+            ..Default::default()
+        };
+
+        logs.insert(&[failure, test, probe]).await.unwrap();
+        assert!(logs.list(&query).await.unwrap().is_empty());
+        logs.insert(&[success]).await.unwrap();
+        assert_eq!(logs.list(&query).await.unwrap()[0].created_at, 1);
     }
 
     #[tokio::test]

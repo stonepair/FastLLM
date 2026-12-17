@@ -18,6 +18,7 @@
 //! fastllm group rename G NAME        rename a group
 //! fastllm group delete G [--force]   delete a group
 //! fastllm audit [--limit N]          show recent admin actions
+//! fastllm init-admin NAME            create the first owner (password on stdin)
 //! fastllm admin create NAME [--role R]  create a console member (password on stdin)
 //! fastllm admin list|password|role|enable|disable|delete
 //! fastllm user create NAME [--balance USD]   create a paying user
@@ -49,7 +50,7 @@ use clap::{Parser, Subcommand};
 use fastllm_store::{NetworkStore, SecretKey, Store};
 use tracing_subscriber::EnvFilter;
 
-use crate::commands::admin::{AdminCommand, admin};
+use crate::commands::admin::{AdminCommand, admin, init_admin};
 use crate::commands::api_key::{ApiKeyCommand, api_key};
 use crate::commands::audit::audit_log;
 use crate::commands::group::{GroupCommand, group};
@@ -100,6 +101,13 @@ enum Command {
         /// Direct URL of an existing PostgreSQL or MySQL database.
         #[arg(long, env = "FASTLLM_MIGRATION_DATABASE_URL", hide_env_values = true)]
         url: String,
+    },
+    /// Create the first console owner if the platform has no members.
+    InitAdmin {
+        username: String,
+        /// Read the password from this environment variable instead of stdin.
+        #[arg(long)]
+        password_env: Option<String>,
     },
     /// Copy and verify historical request logs in weekly tables while the gateway is stopped.
     BackfillRequestLogs {
@@ -203,6 +211,18 @@ async fn main() -> Result<()> {
             NetworkStore::migrate(&url).await?;
             tracing::info!("database schema is up to date");
             Ok(())
+        }
+        Command::InitAdmin {
+            username,
+            password_env,
+        } => {
+            init_admin(
+                cli.database.as_deref(),
+                cli.database_url.as_deref(),
+                &username,
+                password_env.as_deref(),
+            )
+            .await
         }
         Command::BackfillRequestLogs { activate } => {
             let logs =
