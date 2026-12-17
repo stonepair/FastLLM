@@ -12,6 +12,9 @@ mod common;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
+use anthropic::types::messages::{
+    MessageCreateParams, MessageParam, StopReason, Tool, ToolInputSchema,
+};
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, StatusCode, Uri};
@@ -629,6 +632,79 @@ async fn anthropic_client_reaches_chat_upstream() {
         sent["messages"][0],
         serde_json::json!({"role": "system", "content": "Be terse."})
     );
+    assert_eq!(sent["tools"][0]["function"]["name"], "f");
+}
+
+fn anthropic_sdk_client(gateway: SocketAddr) -> anthropic::Client {
+    anthropic::ClientBuilder::default()
+        .base_url(format!("http://{gateway}"))
+        .api_key(common::CLIENT_KEY)
+        .max_retries(0)
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn anthropic_sdk_reads_converted_message() {
+    let (up, _) = mock(conv_reply).await;
+    let gw = conversion_gateway(up, true).await;
+    let params = MessageCreateParams::new("only-on-chat", [MessageParam::user("Hi")], 100)
+        .add_tool(Tool::new("f", ToolInputSchema::new()));
+
+    let message = anthropic_sdk_client(gw)
+        .messages()
+        .create(params)
+        .await
+        .unwrap();
+
+    assert_eq!(message.model.as_str(), "only-on-chat");
+    assert_eq!(message.text(), "Bonjour");
+    assert_eq!(message.stop_reason, Some(StopReason::ToolUse));
+    assert_eq!(message.usage.input_tokens, 20);
+    assert_eq!(message.usage.output_tokens, 4);
+    assert_eq!(message.usage.cache_read_input_tokens, Some(10));
+    let tool = message.tool_uses().next().unwrap();
+    assert_eq!(tool.name, "f");
+    assert_eq!(
+        tool.parse_input::<serde_json::Value>().unwrap(),
+        serde_json::json!({"a": 1})
+    );
+}
+
+#[tokio::test]
+async fn anthropic_sdk_accumulates_converted_tool_stream() {
+    let (up, seen) = mock(conv_stream_reply).await;
+    let gw = conversion_gateway(up, true).await;
+    let params = MessageCreateParams::new("only-on-chat", [MessageParam::user("Hi")], 100)
+        .add_tool(Tool::new("f", ToolInputSchema::new()));
+
+    let stream = anthropic_sdk_client(gw)
+        .messages()
+        .create_stream(params)
+        .accumulate()
+        .await
+        .unwrap();
+    let message = stream.final_message().await.unwrap();
+
+    assert_eq!(message.model.as_str(), "only-on-chat");
+    assert_eq!(message.text(), "Hi");
+    assert_eq!(message.stop_reason, Some(StopReason::ToolUse));
+    assert_eq!(message.usage.input_tokens, 11);
+    assert_eq!(message.usage.output_tokens, 6);
+    let tool = message.tool_uses().next().unwrap();
+    assert_eq!(tool.name, "f");
+    assert_eq!(
+        tool.parse_input::<serde_json::Value>().unwrap(),
+        serde_json::json!({"a": 1})
+    );
+
+    let reqs = seen.requests.lock().unwrap();
+    assert_eq!(reqs.len(), 1);
+    assert_eq!(reqs[0].0, "/v1/chat/completions");
+    let sent: serde_json::Value = serde_json::from_slice(&reqs[0].2).unwrap();
+    assert_eq!(sent["model"], "gpt-real");
+    assert_eq!(sent["stream"], true);
     assert_eq!(sent["tools"][0]["function"]["name"], "f");
 }
 

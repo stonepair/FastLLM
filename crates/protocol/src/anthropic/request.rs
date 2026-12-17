@@ -1,4 +1,4 @@
-//! `POST /v1/messages` request body (also used by `/v1/messages/count_tokens`).
+//! `POST /v1/messages` request body.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
@@ -21,7 +21,8 @@ use crate::open_enum;
 pub struct MessagesRequest {
     pub model: String,
     pub messages: Vec<Message>,
-    /// Required by `/v1/messages`; absent in `count_tokens` requests.
+    /// Required by Anthropic. Optional here so cross-protocol conversion can
+    /// apply the destination protocol's rules when a client omits it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_tokens: Option<u32>,
 
@@ -324,7 +325,7 @@ open_enum! {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Tool {
-    Custom(CustomTool),
+    Custom(Box<CustomTool>),
     Other(Value),
 }
 

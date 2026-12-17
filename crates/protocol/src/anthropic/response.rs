@@ -308,11 +308,3 @@ open_enum! {
         OverloadedError = "overloaded_error",
     }
 }
-
-/// `POST /v1/messages/count_tokens` response.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CountTokensResponse {
-    pub input_tokens: u64,
-    #[serde(flatten)]
-    pub extra: Extra,
-}

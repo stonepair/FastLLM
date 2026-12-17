@@ -45,6 +45,7 @@ ts-rs = { workspace = true, optional = true }
 ts = ["dep:ts-rs"]
 
 [dev-dependencies]
+anthropic = { workspace = true, features = ["reqwest"] }
 base64.workspace = true
 fastllm-protocol.workspace = true
 fastllm-providers.workspace = true

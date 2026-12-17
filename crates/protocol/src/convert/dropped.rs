@@ -23,7 +23,10 @@ const CODE: &str = "unknown_field_dropped";
 
 /// Reports each key of `extra` under `path`, except those in `handled`.
 fn report(d: &mut Diagnostics, path: &str, extra: &Map<String, Value>, handled: &[&str]) {
-    for key in extra.keys() {
+    // Report object fields in a stable order regardless of serde_json features.
+    let mut keys = extra.keys().collect::<Vec<_>>();
+    keys.sort_unstable();
+    for key in keys {
         if handled.contains(&key.as_str()) {
             continue;
         }
