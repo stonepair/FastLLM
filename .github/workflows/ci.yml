@@ -10,8 +10,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  public-check:
-    name: public-check
+  gateway:
+    name: Gateway and API types
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -29,7 +29,42 @@ jobs:
           rustup default 1.100.0
           npm install --global pnpm@10.28.0
           pnpm --dir web install --frozen-lockfile
-      - name: Check public source
-        run: make check
-      - name: Build the console
-        run: pnpm --dir web build
+      - name: Check the gateway and generated API types
+        run: make fmt-check clippy test ts-check
+
+  console:
+    name: Console
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Install console dependencies
+        run: |
+          npm install --global pnpm@10.28.0
+          pnpm --dir web install --frozen-lockfile
+      - name: Check and build the console
+        run: |
+          pnpm --dir web lint
+          pnpm --dir web typecheck
+          pnpm --dir web test
+          pnpm --dir web build
+
+  public-check:
+    name: public-check
+    needs: [gateway, console]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require both checks to pass
+        env:
+          GATEWAY_RESULT: ${{ needs.gateway.result }}
+          CONSOLE_RESULT: ${{ needs.console.result }}
+        run: |
+          printf 'Gateway: %s\nConsole: %s\n' "$GATEWAY_RESULT" "$CONSOLE_RESULT"
+          test "$GATEWAY_RESULT" = success && test "$CONSOLE_RESULT" = success
