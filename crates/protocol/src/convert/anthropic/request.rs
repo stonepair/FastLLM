@@ -418,7 +418,7 @@ pub fn encode_request(
     let mut tools = Vec::new();
     for t in &ir.tools {
         check_tool_name(&t.name, source, ME)?;
-        tools.push(a::Tool::Custom(a::CustomTool {
+        tools.push(a::Tool::Custom(Box::new(a::CustomTool {
             kind: None,
             name: t.name.clone(),
             description: t.description.clone(),
@@ -426,7 +426,7 @@ pub fn encode_request(
             cache_control: None,
             strict: None,
             extra: Map::new(),
-        }));
+        })));
     }
 
     let disable_parallel = ir.parallel_tool_calls.map(|p| !p);

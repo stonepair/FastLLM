@@ -4,12 +4,16 @@
 //! `serde_json::Value`). Fixtures under `official/` come from the Anthropic
 //! SDK (spec examples and recorded SSE streams) via `cargo xtask
 //! extract-examples`; the others are hand-written for shapes the official
-//! material does not cover.
+//! material does not cover. Also exercise the official Rust SDK's JSON types
+//! on these payloads to catch SDK compatibility changes.
 
 #![allow(clippy::unwrap_used)]
 
 use std::path::{Path, PathBuf};
 
+use anthropic::types::messages::{
+    Message as SdkMessage, MessageCreateParams, MessageStreamEvent as SdkStreamEvent,
+};
 use fastllm_protocol::anthropic::{
     BlockDelta, CacheControl, CacheTtl, Content, ContentBlock, Effort, ErrorResponse, ErrorType,
     ImageSource, Message, MessagesRequest, MessagesResponse, ServiceTier, Speed, StopReason,
@@ -49,12 +53,20 @@ fn assert_round_trip<T: DeserializeOwned + Serialize>(name: &str) -> T {
     round_trip(name, &load(name)).unwrap_or_else(|e| panic!("{e}"))
 }
 
+fn round_trip_event(name: &str, json: &str) -> Result<StreamEvent, String> {
+    let event = round_trip(name, json)?;
+    round_trip::<SdkStreamEvent>(&format!("Rust SDK {name}"), json)?;
+    Ok(event)
+}
+
 fn events(name: &str) -> Vec<StreamEvent> {
     load(name)
         .lines()
         .filter(|l| !l.trim().is_empty())
         .enumerate()
-        .map(|(i, l)| round_trip(&format!("{name}:{}", i + 1), l).unwrap_or_else(|e| panic!("{e}")))
+        .map(|(i, l)| {
+            round_trip_event(&format!("{name}:{}", i + 1), l).unwrap_or_else(|e| panic!("{e}"))
+        })
         .collect()
 }
 
@@ -79,13 +91,15 @@ fn official_fixtures_round_trip() {
             text.lines()
                 .filter(|l| !l.trim().is_empty())
                 .enumerate()
-                .try_for_each(|(i, l)| {
-                    round_trip::<StreamEvent>(&format!("{name}:{}", i + 1), l).map(drop)
-                })
+                .try_for_each(|(i, l)| round_trip_event(&format!("{name}:{}", i + 1), l).map(drop))
         } else if name.ends_with(".response.json") {
-            round_trip::<MessagesResponse>(&name, &text).map(drop)
+            round_trip::<MessagesResponse>(&name, &text)
+                .and_then(|_| round_trip::<SdkMessage>(&format!("Rust SDK {name}"), &text))
+                .map(drop)
         } else {
-            round_trip::<MessagesRequest>(&name, &text).map(drop)
+            round_trip::<MessagesRequest>(&name, &text)
+                .and_then(|_| round_trip::<MessageCreateParams>(&format!("Rust SDK {name}"), &text))
+                .map(drop)
         };
         if let Err(e) = result {
             failures.push(e);
@@ -98,6 +112,18 @@ fn official_fixtures_round_trip() {
         paths.len(),
         failures.join("\n\n")
     );
+}
+
+#[test]
+fn sdk_create_params_leave_stream_to_the_client_method() {
+    let mut original: Value = serde_json::from_str(&load("request_full.json")).unwrap();
+    let params: MessageCreateParams = serde_json::from_value(original.clone()).unwrap();
+    let fields = original.as_object_mut().unwrap();
+    assert_eq!(fields.remove("stream"), Some(Value::Bool(true)));
+    assert_eq!(serde_json::to_value(&params).unwrap(), original);
+
+    original.as_object_mut().unwrap().remove("max_tokens");
+    assert!(serde_json::from_value::<MessageCreateParams>(original).is_err());
 }
 
 #[test]
@@ -224,6 +250,7 @@ fn request_full() {
 
 #[test]
 fn request_unknown_shapes_are_preserved() {
+    assert_round_trip::<MessageCreateParams>("request_unknown_shapes.json");
     let req: MessagesRequest = assert_round_trip("request_unknown_shapes.json");
     assert!(matches!(req.system, Some(System::Text(_))));
     let Message::User(u) = &req.messages[0] else {
@@ -247,6 +274,7 @@ fn request_unknown_shapes_are_preserved() {
 
 #[test]
 fn response_usage_carries_billing_detail() {
+    assert_round_trip::<SdkMessage>("response_thinking_tool_use.json");
     let resp: MessagesResponse = assert_round_trip("response_thinking_tool_use.json");
     assert_eq!(resp.stop_reason, Nullable::Value(StopReason::ToolUse));
     assert_eq!(resp.stop_sequence, Nullable::Null);

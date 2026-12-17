@@ -102,6 +102,9 @@ mimalloc = "0.1.52"
 syn = { version = "2.0.119", default-features = false }
 proc-macro2 = "1.0.107"
 
+# Official Claude client for gateway compatibility tests
+anthropic = { version = "0.2.0", default-features = false }
+
 # ---------------------------------------------------------------------------
 # Lints shared by every member (`[lints] workspace = true`)
 # ---------------------------------------------------------------------------

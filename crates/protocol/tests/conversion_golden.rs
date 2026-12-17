@@ -353,7 +353,9 @@ fn recorded_payloads_convert_as_recorded() {
     let mut failures = Vec::new();
     let mut kept = std::collections::HashSet::new();
     for f in &all {
-        let got = convert_all(f);
+        let mut got = convert_all(f);
+        // Keep golden files stable when an SDK enables serde_json's preserve_order.
+        got.sort_all_objects();
         let path = golden_path(f);
         kept.insert(path.clone());
         let text = serde_json::to_string_pretty(&got).unwrap() + "\n";

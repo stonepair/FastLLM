@@ -13,5 +13,8 @@ serde.workspace = true
 thiserror.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 
+[dev-dependencies]
+anthropic.workspace = true
+
 [lints]
 workspace = true

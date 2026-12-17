@@ -279,11 +279,6 @@ const ANTHROPIC: Suite = Suite {
             schema: "CreateMessageParams",
         },
         Entry {
-            name: "count_tokens",
-            rust: "MessagesRequest",
-            schema: "CountMessageTokensParams",
-        },
-        Entry {
             name: "response",
             rust: "MessagesResponse",
             schema: "Message",
@@ -297,11 +292,6 @@ const ANTHROPIC: Suite = Suite {
             name: "error",
             rust: "ErrorResponse",
             schema: "ErrorResponse",
-        },
-        Entry {
-            name: "count_tokens_response",
-            rust: "CountTokensResponse",
-            schema: "CountMessageTokensResponse",
         },
     ],
     passthrough: &[
@@ -362,17 +352,6 @@ const ANTHROPIC: Suite = Suite {
         "request.temperature",
         "request.top_p",
         "request.top_k",
-        // `MessagesRequest` also models count_tokens bodies, which omit
-        // generation-only parameters. Clients that reuse a create body for
-        // counting send them anyway; they are forwarded unchanged.
-        "count_tokens.max_tokens",
-        "count_tokens.stream",
-        "count_tokens.stop_sequences",
-        "count_tokens.metadata",
-        "count_tokens.service_tier",
-        "count_tokens.temperature",
-        "count_tokens.top_p",
-        "count_tokens.top_k",
         // Request and response blocks share one struct per block type; the
         // response variant of the spec has no `cache_control`.
         "response.content[].*.cache_control",
