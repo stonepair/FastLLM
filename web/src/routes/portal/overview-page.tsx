@@ -103,13 +103,18 @@ export function PortalOverviewPage({
         ))}
       <Separator />
       <section className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-base font-medium">
-            {t("portal.overview.groups")}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {t("portal.overview.groupsHint")}
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-col gap-1">
+            <h2 className="text-base font-medium">
+              {t("portal.overview.groups")}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {t("portal.overview.groupsHint")}
+            </p>
+          </div>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/portal/groups">{t("portal.groups.view")}</Link>
+          </Button>
         </div>
         {a.groups.length === 0 ? (
           <p className="text-sm text-muted-foreground">

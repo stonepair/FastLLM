@@ -37,10 +37,15 @@ const SHOWN = 50
 export function ReachTable({
   rows,
   empty,
+  hint,
+  compact = true,
 }: {
   rows: ReachRow[]
   /** Said when there are no rows at all. */
   empty: string
+  hint?: string
+  /** A shorter preview in the API key editor. */
+  compact?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
@@ -49,6 +54,8 @@ export function ReachTable({
     const f = q.trim().toLowerCase()
     return f ? rows.filter((r) => r.model.toLowerCase().includes(f)) : rows
   }, [rows, q])
+  const limit = compact && !q ? SHOWN : undefined
+  const priceColumn = compact ? showFrom("sm") : undefined
   if (rows.length === 0)
     return <p className="text-sm text-muted-foreground">{empty}</p>
   return (
@@ -59,6 +66,7 @@ export function ReachTable({
           <Input
             className="h-8 pl-8"
             placeholder={t("reach.search")}
+            aria-label={t("reach.search")}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -70,10 +78,10 @@ export function ReachTable({
             <TableRow>
               <TableHead>{t("reach.model")}</TableHead>
               <TableHead>{t("reach.ratio")}</TableHead>
-              <TableHead className={cn("text-right", showFrom("sm"))}>
+              <TableHead className={cn("text-right", priceColumn)}>
                 {t("reach.input")}
               </TableHead>
-              <TableHead className={cn("text-right", showFrom("sm"))}>
+              <TableHead className={cn("text-right", priceColumn)}>
                 {t("reach.output")}
               </TableHead>
             </TableRow>
@@ -89,7 +97,7 @@ export function ReachTable({
                 </TableCell>
               </TableRow>
             ) : (
-              shown.slice(0, q ? undefined : SHOWN).map((r) => (
+              shown.slice(0, limit).map((r) => (
                 <TableRow key={r.model}>
                   <TableCell className="font-mono text-sm">{r.model}</TableCell>
                   <TableCell>
@@ -110,7 +118,7 @@ export function ReachTable({
                       colSpan={2}
                       className={cn(
                         "text-right text-sm text-warning",
-                        showFrom("sm")
+                        priceColumn
                       )}
                     >
                       {t("reach.unpriced")}
@@ -120,7 +128,7 @@ export function ReachTable({
                       <TableCell
                         className={cn(
                           "text-right text-sm tabular-nums",
-                          showFrom("sm")
+                          priceColumn
                         )}
                       >
                         {perMillion(r.input, lang)}
@@ -128,7 +136,7 @@ export function ReachTable({
                       <TableCell
                         className={cn(
                           "text-right text-sm tabular-nums",
-                          showFrom("sm")
+                          priceColumn
                         )}
                       >
                         {perMillion(r.output, lang)}
@@ -142,9 +150,9 @@ export function ReachTable({
         </Table>
       </div>
       <p className="text-xs text-muted-foreground">
-        {t("reach.hint")}
-        {!q && shown.length > SHOWN && (
-          <> {t("reach.more", { count: shown.length - SHOWN })}</>
+        {hint ?? t("reach.hint")}
+        {limit !== undefined && shown.length > limit && (
+          <> {t("reach.more", { count: shown.length - limit })}</>
         )}
       </p>
     </div>

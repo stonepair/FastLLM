@@ -62,6 +62,7 @@ import {
   type ProjectTab,
 } from "@/routes/projects/project-detail"
 import { PortalOverviewPage } from "@/routes/portal/overview-page"
+import { PortalGroupsPage } from "@/routes/portal/groups-page"
 import { InvitePage } from "@/routes/invite-page"
 import { NoAccountPage } from "@/routes/portal/no-account-page"
 import { SpendReportPage } from "@/routes/reports/spend-report-page"
@@ -212,6 +213,12 @@ const portalOverviewRoute = createRoute({
     const { paymentOrder } = portalOverviewRoute.useSearch()
     return <PortalOverviewPage returnedOrder={paymentOrder} />
   },
+})
+
+const portalGroupsRoute = createRoute({
+  getParentRoute: () => portalRoute,
+  path: "/groups",
+  component: PortalGroupsPage,
 })
 
 const portalApiKeysRoute = createRoute({
@@ -1038,6 +1045,7 @@ const routeTree = rootRoute.addChildren([
   inviteRoute,
   portalRoute.addChildren([
     portalOverviewRoute,
+    portalGroupsRoute,
     portalApiKeysRoute,
     portalLogsRoute,
     portalReportsRoute,

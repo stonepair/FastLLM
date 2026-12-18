@@ -101,6 +101,7 @@ export const PORTAL_NAV: NavGroup[] = [
     key: "groupPortal",
     items: [
       { key: "portalOverview", path: "/portal", icon: LayoutDashboard },
+      { key: "groups", path: "/portal/groups", icon: Layers },
       { key: "portalApiKeys", path: "/portal/api-keys", icon: KeyRound },
       { key: "portalLogs", path: "/portal/logs", icon: Activity },
       // From the overview.

@@ -2380,6 +2380,13 @@ const zhCN = {
     revokeConfirm: "撤销后，{{code}} 将无法兑换。",
   },
   portal: {
+    groups: {
+      view: "查看分组",
+      prices: "{{name}}的模型价格",
+      noGroups: "当前账户暂无可用分组",
+      noModels: "这个分组暂无可用模型",
+      priceHint: "表中价格已按当前账户的计费倍率计算。",
+    },
     overview: {
       description: "你能花多少、在哪些分组里用。额度用完时请求会被拒绝",
       toApiKeys: "管理令牌",

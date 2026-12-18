@@ -2484,6 +2484,13 @@ const enUS: Messages = {
     revokeConfirm: "{{code}} will no longer be redeemable.",
   },
   portal: {
+    groups: {
+      view: "View groups",
+      prices: "Model prices for {{name}}",
+      noGroups: "No groups are available to this account",
+      noModels: "No models are currently available in this group",
+      priceHint: "Prices include the rates that apply to this account.",
+    },
     overview: {
       description:
         "What you may spend and in which groups. Requests are refused once a quota runs out",
