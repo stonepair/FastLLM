@@ -439,9 +439,8 @@ type Step = {
 }
 
 /**
- * The steps to a first request, a card each down a dashed rail: done
- * ones ticked and quiet, the next one outlined in the accent with its
- * action filled in, the rest waiting.
+ * The steps to a first request, a card each down a dashed rail.
+ * Completed steps show a check mark, and the next step uses a filled action.
  */
 function GettingStarted({
   hasUpstream,
@@ -541,7 +540,6 @@ function StepCard({
 }: {
   step: Step
   n: number
-  /** The first step not done: outlined, its action the primary one. */
   current: boolean
   children: ReactNode
 }) {
@@ -551,7 +549,7 @@ function StepCard({
     <Card
       className={cn(
         "gap-4 px-(--step-inset) transition-colors",
-        current && "border-primary/40 ring-1 ring-primary/40",
+        current && "border-primary/15",
         s.done && "bg-card/60"
       )}
     >
