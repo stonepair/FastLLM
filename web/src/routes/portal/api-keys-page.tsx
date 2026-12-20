@@ -21,6 +21,7 @@ import {
   deletePortalApiKey,
   portalAccountQuery,
   portalApiKeysQuery,
+  portalApiKeyModelsQuery,
   portalReachQuery,
   updatePortalApiKey,
   portalApiKeySecret,
@@ -145,6 +146,13 @@ export function PortalApiKeysPage() {
   const [editing, setEditing] = useState<ApiKey | "new" | null>(null)
   const [deleting, setDeleting] = useState<ApiKey | null>(null)
   const [created, setCreated] = useState<CreatedApiKeyResponse | null>(null)
+  const createdModels = useQuery({
+    ...portalApiKeyModelsQuery(
+      created?.api_key.id ?? 0,
+      created?.api_key.user_id ?? 0
+    ),
+    enabled: created !== null,
+  })
   const now = apiKeys.dataUpdatedAt
   const myId = me.data?.member?.id
   const groups = useMemo(
@@ -292,6 +300,7 @@ export function PortalApiKeysPage() {
         <SecretDialog
           name={created.api_key.name}
           secret={created.secret}
+          examples={createdModels}
           onDone={() => setCreated(null)}
         />
       )}

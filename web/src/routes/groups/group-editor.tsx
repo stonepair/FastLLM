@@ -56,7 +56,7 @@ import {
   startOrder,
   unordered,
 } from "./model-order"
-import { DEFAULT, ModelPicker } from "./model-picker"
+import { DEFAULT, ModelOrderPicker } from "./model-order-picker"
 import { OrderEditor } from "./order-editor"
 import { WEIGHT, tierOf } from "./tiers"
 import { toLevels } from "./levels"
@@ -894,7 +894,7 @@ function ModelOrdering({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <ModelPicker
+        <ModelOrderPicker
           models={models}
           own={new Set(models.filter(own))}
           waiting={waitingModels}

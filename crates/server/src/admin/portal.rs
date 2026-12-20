@@ -344,18 +344,34 @@ pub(super) async fn create_api_key(
 /// change: their own, or anyone's (the account's own included) for roles
 /// that manage every API key.
 async fn writable_api_key(st: &AppState, me: &Customer, id: i64) -> Result<(), AdminError> {
-    let t = st
+    let member = st
         .api_keys()
-        .list()
+        .member_in_account(id, me.account)
         .await
         .map_err(store_error)?
-        .into_iter()
-        .find(|t| t.id == id && t.user_id == Some(me.account))
         .ok_or_else(|| AdminError::NotFound(format!("API key {id} not found")))?;
-    if t.member_id == Some(me.id) {
+    if member == Some(me.id) {
         return me.require(PortalAction::WriteOwnApiKeys);
     }
     me.require(PortalAction::WriteAllApiKeys)
+}
+
+/// Models for a key visible in the member's API key list, grouped by protocol.
+pub(super) async fn api_key_models(
+    me: Customer,
+    State(st): State<Arc<AppState>>,
+    Path(id): Path<i64>,
+) -> Result<Json<super::api_keys::ModelsByProtocol>, AdminError> {
+    let member = st
+        .api_keys()
+        .member_in_account(id, me.account)
+        .await
+        .map_err(store_error)?;
+    let all = fastllm_core::access::account_allows(me.role, me.kind, PortalAction::SeeAllApiKeys);
+    if !member.is_some_and(|owner| all || owner == Some(me.id)) {
+        return Err(AdminError::NotFound(format!("API key {id} not found")));
+    }
+    Ok(Json(st.api_key_models_by_protocol(id).unwrap_or_default()))
 }
 
 /// `PATCH /api/admin/portal/api-keys/{id}`.

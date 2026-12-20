@@ -27,6 +27,7 @@ import { errorText } from "@/i18n/errors"
 import { percent, relativeTime, usd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { CopySecret } from "./copy-secret"
+import { ApiKeyConnectDialog } from "./api-key-connect-dialog"
 import { ApiKeyGroupsCell } from "./api-key-groups-cell"
 import { statusOf } from "./api-key-status"
 import { PeriodCell } from "@/components/period-cell"
@@ -78,7 +79,16 @@ export function ApiKeyRow({
     <TableRow
       data-state={picked ? "selected" : undefined}
       className={cn("cursor-pointer", muted && "text-muted-foreground")}
-      onClick={() => onOpen(tk)}
+      onClick={(event) => {
+        const target = event.target
+        if (
+          target instanceof Element &&
+          event.currentTarget.contains(target) &&
+          !target.closest("[data-row-action]")
+        ) {
+          onOpen(tk)
+        }
+      }}
     >
       {canWrite && (
         <TableCell className="pr-0" onClick={(e) => e.stopPropagation()}>
@@ -215,58 +225,61 @@ export function ApiKeyRow({
           aria-label={t(tk.enabled ? "apiKeys.disable" : "apiKeys.enable")}
         />
       </TableCell>
-      <TableCell onClick={(e) => e.stopPropagation()} className={stickyEnd}>
-        {/* Details for everyone; changes for those who may make them. */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("upstreams.actions")}
-            >
-              <MoreHorizontal />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuGroup>
-              <DropdownMenuItem onSelect={() => onOpen(tk)}>
-                <Eye />
-                {t("common.details")}
-              </DropdownMenuItem>
+      <TableCell data-row-action className={stickyEnd}>
+        <div className="flex items-center justify-end gap-1">
+          <ApiKeyConnectDialog apiKey={tk} canReadSecret={canWrite} />
+          {/* Details for everyone; changes for those who may make them. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("upstreams.actions")}
+              >
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onSelect={() => onOpen(tk)}>
+                  <Eye />
+                  {t("common.details")}
+                </DropdownMenuItem>
+                {canWrite && (
+                  <>
+                    <DropdownMenuItem onSelect={() => onEdit(tk)}>
+                      <Pencil />
+                      {t("apiKeys.edit")}
+                    </DropdownMenuItem>
+                    {/* The switch's column is hidden on narrow screens. */}
+                    <DropdownMenuItem
+                      className={onlyBelow("sm")}
+                      disabled={toggle.isPending}
+                      onSelect={() => toggle.mutate(!tk.enabled)}
+                    >
+                      <Power />
+                      {t(tk.enabled ? "apiKeys.disable" : "apiKeys.enable")}
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuGroup>
               {canWrite && (
                 <>
-                  <DropdownMenuItem onSelect={() => onEdit(tk)}>
-                    <Pencil />
-                    {t("apiKeys.edit")}
-                  </DropdownMenuItem>
-                  {/* The switch's column is hidden on narrow screens. */}
-                  <DropdownMenuItem
-                    className={onlyBelow("sm")}
-                    disabled={toggle.isPending}
-                    onSelect={() => toggle.mutate(!tk.enabled)}
-                  >
-                    <Power />
-                    {t(tk.enabled ? "apiKeys.disable" : "apiKeys.enable")}
-                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => onDelete(tk)}
+                    >
+                      <Trash2 />
+                      {t("common.delete")}
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
                 </>
               )}
-            </DropdownMenuGroup>
-            {canWrite && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => onDelete(tk)}
-                  >
-                    <Trash2 />
-                    {t("common.delete")}
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </TableCell>
     </TableRow>
   )

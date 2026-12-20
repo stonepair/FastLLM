@@ -85,6 +85,7 @@ type Levels = Box<[(Scope, Limits)]>;
 #[derive(Debug, Default)]
 struct Snapshot {
     by_hash: HashMap<SecretHash, Entry>,
+    by_id: HashMap<i64, SecretHash>,
     /// API key id -> limits, for API keys with any limit of their own or
     /// through their account or project.
     limits: HashMap<i64, Levels>,
@@ -225,6 +226,7 @@ impl ClientAuth {
         // routing view cache keys on few distinct values.
         let mut interned: HashMap<Vec<i64>, Arc<[i64]>> = HashMap::new();
         let mut limits = HashMap::new();
+        let mut by_id = HashMap::with_capacity(n);
         let by_hash = active
             .into_iter()
             .map(|t| {
@@ -273,6 +275,7 @@ impl ClientAuth {
                             .clone(),
                     ),
                 };
+                by_id.insert(t.id, t.hash);
                 (
                     t.hash,
                     Entry {
@@ -286,6 +289,7 @@ impl ClientAuth {
             .collect();
         self.api_keys.store(Arc::new(Snapshot {
             by_hash,
+            by_id,
             limits,
             model_limits,
         }));
@@ -295,6 +299,22 @@ impl ClientAuth {
     /// Number of API keys currently accepted.
     pub(crate) fn api_key_count(&self) -> usize {
         self.api_keys.load().by_hash.len()
+    }
+
+    /// Resolves an active key for an admin preview without reading its secret
+    /// or recording relay usage.
+    pub(crate) fn active_caller_by_id(&self, id: i64) -> Option<Caller> {
+        let now = unix_secs();
+        let snapshot = self.api_keys.load();
+        let entry = snapshot.by_hash.get(snapshot.by_id.get(&id)?)?;
+        if entry.expires_at.is_some_and(|end| end <= now) {
+            return None;
+        }
+        Some(Caller {
+            api_key: id,
+            access: entry.access.clone(),
+            models: entry.models.clone(),
+        })
     }
 
     /// Checks the credential each SDK sends for `protocol`.

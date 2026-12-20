@@ -122,6 +122,7 @@ pub(crate) fn router(st: Arc<AppState>) -> Router<Arc<AppState>> {
             patch(api_keys::update).delete(api_keys::delete),
         )
         .route("/api-keys/{id}/history", get(api_keys::history))
+        .route("/api-keys/{id}/models", get(api_keys::models))
         .route("/api-keys/{id}/usage", get(logs::api_key_usage))
         .route("/api-keys/{id}/secret", post(api_keys::secret))
         .route("/api-keys/{id}/regenerate", post(api_keys::regenerate))
@@ -321,6 +322,7 @@ pub(crate) fn router(st: Arc<AppState>) -> Router<Arc<AppState>> {
             patch(portal::update_api_key).delete(portal::delete_api_key),
         )
         .route("/portal/api-keys/{id}/secret", post(portal::api_key_secret))
+        .route("/portal/api-keys/{id}/models", get(portal::api_key_models))
         .route(
             "/portal/api-keys/{id}/regenerate",
             post(portal::regenerate_api_key),

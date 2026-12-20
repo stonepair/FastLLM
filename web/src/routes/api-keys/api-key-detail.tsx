@@ -18,7 +18,7 @@ import {
 import type { ApiKey, Upstream, Group, UsageReportView } from "@/api/types"
 import { useCanWrite } from "@/app/can"
 import { useCrumbs } from "@/app/crumbs"
-import { ConnectSheet } from "@/components/connect"
+import { ApiKeyConnectDialog } from "./api-key-connect-dialog"
 import {
   DeletePageButton,
   DetailHeader,
@@ -138,19 +138,7 @@ function Detail({
   const [hours, setHours] = useState<Period>(7 * 24)
   const [deleting, setDeleting] = useState(false)
   const usage = useQuery(apiKeyUsageQuery(tk.id, hours))
-  // The model this API key uses most, else one its upstreams serve.
   const upstreams = useQuery(upstreamsQuery)
-  const groups = useQuery(groupsQuery)
-  const reachable = new Set(
-    (groups.data ?? [])
-      .filter((g) => tk.groups.includes(g.id))
-      .flatMap((g) => g.upstreams.map((m) => m.id))
-  )
-  const model =
-    usage.data?.models.find((m) => m.model !== "")?.model ??
-    upstreams.data
-      ?.filter((c) => c.enabled && reachable.has(c.id))
-      .flatMap((c) => c.models.map((m) => m.model))[0]
   // One way to edit: the button at the top right, opening the form in a
   // dialog (`?edit=1`, so a link can open it).
 
@@ -175,14 +163,7 @@ function Detail({
         }
         actions={
           <>
-            <ConnectSheet
-              model={model}
-              secret={
-                canWrite && tk.copyable
-                  ? () => apiKeySecret(tk.id).then((s) => s.secret)
-                  : undefined
-              }
-            />
+            <ApiKeyConnectDialog apiKey={tk} canReadSecret={canWrite} />
             <HistoryPageButton onOpen={() => onHistory(true)} />
             {canWrite && (
               <>
