@@ -53,7 +53,7 @@ import {
   shares,
   unorderedIn,
 } from "@/routes/upstreams/order"
-import { DEFAULT, ModelPicker } from "./model-picker"
+import { DEFAULT, ModelOrderPicker } from "./model-order-picker"
 import { Badge } from "@/components/ui/badge"
 import { modelsOf } from "./model-order"
 import { GroupHistory } from "./group-editor"
@@ -407,7 +407,7 @@ function Upstreams({
               </TabsList>
             </Tabs>
             {byModel && (
-              <ModelPicker
+              <ModelOrderPicker
                 models={models}
                 own={own}
                 waiting={waiting}

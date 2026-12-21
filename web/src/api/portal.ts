@@ -7,6 +7,7 @@
 import { queryOptions } from "@tanstack/react-query"
 
 import { api } from "./client"
+import type { ApiKeyModels } from "./api-key-models"
 import { changes, keys } from "./keys"
 import type {
   PortalModelPrice,
@@ -64,6 +65,14 @@ export const portalApiKeysQuery = queryOptions({
   queryKey: keys.portal.apiKeys,
   queryFn: ({ signal }) => api<ApiKey[]>("/portal/api-keys", { signal }),
 })
+
+export const portalApiKeyModelsQuery = (id: number, account: number) =>
+  queryOptions({
+    queryKey: [...keys.portal.apiKeys, id, "models", account],
+    queryFn: ({ signal }) =>
+      api<ApiKeyModels>(`/portal/api-keys/${id}/models`, { signal, account }),
+    refetchOnMount: "always",
+  })
 
 // The account's overview counts API keys and their spending.
 

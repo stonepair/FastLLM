@@ -4,7 +4,7 @@
  * show them should load.
  */
 
-import { lazy, Suspense, useState } from "react"
+import { lazy, Suspense } from "react"
 import { Plug } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
@@ -19,10 +19,16 @@ import {
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 
-const Examples = lazy(() => import("./connect-examples"))
+const loadExamples = () => import("./connect-examples")
+const Examples = lazy(loadExamples)
+
+/** Start loading the example UI while the dialog fetches its data. */
+export function preloadConnectExamples() {
+  void loadExamples().catch(() => {})
+}
 
 /** The examples, loaded on first render. */
-export function ConnectExamples(props: { model?: string; secret?: string }) {
+export function ConnectExamples(props: React.ComponentProps<typeof Examples>) {
   return (
     <Suspense fallback={<Skeleton className="h-64 w-full" />}>
       <Examples {...props} />
@@ -30,28 +36,11 @@ export function ConnectExamples(props: { model?: string; secret?: string }) {
   )
 }
 
-/** A "Connect" button opening the examples in a side sheet. `secret`,
- * when given, is fetched only once the sheet opens. */
-export function ConnectSheet({
-  model,
-  secret,
-}: {
-  model?: string
-  /** Gets the key to fill in, e.g. an API key's; called on open. `null`:
-   * the key is not kept, and the line says where to get one. */
-  secret?: () => Promise<string | null>
-}) {
+/** The overview opens generic examples in a side sheet. */
+export function ConnectSheet({ model }: { model?: string }) {
   const { t } = useTranslation()
-  const [key, setKey] = useState<string | null>()
   return (
-    <Sheet
-      onOpenChange={(open) => {
-        if (open && secret && key === undefined)
-          void secret()
-            .then(setKey)
-            .catch(() => {})
-      }}
-    >
+    <Sheet>
       <SheetTrigger asChild>
         <Button variant="outline">
           <Plug data-icon="inline-start" />
@@ -61,12 +50,10 @@ export function ConnectSheet({
       <SheetContent className="data-[side=right]:sm:max-w-2xl">
         <SheetHeader>
           <SheetTitle>{t("connect.title")}</SheetTitle>
-          <SheetDescription>
-            {secret && key ? t("connect.apiKeyHint") : t("connect.description")}
-          </SheetDescription>
+          <SheetDescription>{t("connect.description")}</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 [scrollbar-width:thin] overflow-y-auto px-5 pb-6">
-          <ConnectExamples model={model} secret={key ?? undefined} />
+          <ConnectExamples model={model} />
         </div>
       </SheetContent>
     </Sheet>

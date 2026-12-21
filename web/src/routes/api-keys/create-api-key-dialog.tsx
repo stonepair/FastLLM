@@ -5,7 +5,7 @@ import { useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 
 import { usersQuery } from "@/api/accounts"
-import { createApiKey, updateApiKey } from "@/api/api-keys"
+import { apiKeyModelsQuery, createApiKey, updateApiKey } from "@/api/api-keys"
 import { meQuery } from "@/api/session"
 import type { CreatedApiKeyResponse } from "@/api/types"
 import { Button } from "@/components/ui/button"
@@ -51,6 +51,10 @@ export function CreateApiKeyDialog({
   // "Today" for date limits and previews, fixed when the dialog opens.
   const [today] = useState(() => Math.floor(Date.now() / 1000))
   const [created, setCreated] = useState<CreatedApiKeyResponse | null>(null)
+  const createdModels = useQuery({
+    ...apiKeyModelsQuery(created?.api_key.id ?? 0),
+    enabled: created !== null,
+  })
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: defaults(),
@@ -90,17 +94,19 @@ export function CreateApiKeyDialog({
     onSuccess: (made) => setCreated(made),
   })
 
-  if (created)
+  if (created) {
     return (
       <SecretDialog
         name={created.api_key.name}
         secret={created.secret}
+        examples={createdModels}
         onDone={() => {
           onCreated()
           onOpenChange(false)
         }}
       />
     )
+  }
 
   return (
     <Dialog open onOpenChange={onOpenChange}>

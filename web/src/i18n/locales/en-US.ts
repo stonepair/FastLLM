@@ -23,6 +23,8 @@ const enUS: Messages = {
     copyModel: "Copy model name",
     saving: "Saving…",
     copied: "Copied",
+    copy: "Copy",
+    copyFailed: "Could not copy to the clipboard",
     appName: "FastLLM",
     loading: "Loading…",
     connecting: "Connecting to the gateway…",
@@ -217,6 +219,7 @@ const enUS: Messages = {
     description:
       "How clients call this gateway. One key works for all four protocols; pick the one your SDK speaks",
     yourKey: "your API key",
+    yourModel: "your-model-id",
     step1: "Terminal",
     step2: "Request",
     language: "Language",
@@ -234,7 +237,36 @@ const enUS: Messages = {
         "Anthropic's Messages API, used by Claude's SDKs and Claude Code",
       gemini: "Gemini's generateContent API, used by the Google GenAI SDK",
     },
-    apiKeyHint: "Filled in with this API key",
+    keyAction: "Use key",
+    keyActionLabel: "Use key {{name}}",
+    keyTitle: "Connect with {{name}}",
+    keyDescription:
+      "Choose a client and use this Key’s model ID in the example.",
+    model: "Model ID",
+    noModels: "No callable models",
+    findModel: "Find a model",
+    noProtocolModels: "This key has no callable models for this protocol.",
+    gatewayUrl: "Gateway URL",
+    copyGateway: "Copy gateway URL",
+    clientLabel: "Client",
+    shellLabel: "Terminal shell",
+    clients: {
+      claude: "Claude Code",
+      codex: "Codex CLI",
+      geminiCli: "Gemini CLI",
+      opencode: "OpenCode",
+      api: "API / SDK",
+    },
+    clientHint: {
+      claude:
+        "Run these commands in the terminal to start Claude Code through FastLLM.",
+      codex:
+        "Add these settings to your Codex configuration, then run the terminal commands.",
+      geminiCli:
+        "Run these commands in the terminal. If Gemini CLI asks how to sign in, choose Gemini API Key.",
+      opencode:
+        "Add this configuration to opencode.json in your project, then run the terminal commands.",
+    },
   },
   detail: {
     edit: "Edit",
@@ -1095,7 +1127,6 @@ const enUS: Messages = {
       orderByModel: "By model",
       orderOwn: "Own order",
       orderNeedsLook: "Needs a look",
-      orderFind: "Find a model",
       orderDefaultHint:
         "{{count}} models follow this order; models with their own are not affected. What each upstream gets depends on the model: pick one above to see it",
       orderFollowsHint:

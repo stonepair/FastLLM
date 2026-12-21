@@ -1110,6 +1110,27 @@ impl AppState {
         models
     }
 
+    pub(crate) fn api_key_models_by_protocol(
+        &self,
+        id: i64,
+    ) -> Option<std::collections::BTreeMap<&'static str, Vec<String>>> {
+        let caller = self.client_auth.active_caller_by_id(id)?;
+        let routes = self.routes.load();
+        let view = routes.view(caller.access());
+        Some(
+            Protocol::ALL
+                .into_iter()
+                .filter(|protocol| !protocol.is_non_conversation())
+                .map(|protocol| {
+                    let mut models = view.models(protocol);
+                    models.retain(|model| caller.may_use(model));
+                    (protocol.as_str(), models)
+                })
+                .filter(|(_, models)| !models.is_empty())
+                .collect(),
+        )
+    }
+
     /// Models an API key limited to group `id` can ask for, in any
     /// protocol, each once: the newest releases first (as the bundled
     /// catalog dates them), then the undated ones by name.

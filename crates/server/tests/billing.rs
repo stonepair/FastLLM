@@ -3400,6 +3400,39 @@ async fn a_projects_budget_models_and_teams_bound_its_api_keys() {
     assert_eq!(made["_status"], 201, "{made}");
     assert_eq!(made["api_key"]["project_id"], project);
     let secret = made["secret"].as_str().unwrap().to_owned();
+    let key_id = made["api_key"]["id"].as_i64().unwrap();
+    let portal_models = format!("/portal/api-keys/{key_id}/models");
+    let preview = as_member(&gw, &tom, M::GET, &portal_models, None).await;
+    assert_eq!(preview["_status"], 200, "{preview}");
+    assert_eq!(preview["openai_chat"], json!(["metered"]));
+    assert!(
+        preview
+            .as_object()
+            .unwrap()
+            .iter()
+            .all(|(name, models)| name == "_status" || *models == json!(["metered"]))
+    );
+    let project_path = format!("/portal/projects/{project}");
+    let updated = as_member(
+        &gw,
+        &ada,
+        M::PATCH,
+        &project_path,
+        Some(json!({"models": ["silent"]})),
+    )
+    .await;
+    assert_eq!(updated["_status"], 200, "{updated}");
+    let preview = as_member(&gw, &tom, M::GET, &portal_models, None).await;
+    assert_eq!(preview["openai_chat"], json!(["silent"]));
+    let updated = as_member(
+        &gw,
+        &ada,
+        M::PATCH,
+        &project_path,
+        Some(json!({"models": ["metered"]})),
+    )
+    .await;
+    assert_eq!(updated["_status"], 200, "{updated}");
 
     let models = format!("{}/v1/models", gw.base);
     let gemini_models = format!("{}/v1beta/models", gw.base);
@@ -3448,6 +3481,10 @@ async fn a_projects_budget_models_and_teams_bound_its_api_keys() {
 
     let code = invite(&gw, &tom, "member", Value::Null).await;
     let dev = join_new(&gw, &code, "dev").await.at(team);
+    assert_eq!(
+        as_member(&gw, &dev, M::GET, &portal_models, None).await["_status"],
+        404
+    );
     let project_keys = format!("/portal/projects/{project}/api-keys");
     let keys = as_member(&gw, &dev, M::GET, &project_keys, None).await;
     assert_eq!(keys["body"], json!([]), "{keys}");

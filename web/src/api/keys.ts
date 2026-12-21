@@ -37,6 +37,7 @@ export const keys = {
   apiKeys: {
     all: ["api-keys"],
     history: (id: number) => ["api-keys", id, "history"],
+    models: (id: number) => ["api-keys", id, "models"],
     usage: (id: number, hours: number) => ["api-keys", id, "usage", hours],
     /** The accounts or groups the list's filters search. */
     holders: (which: string, name?: string) => [

@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query"
 
 import { api } from "./client"
+import type { ApiKeyModels } from "./api-key-models"
 import { changes, keys } from "./keys"
 import { pages } from "./logs"
 import type {
@@ -24,6 +25,14 @@ export const apiKeysQuery = queryOptions({
   queryKey: keys.apiKeys.all,
   queryFn: ({ signal }) => api<ApiKey[]>("/api-keys", { signal }),
 })
+
+export const apiKeyModelsQuery = (id: number) =>
+  queryOptions({
+    queryKey: keys.apiKeys.models(id),
+    queryFn: ({ signal }) =>
+      api<ApiKeyModels>(`/api-keys/${id}/models`, { signal }),
+    refetchOnMount: "always",
+  })
 
 /** How many accounts or groups a filter search asks for at a time. */
 const HOLDERS_PAGE = 20
@@ -92,8 +101,8 @@ export const deleteApiKey = (id: number) =>
 
 /** A API key's full secret, to copy; `null` for one made before secrets were
  * kept. Audited on the server. */
-export const apiKeySecret = (id: number) =>
-  api<ApiKeySecret>(`/api-keys/${id}/secret`, { method: "POST" })
+export const apiKeySecret = (id: number, signal?: AbortSignal) =>
+  api<ApiKeySecret>(`/api-keys/${id}/secret`, { method: "POST", signal })
 
 /** Gives an API key a new key; the old one stops working. */
 export const regenerateApiKey = (id: number) =>

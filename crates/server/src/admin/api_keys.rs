@@ -631,6 +631,24 @@ pub(super) async fn find(st: &AppState, id: i64) -> Result<ApiKey, AdminError> {
         .ok_or_else(|| AdminError::NotFound(format!("API key {id} not found")))
 }
 
+/// `GET /api/admin/api-keys/{id}/models`: conversation models the key can
+/// route to. An existing inactive key has no callable models.
+pub(super) async fn models(
+    _: Admin,
+    State(st): State<Arc<AppState>>,
+    Path(id): Path<i64>,
+) -> Result<Json<ModelsByProtocol>, AdminError> {
+    if let Some(models) = st.api_key_models_by_protocol(id) {
+        return Ok(Json(models));
+    }
+    if !st.api_keys().exists(id).await.map_err(store_error)? {
+        return Err(AdminError::NotFound(format!("API key {id} not found")));
+    }
+    Ok(Json(ModelsByProtocol::new()))
+}
+
+pub(super) type ModelsByProtocol = std::collections::BTreeMap<&'static str, Vec<String>>;
+
 pub(super) async fn delete(
     who: Admin,
     State(st): State<Arc<AppState>>,

@@ -43,7 +43,7 @@ async fn store_with_upstream(up: SocketAddr) -> Store {
             base_url: format!("http://{up}"),
             proxy: None,
             enabled: true,
-            settings: serde_json::Map::new(),
+            settings: serde_json::Map::from_iter([("allow_conversion".into(), json!(false))]),
             remark: None,
             models: vec![("m".into(), None)],
             key: Some("upstream-key".into()),
@@ -153,6 +153,19 @@ async fn api_key_lifecycle_through_the_admin_api() {
             .ends_with(&secret[secret.len() - 4..])
     );
 
+    // The console can see the new key's routable models without its secret.
+    let models = c
+        .get(format!("{base}/api/admin/api-keys/{id}/models"))
+        .bearer_auth(ADMIN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(models.status(), 200);
+    assert_eq!(
+        models.json::<Value>().await.unwrap(),
+        json!({"openai_chat": ["m"]})
+    );
+
     // Usable at once, and the upstream sees the upstream key, not ours.
     let r = chat(&c, &base, &secret).await;
     assert_eq!(r.status(), 200);
@@ -185,6 +198,15 @@ async fn api_key_lifecycle_through_the_admin_api() {
     assert_eq!(r.status(), 401);
     let v: Value = r.json().await.unwrap();
     assert_eq!(v["error"]["type"], "authentication_error");
+
+    let models = c
+        .get(format!("{base}/api/admin/api-keys/{id}/models"))
+        .bearer_auth(ADMIN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(models.status(), 200);
+    assert_eq!(models.json::<Value>().await.unwrap(), json!({}));
 
     // Re-enable, then delete.
     c.patch(format!("{base}/api/admin/api-keys/{id}"))

@@ -4,6 +4,9 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import { CheckIcon, CopyIcon } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
+import { copyTextToClipboard } from "@/lib/clipboard"
 
 const codeBlockVariants = cva(
   "group/code-block relative flex w-full min-w-0 flex-col overflow-hidden rounded-lg text-sm has-[>[data-slot=code-block-content]:focus-visible]:ring-3 has-[>[data-slot=code-block-content]:focus-visible]:ring-ring/50 data-[size=sm]:text-xs",
@@ -14,6 +17,8 @@ const codeBlockVariants = cva(
           "border border-input text-foreground has-[>[data-slot=code-block-content]:focus-visible]:border-ring dark:bg-input/30",
         destructive:
           "border border-destructive/30 text-destructive dark:border-destructive/40",
+        terminal:
+          "dark border border-border bg-background text-foreground scheme-dark has-[>[data-slot=code-block-content]:focus-visible]:border-ring",
       },
     },
     defaultVariants: {
@@ -84,13 +89,19 @@ function CodeBlockActions({
 
 function CodeBlockCopyButton({
   value,
+  showLabel = false,
   variant = "ghost",
   size = "icon-xs",
   className,
   onClick,
   ...props
-}: React.ComponentProps<typeof Button> & { value: string }) {
+}: React.ComponentProps<typeof Button> & {
+  value: string
+  showLabel?: boolean
+}) {
+  const { t } = useTranslation()
   const [copied, setCopied] = React.useState(false)
+  const label = t(copied ? "common.copied" : "common.copy")
 
   React.useEffect(() => {
     if (!copied) {
@@ -108,21 +119,24 @@ function CodeBlockCopyButton({
         data-copied={copied || undefined}
         variant={variant}
         size={size}
-        aria-label={copied ? "Copied" : "Copy"}
+        aria-label={label}
         className={cn(className)}
         onClick={(event) => {
           onClick?.(event)
-          navigator.clipboard
-            .writeText(value)
-            .then(() => setCopied(true))
-            .catch(() => {})
+          if (!event.defaultPrevented) {
+            void copyTextToClipboard(value, event.currentTarget).then((ok) => {
+              if (ok) setCopied(true)
+              else toast.error(t("common.copyFailed"))
+            })
+          }
         }}
         {...props}
       >
-        {copied ? <CheckIcon /> : <CopyIcon />}
+        {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+        {showLabel && <span>{label}</span>}
       </Button>
       <span aria-live="polite" className="sr-only">
-        {copied ? "Copied" : ""}
+        {copied ? label : ""}
       </span>
     </>
   )

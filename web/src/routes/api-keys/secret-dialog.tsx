@@ -1,7 +1,11 @@
 import { useState } from "react"
+import type { UseQueryResult } from "@tanstack/react-query"
 import { Check, Copy } from "lucide-react"
 import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 
+import { ConnectExamples } from "@/components/connect"
+import type { ApiKeyModels } from "@/api/api-key-models"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -11,6 +15,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Skeleton } from "@/components/ui/skeleton"
+import { errorText } from "@/i18n/errors"
+import { copyTextToClipboard } from "@/lib/clipboard"
 
 /**
  * The full API key, right after it is created: the only time it can be
@@ -21,19 +28,27 @@ export function SecretDialog({
   name,
   secret,
   description,
+  examples,
   onDone,
 }: {
   name: string
   secret: string
   /** What to say about keeping it; the API key wording by default. */
   description?: string
+  examples?: Pick<
+    UseQueryResult<ApiKeyModels>,
+    "data" | "isPending" | "error" | "refetch"
+  >
   onDone: () => void
 }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
 
-  async function copy() {
-    await navigator.clipboard.writeText(secret)
+  async function copy(trigger: HTMLElement) {
+    if (!(await copyTextToClipboard(secret, trigger))) {
+      toast.error(t("common.copyFailed"))
+      return
+    }
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -41,7 +56,9 @@ export function SecretDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onDone()}>
       <DialogContent
-        className="sm:max-w-lg"
+        className={
+          examples ? "flex max-h-[90svh] flex-col sm:max-w-2xl" : "sm:max-w-lg"
+        }
         showCloseButton={false}
         onPointerDownOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.preventDefault()}
@@ -56,7 +73,11 @@ export function SecretDialog({
           <code className="min-w-0 flex-1 font-mono text-sm break-all select-all">
             {secret}
           </code>
-          <Button type="button" size="sm" onClick={() => void copy()}>
+          <Button
+            type="button"
+            size="sm"
+            onClick={(event) => void copy(event.currentTarget)}
+          >
             {copied ? (
               <Check data-icon="inline-start" />
             ) : (
@@ -65,6 +86,32 @@ export function SecretDialog({
             {copied ? t("apiKeys.secret.copied") : t("apiKeys.secret.copy")}
           </Button>
         </div>
+        {examples && (
+          <div className="min-h-0 overflow-y-auto">
+            {examples.isPending ? (
+              <Skeleton className="h-64 w-full" />
+            ) : examples.error ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p role="alert" className="text-sm text-destructive">
+                  {errorText(t, examples.error)}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void examples.refetch()}
+                >
+                  {t("common.retry")}
+                </Button>
+              </div>
+            ) : (
+              <ConnectExamples
+                defaultApi="anthropic"
+                modelsByProtocol={examples.data ?? {}}
+                secret={secret}
+              />
+            )}
+          </div>
+        )}
         <DialogFooter>
           <Button type="button" onClick={onDone}>
             {t("apiKeys.secret.done")}

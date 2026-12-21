@@ -493,6 +493,28 @@ impl ApiKeys {
         })
     }
 
+    /// The member who owns a key billed to `account`. `Some(None)` is a shared
+    /// key, and `None` means the key does not belong to this account.
+    /// # Errors
+    /// Fails on a database error.
+    pub async fn member_in_account(
+        &self,
+        id: i64,
+        account: i64,
+    ) -> Result<Option<Option<i64>>, StoreError> {
+        with_db!(&self.pool, |Db, conn, _dialect| {
+            let mut query = QueryBuilder::<Db>::new("SELECT member_id FROM api_keys WHERE id = ");
+            query
+                .push_bind(id)
+                .push(" AND user_id = ")
+                .push_bind(account);
+            Ok(query
+                .build_query_scalar()
+                .fetch_optional(&mut *conn)
+                .await?)
+        })
+    }
+
     /// Lists keys newest first, with their group bindings from the same snapshot.
     ///
     /// # Errors
