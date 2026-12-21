@@ -25,7 +25,7 @@ mod view;
 
 pub use rewrite::{edit_top_level, rewrite_top_level, stream_options_with_usage};
 pub use stream::{StreamStart, stream_event_content_bytes, stream_event_start};
-pub use usage::{Usage, response_usage, stream_event_usage};
+pub use usage::{Usage, response_usage, stream_client_web_fetch, stream_event_usage};
 pub use view::{
     GenerationConfigView, MetadataView, PaidTools, RequestView, ServiceTier, SpeedTier, ToolView,
 };

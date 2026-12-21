@@ -7,9 +7,9 @@ pub(crate) use fastllm_core::reservation::Payer;
 /// The ledger, settling to the database.
 pub(crate) type Ledger = fastllm_core::ledger::Ledger<fastllm_store::RelayBilling>;
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
-use fastllm_core::ledger::{BillingSnapshot, Settlement};
+use fastllm_core::ledger::{BillingSnapshot, RequestPricing, Settlement};
 use fastllm_store::{RelayBilling, RequestLogRecord};
 use tokio::sync::{mpsc, oneshot, watch};
 
@@ -109,7 +109,7 @@ pub(crate) struct SharedReservation {
     settler: SharedSettler,
     id: String,
     payer: Payer,
-    pub(crate) snapshot: BillingSnapshot,
+    pub(crate) pricing: Arc<RequestPricing>,
     renewal: tokio::task::JoinHandle<()>,
     lease: watch::Receiver<bool>,
     tz: chrono::FixedOffset,
@@ -154,9 +154,22 @@ impl SharedReservation {
         payer: Payer,
         ask: Ask<'_>,
     ) -> Result<Self, RelayError> {
-        Self::start(settler, ledger, payer, ask, |snapshot, holds| {
-            ledger.check_shared(snapshot, payer, ask, holds)
-        })
+        Self::start(
+            settler,
+            ledger,
+            payer,
+            ask,
+            |snapshot, holds, catalog_enabled, admitted_at| {
+                ledger.check_shared_with_catalog(
+                    snapshot,
+                    payer,
+                    ask,
+                    holds,
+                    catalog_enabled,
+                    admitted_at,
+                )
+            },
+        )
         .await
     }
 
@@ -168,7 +181,7 @@ impl SharedReservation {
     ) -> Result<Self, RelayError> {
         // A model test can probe a model before it has a configured price.
         // Preserve that behavior while storing the outcome durably.
-        Self::start(settler, ledger, payer, ask, |_, _| Ok(None)).await
+        Self::start(settler, ledger, payer, ask, |_, _, _, _| Ok(None)).await
     }
 
     async fn start(
@@ -176,12 +189,22 @@ impl SharedReservation {
         ledger: &Ledger,
         payer: Payer,
         ask: Ask<'_>,
-        check: impl FnOnce(&BillingSnapshot, [(i64, bool); 4]) -> Result<Option<i64>, Refusal> + Send,
+        check: impl FnOnce(
+            &BillingSnapshot,
+            [(i64, bool); 4],
+            bool,
+            chrono::DateTime<chrono::Utc>,
+        ) -> Result<Option<i64>, Refusal>
+        + Send,
     ) -> Result<Self, RelayError> {
         let id = format!("request-{}", uuid::Uuid::now_v7());
+        let catalog_enabled = ledger.catalog_enabled();
+        let admitted_at = chrono::Utc::now();
         let snapshot = settler
             .store
-            .admit_request(&id, payer, ask, check)
+            .admit_request(&id, payer, ask, |snapshot, holds| {
+                check(snapshot, holds, catalog_enabled, admitted_at)
+            })
             .await
             .map_err(RelayError::internal)?
             .map_err(RelayError::PaymentRequired)?;
@@ -206,7 +229,12 @@ impl SharedReservation {
             settler: settler.clone(),
             id,
             payer,
-            snapshot,
+            pricing: Arc::new(ledger.snapshot_pricing(
+                Arc::new(snapshot),
+                ask.model,
+                catalog_enabled,
+                admitted_at,
+            )),
             renewal,
             lease,
             tz: ledger.time_zone(),

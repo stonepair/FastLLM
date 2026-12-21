@@ -222,6 +222,99 @@ async fn wait_for_rows(base: &str, n: usize) -> Vec<Value> {
 }
 
 #[tokio::test]
+async fn web_search_counts_reach_log_api_for_sync_and_streaming_messages() {
+    let upstream = common::serve(Router::new().fallback(post(|body: axum::body::Bytes| async move {
+        let req: Value = serde_json::from_slice(&body).unwrap();
+        if req["stream"] == true {
+            ([("content-type", "text/event-stream")], concat!(
+                "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":10}}}\n\n",
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"name\":\"WebFetch\",\"id\":\"t1\",\"input\":{}}}\n\n",
+                "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"name\":\"WebFetch\",\"id\":\"t2\",\"input\":{}}}\n\n",
+                "data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":4,\"server_tool_use\":{\"web_search_requests\":2,\"web_fetch_requests\":3}}}\n\n",
+                "data: {\"type\":\"message_stop\"}\n\n"
+            )).into_response()
+        } else {
+            axum::Json(json!({"id":"msg_1","type":"message","role":"assistant","model":"search-model",
+                "content":[{"type":"tool_use","name":"WebFetch","id":"t1","input":{}}],"usage":{"input_tokens":10,"output_tokens":4,"server_tool_use":{"web_search_requests":1,"web_fetch_requests":4}}})).into_response()
+        }
+    }))).await;
+    let store = common::memory_store().await;
+    store
+        .upsert(&NewUpstream {
+            name: "search".into(),
+            protocol: Protocol::Anthropic,
+            provider: Provider::Generic,
+            base_url: format!("http://{upstream}"),
+            proxy: None,
+            enabled: true,
+            settings: serde_json::Map::new(),
+            remark: None,
+            models: vec![("search-model".into(), None)],
+            key: Some("k".into()),
+        })
+        .await
+        .unwrap();
+    let key = common::client_key(&store).await;
+    common::owner_with_token(&store, "owner", ADMIN).await;
+    let billing = store.billing();
+    for mut price in billing.prices().await.unwrap() {
+        price.web_search = Some(0);
+        billing.set_price(&price).await.unwrap();
+    }
+    let state = Arc::new(AppState::new(store, settings()).await.unwrap());
+    state.start_request_log();
+    let base = format!(
+        "http://{}",
+        common::serve(fastllm_server::app(state.clone())).await
+    );
+    let client = reqwest::Client::new();
+    for stream in [false, true] {
+        let response = client
+            .post(format!("{base}/v1/messages"))
+            .header("x-api-key", key)
+            .header("user-agent", "claude-cli/2.1.15 (external, cli)")
+            .json(
+                &json!({"model":"search-model","max_tokens":16,"stream":stream,
+                "messages":[{"role":"user","content":"search"}],
+                "tools":[{"type":"web_search_20250305","name":"web_search"}]}),
+            )
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        response.bytes().await.unwrap();
+    }
+    state.flush_request_log().await;
+    let rows = wait_for_rows(&base, 2).await;
+    assert_eq!(
+        rows.iter().find(|r| r["stream"] == false).unwrap()["web_searches"],
+        1
+    );
+    assert_eq!(
+        rows.iter().find(|r| r["stream"] == true).unwrap()["web_searches"],
+        2
+    );
+    let sync = rows.iter().find(|r| r["stream"] == false).unwrap();
+    let stream = rows.iter().find(|r| r["stream"] == true).unwrap();
+    assert_eq!(sync["client_agent"], "claude/2.1.15");
+    assert_eq!(stream["client_agent"], "claude/2.1.15");
+    assert_eq!(
+        (
+            sync["web_fetches"].as_u64(),
+            sync["client_web_fetches"].as_u64()
+        ),
+        (Some(4), Some(1))
+    );
+    assert_eq!(
+        (
+            stream["web_fetches"].as_u64(),
+            stream["client_web_fetches"].as_u64()
+        ),
+        (Some(3), Some(2))
+    );
+}
+
+#[tokio::test]
 async fn every_relay_request_becomes_a_row() {
     let (gw, api_key, _state) = gateway().await;
     let c = reqwest::Client::new();

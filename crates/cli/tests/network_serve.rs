@@ -4,6 +4,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use axum::{Json, Router, routing::post};
+use fastllm_core::catalog::Document;
 use fastllm_protocol::relay::Protocol;
 use fastllm_providers::Provider;
 use fastllm_store::{
@@ -216,6 +217,7 @@ async fn configure_relay(
             extras: Default::default(),
             web_search: None,
             web_search_per_request: false,
+            off_peak: None,
         })
         .await
         .unwrap();
@@ -266,6 +268,28 @@ async fn exercise(direct: &str, runtime: &str) {
     let upstreams = store.upstreams(&secret);
     let accounts = store.accounts();
     let groups = store.routing_groups();
+    let pricing = store.pricing();
+    let catalog = |date: &str, input, output| {
+        Document::from_litellm(
+            &json!({
+                MODEL: {
+                    "mode": "chat",
+                    "input_cost_per_token": input,
+                    "output_cost_per_token": output,
+                }
+            })
+            .to_string(),
+            date.into(),
+        )
+        .unwrap()
+    };
+    let baseline = catalog("2026-12-20", 0.000_001, 0.000_001);
+    let (state, _) = pricing.catalog().await.unwrap();
+    let (_, baseline_state) = pricing
+        .change_catalog(state.generation, Some((&baseline, None)))
+        .await
+        .unwrap()
+        .unwrap();
     let coordination = Some((redis.as_str(), prefix.as_str()));
     let mut first = Gateway::start(&client, runtime, &encoded, coordination, None).await;
     let mut second = Gateway::start(&client, runtime, &encoded, coordination, None).await;
@@ -319,6 +343,37 @@ async fn exercise(direct: &str, runtime: &str) {
         .await
         .unwrap();
     assert_eq!(logs.len(), 2);
+
+    let updated = catalog("2026-12-21", 0.000_002, 0.000_003);
+    let (_, active) = pricing
+        .change_catalog(baseline_state.generation, Some((&updated, None)))
+        .await
+        .unwrap()
+        .unwrap();
+    pricing.delete_price(MODEL).await.unwrap();
+    second
+        .chat(&client, &api_key, "official-price")
+        .await
+        .error_for_status()
+        .unwrap();
+    let updated_balance = accounts.user(account).await.unwrap().balance;
+    assert_eq!(remaining - updated_balance, 12);
+
+    let (_, restored) = pricing
+        .change_catalog(active.generation, None)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(restored.active.unwrap().version, baseline.version);
+    second
+        .chat(&client, &api_key, "restored-price")
+        .await
+        .error_for_status()
+        .unwrap();
+    assert_eq!(
+        updated_balance - accounts.user(account).await.unwrap().balance,
+        5
+    );
     second.stop();
 
     accounts.delete_user(account).await.unwrap();
@@ -327,7 +382,6 @@ async fn exercise(direct: &str, runtime: &str) {
         .delete(&UpstreamRef::Id(upstream_id))
         .await
         .unwrap();
-    store.pricing().delete_price(MODEL).await.unwrap();
     upstream_task.abort();
 }
 

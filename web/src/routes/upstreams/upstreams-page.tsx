@@ -33,11 +33,7 @@ import {
 } from "@/components/ui/table"
 import { VendorIcon } from "@/components/vendor-icon"
 import { PROTOCOLS } from "@/lib/presets"
-import {
-  VENDORS,
-  vendorById as vendorsById,
-  vendorOfModel,
-} from "@/lib/vendors"
+import { VENDORS, vendorOfModel } from "@/lib/vendors"
 import { showFrom, stickyEnd } from "@/components/responsive"
 import { cn } from "@/lib/utils"
 import {
@@ -62,8 +58,9 @@ import { failoverOrder, modelOrder, ranksForModel, shares } from "./order"
 import { GroupTile, NoGroupTile } from "@/components/group-tag"
 import { type Order, type Row, UpstreamRow } from "./upstream-row"
 import { DeleteUpstreamDialog } from "./delete-upstream-dialog"
+import { UpstreamProtocolIcon } from "./upstream-protocol"
 
-const COLUMNS = 9
+const COLUMNS = 8
 
 /**
  * Rows in the failover order of one model in one group (`order`), as
@@ -83,16 +80,6 @@ function ordered(
   return rows
     .filter((r) => pos.has(r.upstream.id))
     .sort((a, b) => pos.get(a.upstream.id)! - pos.get(b.upstream.id)!)
-}
-
-/** Whose protocol each is, for its logo in the filters. */
-const PROTOCOL_VENDOR: Record<keyof typeof PROTOCOLS, string> = {
-  openai_chat: "openai",
-  openai_responses: "openai",
-  openai_embeddings: "openai",
-  rerank: "openai",
-  anthropic: "anthropic",
-  gemini: "gemini",
 }
 
 /** The dot each status filter wears, as in the list. */
@@ -275,8 +262,7 @@ export function UpstreamsPage({
       protocol: everyProtocol.map((p) => ({
         value: p,
         label: PROTOCOLS[p],
-        // The protocol's own vendor: OpenAI's, Anthropic's, Google's.
-        icon: logo(vendorsById.get(PROTOCOL_VENDOR[p])),
+        icon: <UpstreamProtocolIcon protocol={p} />,
         count: protocols.get(p) ?? 0,
       })),
       status: (["healthy", "issues", "disabled"] as const).map((s) => ({
@@ -422,31 +408,29 @@ export function UpstreamsPage({
               </div>
               <FilterButton sections={sections} />
               {(active > 0 || filters.q) && (
-                <Button variant="ghost" onClick={() => onFilters({})}>
-                  <X data-icon="inline-start" />
-                  {t("upstreams.filter.clearAll")}
-                </Button>
-              )}
-              <span className="ml-auto text-sm text-muted-foreground tabular-nums">
-                {active > 0 || filters.q
-                  ? t("upstreams.filter.showing", {
+                <>
+                  <Button variant="ghost" onClick={() => onFilters({})}>
+                    <X data-icon="inline-start" />
+                    {t("upstreams.filter.clearAll")}
+                  </Button>
+                  <span className="ml-auto text-sm text-muted-foreground tabular-nums">
+                    {t("upstreams.filter.showing", {
                       shown: shown.length,
                       total: all.length,
-                    })
-                  : t("upstreams.filter.total", { total: all.length })}
-              </span>
+                    })}
+                  </span>
+                </>
+              )}
             </div>
             <FilterPanel sections={sections} />
           </FilterRoot>
 
-          {shown.length > 0 && (scope !== null || only !== null) && (
+          {shown.length > 0 && scope !== null && (
             <p className="text-sm text-muted-foreground">
-              {scope
-                ? t("upstreams.filter.modelRoute", {
-                    model: scope.model,
-                    group: groupById.get(scope.group)?.name ?? "",
-                  })
-                : t("upstreams.filter.orderHintModel")}
+              {t("upstreams.filter.modelRoute", {
+                model: scope.model,
+                group: groupById.get(scope.group)?.name ?? "",
+              })}
             </p>
           )}
 
@@ -474,9 +458,6 @@ export function UpstreamsPage({
                       {t("upstreams.col.order")}
                     </TableHead>
                   )}
-                  <TableHead className={cn("text-right", showFrom("2xl"))}>
-                    {t("upstreams.col.load")}
-                  </TableHead>
                   <TableHead className={showFrom("lg")}>
                     {t("upstreams.col.usage")}
                   </TableHead>

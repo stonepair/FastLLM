@@ -49,16 +49,19 @@ pub enum Provider {
     Bedrock,
     /// Google Vertex AI: Gemini, Claude and the OpenAI-compatible endpoint.
     Vertex,
+    /// TokenSpeed uses bearer authentication for every supported protocol.
+    TokenSpeed,
 }
 
 impl Provider {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Generic,
         Self::DeepSeek,
         Self::Fastllm,
         Self::Azure,
         Self::Bedrock,
         Self::Vertex,
+        Self::TokenSpeed,
     ];
 
     /// Stable name, as stored in the database.
@@ -70,6 +73,7 @@ impl Provider {
             Self::Azure => "azure",
             Self::Bedrock => "bedrock",
             Self::Vertex => "vertex",
+            Self::TokenSpeed => "tokenspeed",
         }
     }
 
@@ -84,7 +88,7 @@ impl Provider {
         match self {
             Self::Generic | Self::Fastllm => &Protocol::ALL,
             Self::DeepSeek => &[Protocol::OpenAiChat, Protocol::Anthropic],
-            Self::Azure | Self::Bedrock => &[
+            Self::Azure | Self::Bedrock | Self::TokenSpeed => &[
                 Protocol::OpenAiChat,
                 Protocol::OpenAiResponses,
                 Protocol::Anthropic,
@@ -104,7 +108,12 @@ impl Provider {
     /// `upstream`.
     pub fn prepare_request(self, ir: &mut Request, upstream: Protocol, d: &mut Diagnostics) {
         match self {
-            Self::Generic | Self::Fastllm | Self::Azure | Self::Bedrock | Self::Vertex => {}
+            Self::Generic
+            | Self::Fastllm
+            | Self::Azure
+            | Self::Bedrock
+            | Self::Vertex
+            | Self::TokenSpeed => {}
             Self::DeepSeek => deepseek::prepare_request(ir, upstream, d),
         }
     }
@@ -112,7 +121,12 @@ impl Provider {
     /// Adjusts an encoded Chat Completions request.
     pub fn patch_chat(self, req: &mut o::ChatCompletionRequest, ir: &Request, d: &mut Diagnostics) {
         match self {
-            Self::Generic | Self::Fastllm | Self::Azure | Self::Bedrock | Self::Vertex => {}
+            Self::Generic
+            | Self::Fastllm
+            | Self::Azure
+            | Self::Bedrock
+            | Self::Vertex
+            | Self::TokenSpeed => {}
             Self::DeepSeek => deepseek::patch_chat(req, ir, d),
         }
     }
@@ -120,7 +134,12 @@ impl Provider {
     /// Adjusts an encoded Anthropic Messages request.
     pub fn patch_anthropic(self, req: &mut a::MessagesRequest, ir: &Request, d: &mut Diagnostics) {
         match self {
-            Self::Generic | Self::Fastllm | Self::Azure | Self::Bedrock | Self::Vertex => {}
+            Self::Generic
+            | Self::Fastllm
+            | Self::Azure
+            | Self::Bedrock
+            | Self::Vertex
+            | Self::TokenSpeed => {}
             Self::DeepSeek => deepseek::patch_anthropic(req, ir, d),
         }
     }
@@ -128,7 +147,12 @@ impl Provider {
     /// Fixes vendor tags in a decoded upstream response.
     pub fn retag_response(self, resp: &mut Response, upstream: Protocol) {
         match self {
-            Self::Generic | Self::Fastllm | Self::Azure | Self::Bedrock | Self::Vertex => {}
+            Self::Generic
+            | Self::Fastllm
+            | Self::Azure
+            | Self::Bedrock
+            | Self::Vertex
+            | Self::TokenSpeed => {}
             Self::DeepSeek => deepseek::retag_response(resp, upstream),
         }
     }
@@ -136,7 +160,12 @@ impl Provider {
     /// Fixes vendor tags in a decoded upstream stream event.
     pub fn retag_event(self, ev: &mut Event, upstream: Protocol) {
         match self {
-            Self::Generic | Self::Fastllm | Self::Azure | Self::Bedrock | Self::Vertex => {}
+            Self::Generic
+            | Self::Fastllm
+            | Self::Azure
+            | Self::Bedrock
+            | Self::Vertex
+            | Self::TokenSpeed => {}
             Self::DeepSeek => deepseek::retag_event(ev, upstream),
         }
     }

@@ -144,6 +144,14 @@ pub struct RequestLogRecord {
     pub audio_output_tokens: u64,
     /// Web searches the upstream ran.
     pub web_searches: u64,
+    /// Server-hosted and client-issued WebFetch calls.
+    #[serde(default)]
+    pub web_fetches: u64,
+    #[serde(default)]
+    pub client_web_fetches: u64,
+    /// Recognized agent and optional reported version.
+    #[serde(default)]
+    pub client_agent: Option<String>,
     /// Owner of the API key, when the request was billed.
     pub user_id: Option<i64>,
     /// The membership that made the API key, at the time of the request.
@@ -153,6 +161,8 @@ pub struct RequestLogRecord {
     pub org_id: Option<i64>,
     /// micro-USD charged; `None` when not billed.
     pub cost: Option<i64>,
+    #[serde(default)]
+    pub original_charge: Option<String>,
     /// Estimated upstream cost in micro-USD.
     pub upstream_cost: Option<i64>,
     /// The upstream cost multiplier, in parts per million, used for the estimate.
@@ -227,7 +237,7 @@ pub struct RequestLogs {
     pool: RepositoryPool,
 }
 
-/// At up to 37 parameters per row, a chunk stays below SQLite's limit.
+/// Keep batched log writes below SQLite's parameter limit.
 pub(crate) const ROWS_PER_STATEMENT: usize = 500;
 
 // Also used by offline backfill so the copy names every column explicitly.
@@ -235,9 +245,9 @@ pub(crate) const LOG_COLUMNS: &str = "created_at, api_key_id, upstream_id, upstr
     model, protocol, upstream_protocol, status, outcome, stream, attempts, hops, \
     first_byte_ms, duration_ms, overhead_us, input_tokens, cache_read_tokens, \
     cache_write_tokens, cache_write_long_tokens, output_tokens, reasoning_tokens, \
-    audio_input_tokens, audio_output_tokens, web_searches, \
+    audio_input_tokens, audio_output_tokens, web_searches, web_fetches, client_web_fetches, client_agent, \
     user_id, member_id, cost, service_tier, usage_estimated, request_id, origin, \
-    project_id, org_id, upstream_cost, upstream_cost_ratio_ppm";
+    project_id, org_id, upstream_cost, upstream_cost_ratio_ppm, original_charge";
 
 // Keep the column sequence and unit conversions shared across drivers.
 macro_rules! write_log_rows {
@@ -302,6 +312,9 @@ macro_rules! write_log_rows {
                     .push_bind($crate::request_logs::clamp(r.audio_input_tokens))
                     .push_bind($crate::request_logs::clamp(r.audio_output_tokens))
                     .push_bind($crate::request_logs::clamp(r.web_searches))
+                    .push_bind($crate::request_logs::clamp(r.web_fetches))
+                    .push_bind($crate::request_logs::clamp(r.client_web_fetches))
+                    .push_bind(&r.client_agent)
                     .push_bind(r.user_id)
                     .push_bind(r.member_id)
                     .push_bind(r.cost)
@@ -312,7 +325,8 @@ macro_rules! write_log_rows {
                     .push_bind(r.project_id)
                     .push_bind(r.org_id)
                     .push_bind(r.upstream_cost)
-                    .push_bind(r.upstream_cost_ratio_ppm);
+                    .push_bind(r.upstream_cost_ratio_ppm)
+                    .push_bind(&r.original_charge);
                 if $has_operation {
                     b.push_bind(operation);
                 }
@@ -725,11 +739,15 @@ where
         audio_input_tokens: u("audio_input_tokens")?,
         audio_output_tokens: u("audio_output_tokens")?,
         web_searches: u("web_searches")?,
+        web_fetches: u("web_fetches")?,
+        client_web_fetches: u("client_web_fetches")?,
+        client_agent: r.try_get("client_agent")?,
         user_id: r.try_get("user_id")?,
         member_id: r.try_get("member_id")?,
         project_id: r.try_get("project_id")?,
         org_id: r.try_get("org_id")?,
         cost: r.try_get("cost")?,
+        original_charge: r.try_get("original_charge")?,
         upstream_cost: r.try_get("upstream_cost")?,
         upstream_cost_ratio_ppm: r.try_get("upstream_cost_ratio_ppm")?,
         service_tier: r.try_get("service_tier")?,
@@ -780,6 +798,9 @@ pub(super) mod tests {
             audio_input_tokens: 0,
             audio_output_tokens: 0,
             web_searches: 1,
+            web_fetches: 0,
+            client_web_fetches: 0,
+            client_agent: None,
             user_id: None,
             member_id: None,
             project_id: None,
@@ -787,11 +808,34 @@ pub(super) mod tests {
             cost: Some(42),
             upstream_cost: None,
             upstream_cost_ratio_ppm: None,
+            original_charge: None,
             service_tier: Some("priority".into()),
             usage_estimated: false,
             request_id: None,
             origin: Origin::Client,
         }
+    }
+
+    #[tokio::test]
+    async fn original_charge_round_trips_with_the_usd_charge() {
+        let logs = logs().await;
+        let charge = r#"{"currency":"CNY","amount_micros":7000000,"units_per_usd_micros":7000000,"fx_rate_date":"2026-12-23"}"#;
+        logs.insert(&[RequestLogRecord {
+            cost: Some(1_000_000),
+            original_charge: Some(charge.into()),
+            ..row(1, None, "billing-model")
+        }])
+        .await
+        .unwrap();
+        let rows = logs
+            .list(&LogQuery {
+                limit: 1,
+                ..LogQuery::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(rows[0].cost, Some(1_000_000));
+        assert_eq!(rows[0].original_charge.as_deref(), Some(charge));
     }
 
     #[tokio::test]
@@ -847,13 +891,9 @@ pub(super) mod tests {
             .into();
         before.run(&pool).await.unwrap();
         let mut tx = pool.begin().await.unwrap();
-        let logs = [RequestLogRecord {
-            user_id: Some(17),
-            project_id: Some(9),
-            cost: Some(30),
-            ..row(1, Some(31), "billing-model")
-        }];
-        write_log_rows!(Sqlite, &mut *tx, &logs, None);
+        // This database intentionally predates today's log columns.
+        sqlx::query("INSERT INTO request_logs (created_at, api_key_id, model, protocol, status, outcome, stream, duration_ms, user_id, project_id, cost) VALUES (1, 31, 'billing-model', 'openai_chat', 200, 'complete', 1, 900, 17, 9, 30)")
+            .execute(&mut *tx).await.unwrap();
         sqlx::query(
             "INSERT INTO hourly_usage
               (hour, model, user_id, requests, failed, input_tokens, output_tokens, cost)

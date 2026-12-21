@@ -7,6 +7,7 @@
  */
 
 import { useMemo, useState } from "react"
+import githubLogo from "@lobehub/icons-static-svg/icons/github.svg?url"
 import { Link, useRouterState } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
 import { Bell, BookOpen, ChevronLeft, Search } from "lucide-react"
@@ -54,7 +55,11 @@ export function AppHeader({
   nav: NavGroup[]
   onSearch: () => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const docsUrl =
+    i18n.resolvedLanguage === "en-US"
+      ? "https://fastllm.vip/docs/"
+      : "https://fastllm.vip/zh-cn/docs/"
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   // The price list, where the console has one: in the header, not the
   // sidebar.
@@ -98,16 +103,29 @@ export function AppHeader({
             </Link>
           </Button>
         )}
-        {/* Docs and messages have no page yet: their place is kept. */}
         <Button
           variant="ghost"
           className={cn(
             "font-normal max-lg:hidden",
             prices ? HEADER_ICON : cn("ml-2", HEADER_ICON)
           )}
+          asChild
         >
-          <BookOpen data-icon="inline-start" />
-          {t("shell.docs")}
+          <a href={docsUrl} target="_blank" rel="noopener noreferrer">
+            <BookOpen data-icon="inline-start" />
+            {t("shell.docs")}
+          </a>
+        </Button>
+        <Button variant="ghost" size="icon" className={HEADER_ICON} asChild>
+          <a
+            href="https://github.com/stonepair/FastLLM"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="GitHub"
+            title="GitHub"
+          >
+            <img src={githubLogo} alt="" className="size-4 dark:invert" />
+          </a>
         </Button>
         <Button
           variant="ghost"

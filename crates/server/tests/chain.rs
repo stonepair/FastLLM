@@ -414,6 +414,7 @@ async fn a_loop_between_gateways_is_cut_off() {
                 extras: fastllm_core::pricing::Extras::default(),
                 web_search: None,
                 web_search_per_request: false,
+                off_peak: None,
             })
             .await
             .unwrap();

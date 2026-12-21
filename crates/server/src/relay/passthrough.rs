@@ -13,7 +13,9 @@ use futures::TryStreamExt;
 use serde_json::value::{RawValue, to_raw_value};
 
 use super::log::RequestLog;
+use super::minimax_search;
 use super::model_name::{ModelRename, RenameEvents};
+use super::moonshot_search;
 use super::sse::{StreamEnd, StreamSettlement, UsageTap, wait_for_finalization};
 use super::{Incoming, forward_response_headers, is_sse};
 use crate::error::RelayError;
@@ -40,6 +42,19 @@ pub(super) fn passthrough_body(
             .map_err(|e| RelayError::BadRequest(format!("invalid `stream_options`: {e}")))?;
         replace.push(("stream_options", opts));
     }
+    if req.protocol == Protocol::Anthropic
+        && upstream.moonshot_search(&req.model)
+        && memchr::memmem::find(&req.body, moonshot_search::SEARCH_ID_PREFIX.as_bytes()).is_some()
+    {
+        let mut messages =
+            serde_json::from_slice(&req.body).map_err(|e| RelayError::BadRequest(e.to_string()))?;
+        if moonshot_search::replay_history(&mut messages) {
+            replace.push((
+                "messages",
+                to_raw_value(&messages.messages).map_err(RelayError::internal)?,
+            ));
+        }
+    }
     if replace.is_empty() {
         return Ok(req.body.clone());
     }
@@ -56,6 +71,9 @@ pub(super) async fn passthrough_response(
     mut log: RequestLog,
 ) -> Result<Response, RelayError> {
     let protocol = req.protocol;
+    let minimax_search = upstream
+        .official_conversation()
+        .is_some_and(|site| site.minimax_messages(protocol));
     let upstream_model = upstream.upstream_model(&req.model);
     let status = StatusCode::from_u16(answer.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
     let response_headers = forward_response_headers(answer.headers());
@@ -86,6 +104,7 @@ pub(super) async fn passthrough_response(
                 on_finish.record(log.finish(usage, end));
             }),
         )
+        .minimax_search_meter(minimax_search)
         .finish_at_terminal(settlement.is_enabled());
         match rename {
             Some(r) => settlement.body(RenameEvents::new(tap, r)),
@@ -96,13 +115,16 @@ pub(super) async fn passthrough_response(
         // so usage can be extracted, then forward them unchanged apart from
         // the model name of a mapped model.
         let (mut log, bytes) = log.read_body(req, answer).await?;
-        let usage = if status.is_success() {
-            response_usage(protocol, &bytes)
+        let mut usage = if status.is_success() {
+            response_usage(protocol, &bytes).unwrap_or_default()
         } else {
-            None
+            Default::default()
         };
+        if status.is_success() && minimax_search {
+            usage = minimax_search::response_usage(&bytes, usage);
+        }
         log.response_bytes = bytes.len() as u64;
-        wait_for_finalization(log.finish(usage.unwrap_or_default(), StreamEnd::Complete)).await?;
+        wait_for_finalization(log.finish(usage, StreamEnd::Complete)).await?;
         match rename.as_ref().and_then(|r| r.apply(&bytes)) {
             Some(renamed) => Body::from(renamed),
             None => Body::from(bytes),

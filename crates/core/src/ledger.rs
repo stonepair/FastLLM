@@ -26,10 +26,10 @@ use std::sync::Mutex;
 use arc_swap::ArcSwap;
 use fastllm_protocol::relay::{PaidTools, ServiceTier, SpeedTier, Usage};
 
-use chrono::FixedOffset;
+use chrono::{DateTime, FixedOffset, Utc};
 
 use crate::clock::unix_secs;
-use crate::pricing::{Billed, Price, cost, prices_tier};
+use crate::pricing::{Billed, Price, prices_tier};
 use crate::quota::{Exceeded, Period, Quota};
 use crate::reservation::{InMemory, Payer, Reservation, ReservationLimits, Reservations};
 
@@ -112,6 +112,9 @@ pub struct ProjectState {
 #[derive(Debug, Clone, Default)]
 pub struct BillingSnapshot {
     pub prices: HashMap<String, Price>,
+    pub catalog_prices: HashMap<String, Price>,
+    pub catalog_cny_quotes: HashMap<String, crate::catalog::CnyQuote>,
+    pub catalog_release_dates: HashMap<String, String>,
     /// The account in a shared admission snapshot has an active usage pass.
     pub uses_timed_credit: bool,
     /// Pending account charges that draw on the funding available to this request.
@@ -129,6 +132,53 @@ pub struct BillingSnapshot {
     /// (account, group) -> the ratio the group charges that account,
     /// in place of its own.
     pub account_group_ratios: HashMap<(i64, i64), i64>,
+}
+
+/// The price and ratios captured when a request is admitted.
+#[derive(Debug)]
+pub struct RequestPricing {
+    snapshot: std::sync::Arc<BillingSnapshot>,
+    price: Option<Price>,
+    cny: Option<(Price, std::num::NonZeroU32, String)>,
+}
+
+impl RequestPricing {
+    /// Original amount in micro-CNY and the exchange rate and date pinned at admission.
+    #[must_use]
+    pub fn cny_charge(
+        &self,
+        account: i64,
+        groups: &[i64],
+        usage: &Usage,
+        billed: Billed,
+    ) -> Option<(i64, u32, &str)> {
+        let (price, fx, date) = self.cny.as_ref()?;
+        let amount = crate::pricing::cost_with_fx(
+            price,
+            usage,
+            billed,
+            settle_ratio(&self.snapshot, account, groups),
+            std::num::NonZeroU32::new(1_000_000),
+        )?;
+        Some((amount, fx.get(), date))
+    }
+
+    #[must_use]
+    pub fn settle(
+        &self,
+        account: i64,
+        groups: &[i64],
+        usage: &Usage,
+        requested: SpeedTier,
+        upstream_ratio_ppm: i64,
+    ) -> Option<(i64, Billed, i64)> {
+        let ratio = settle_ratio(&self.snapshot, account, groups);
+        let (price, fx) = self.cny.as_ref().map_or_else(
+            || (self.price.as_ref(), None),
+            |(price, fx, _)| (Some(price), Some(*fx)),
+        );
+        response_cost(price?, usage, requested, ratio, upstream_ratio_ppm, fx)
+    }
 }
 
 impl BillingSnapshot {
@@ -275,9 +325,8 @@ struct Config {
     limits: Option<ReservationLimits>,
     /// Time zone of quota periods.
     tz: FixedOffset,
-    /// Prices for models the snapshot has none for: the built-in catalog
-    /// ([`crate::catalog`]), unless turned off.
-    fallback: Option<&'static HashMap<String, Price>>,
+    /// Enables the installed official catalog.
+    catalog_enabled: bool,
 }
 
 impl<S> std::fmt::Debug for Ledger<S> {
@@ -334,6 +383,51 @@ fn settle_ratio(snap: &BillingSnapshot, account: i64, groups: &[i64]) -> i64 {
         .filter_map(|&g| snap.ratio(account, g))
         .min()
         .unwrap_or(1_000_000)
+}
+
+fn cny_price(
+    snapshot: &BillingSnapshot,
+    model: &str,
+    at: DateTime<Utc>,
+) -> Option<(Price, std::num::NonZeroU32, String)> {
+    let quote = snapshot.catalog_cny_quotes.get(model)?;
+    let fx = std::num::NonZeroU32::new(quote.cny_per_usd_micros)?;
+    Some((
+        quote.rates.effective_at(at).into_owned(),
+        fx,
+        quote.rate_date.clone(),
+    ))
+}
+
+fn response_cost(
+    price: &Price,
+    usage: &Usage,
+    requested: SpeedTier,
+    ratio: i64,
+    upstream_ratio_ppm: i64,
+    fx: Option<std::num::NonZeroU32>,
+) -> Option<(i64, Billed, i64)> {
+    let mut billed = Billed::resolve(requested, usage.speed_tier);
+    if !prices_tier(price, billed) {
+        let dearest = price
+            .service_tiers
+            .iter()
+            .map(|s| s.tier)
+            .max()
+            .map_or(ServiceTier::Standard, |t| t.max(ServiceTier::Standard));
+        tracing::warn!(
+            model = %price.model,
+            served = billed.as_str(),
+            billed = dearest.as_str(),
+            "upstream served a tier with no price; billed at the dearest priced tier"
+        );
+        billed = Billed::Tier(dearest);
+    }
+    Some((
+        crate::pricing::cost_with_fx(price, usage, billed, ratio, fx)?,
+        billed,
+        crate::pricing::cost_with_fx(price, usage, billed, upstream_ratio_ppm, fx)?,
+    ))
 }
 
 /// Account, member, API key and project id -> micro-USD.
@@ -465,41 +559,91 @@ impl<S: BillingStore> Ledger<S> {
             config: ArcSwap::from_pointee(Config {
                 limits,
                 tz: utc(),
-                fallback: None,
+                catalog_enabled: false,
             }),
         }
     }
 
     /// Applies the platform's billing settings: reservation limits, the
     /// time zone of quota periods, and whether unpriced models are billed
-    /// at the built-in catalog ([`crate::catalog::builtin`]). Takes effect
+    /// at the installed catalog. Takes effect
     /// for the next request.
     pub fn configure(&self, s: &crate::settings::PlatformSettings) {
         self.config.store(std::sync::Arc::new(Config {
             limits: s.reservation,
             tz: s.time_zone,
-            fallback: s.builtin_prices.then(crate::catalog::builtin),
+            catalog_enabled: s.builtin_prices,
         }));
     }
 
-    /// Prices models the administrator has not with the built-in catalog
-    /// ([`crate::catalog::builtin`]).
+    /// Prices models the administrator has not with the installed catalog.
     #[must_use]
     pub fn with_builtin_prices(self, on: bool) -> Self {
         let mut c = **self.config.load();
-        c.fallback = on.then(crate::catalog::builtin);
+        c.catalog_enabled = on;
         self.config.store(std::sync::Arc::new(c));
         self
     }
 
     /// The price of `model`: the administrator's, else the catalog's.
-    fn price_of<'a>(&self, snap: &'a BillingSnapshot, model: &str) -> Option<&'a Price>
-    where
-        Self: 'a,
-    {
-        snap.prices
-            .get(model)
-            .or_else(|| self.config.load().fallback.and_then(|f| f.get(model)))
+    fn price_of<'a>(&self, snap: &'a BillingSnapshot, model: &str) -> Option<&'a Price> {
+        Self::price_at(snap, model, self.catalog_enabled())
+    }
+
+    fn price_at<'a>(
+        snap: &'a BillingSnapshot,
+        model: &str,
+        catalog_enabled: bool,
+    ) -> Option<&'a Price> {
+        snap.prices.get(model).or_else(|| {
+            if !catalog_enabled {
+                return None;
+            }
+            snap.catalog_prices.get(model)
+        })
+    }
+
+    #[must_use]
+    pub fn model_release_date(&self, model: &str) -> Option<String> {
+        crate::catalog::release_date_of(&self.snapshot.load().catalog_release_dates, model)
+            .map(str::to_owned)
+    }
+
+    #[must_use]
+    pub fn catalog_enabled(&self) -> bool {
+        self.config.load().catalog_enabled
+    }
+
+    #[must_use]
+    pub fn request_pricing(&self, model: &str) -> RequestPricing {
+        self.snapshot_pricing(
+            self.snapshot.load_full(),
+            model,
+            self.catalog_enabled(),
+            Utc::now(),
+        )
+    }
+
+    #[must_use]
+    pub fn snapshot_pricing(
+        &self,
+        snapshot: std::sync::Arc<BillingSnapshot>,
+        model: &str,
+        catalog_enabled: bool,
+        admitted_at: DateTime<Utc>,
+    ) -> RequestPricing {
+        let price = Self::price_at(&snapshot, model, catalog_enabled)
+            .map(|price| price.effective_at(admitted_at).into_owned());
+        let cny = if catalog_enabled && !snapshot.prices.contains_key(model) {
+            cny_price(&snapshot, model, admitted_at)
+        } else {
+            None
+        };
+        RequestPricing {
+            snapshot,
+            price,
+            cny,
+        }
     }
 
     /// Quota periods follow `tz` (UTC by default).
@@ -541,11 +685,28 @@ impl<S: BillingStore> Ledger<S> {
     }
 
     /// `model`'s price as billing reads it: the stored one, else the
-    /// built-in fallback when that is on.
+    /// installed official catalog when enabled.
     #[must_use]
     pub fn model_price(&self, model: &str) -> Option<Price> {
         let snap = self.snapshot.load();
-        self.price_of(&snap, model).cloned()
+        self.price_of(&snap, model)
+            .map(|price| price.effective_at(Utc::now()).into_owned())
+    }
+
+    /// The configured display rates and whether their amounts are denominated in CNY.
+    #[must_use]
+    pub fn display_model_price(&self, model: &str) -> Option<(Price, bool)> {
+        let snapshot = self.snapshot.load();
+        let enabled = self.catalog_enabled();
+        if enabled
+            && !snapshot.prices.contains_key(model)
+            && let Some(quote) = snapshot.catalog_cny_quotes.get(model)
+        {
+            return Some((quote.rates.clone(), true));
+        }
+        Self::price_at(&snapshot, model, enabled)
+            .cloned()
+            .map(|price| (price, false))
     }
 
     /// Who pays for requests made with `api_key`, if anyone: API keys without
@@ -578,29 +739,45 @@ impl<S: BillingStore> Ledger<S> {
     /// # Errors
     /// The reason the request may not be billed.
     pub fn check(&self, payer: Payer, ask: Ask<'_>) -> Result<Option<Reservation>, Refusal> {
-        let estimate = self.estimate_reservation(&self.snapshot.load(), payer, ask)?;
+        self.admit(payer, ask).map(|(_, hold)| hold)
+    }
+
+    /// Admits a local request and pins its pricing even when no hold is needed.
+    ///
+    /// # Errors
+    /// The reason the request may not be billed.
+    pub fn admit(
+        &self,
+        payer: Payer,
+        ask: Ask<'_>,
+    ) -> Result<(RequestPricing, Option<Reservation>), Refusal> {
         // The snapshot and pending charges must be read under the same lock.
         let counters = self.lock();
-        let snap = self.snapshot.load();
-        let (funding, budgets) = self.available(&snap, payer, Some(&counters))?;
+        let pricing = self.request_pricing(ask.model);
+        let estimate =
+            self.estimate_reservation(&pricing.snapshot, pricing.price.as_ref(), payer, ask)?;
+        let (funding, budgets) = self.available(&pricing.snapshot, payer, Some(&counters))?;
         let available = budgets.into_iter().chain([funding]).flatten().min();
         let Some(amount) = estimate else {
-            return Ok(None);
+            return Ok((pricing, None));
         };
         // A postpaid account with no quota has no bound: nothing to
         // reserve against.
         let Some(available) = available else {
-            return Ok(None);
+            return Ok((pricing, None));
         };
         let Some(id) = self.reservations.reserve(payer.user, amount, available) else {
             return Err(Refusal::InFlight);
         };
-        Ok(Some(Reservation::new(
-            self.reservations.clone(),
-            payer,
-            id,
-            amount,
-        )))
+        Ok((
+            pricing,
+            Some(Reservation::new(
+                self.reservations.clone(),
+                payer,
+                id,
+                amount,
+            )),
+        ))
     }
 
     /// Checks an authoritative snapshot and its shared reservations in the
@@ -616,7 +793,32 @@ impl<S: BillingStore> Ledger<S> {
         ask: Ask<'_>,
         held: [(i64, bool); 4],
     ) -> Result<Option<i64>, Refusal> {
-        let estimate = self.estimate_reservation(snapshot, payer, ask)?;
+        self.check_shared_with_catalog(
+            snapshot,
+            payer,
+            ask,
+            held,
+            self.catalog_enabled(),
+            Utc::now(),
+        )
+    }
+
+    /// Like `check_shared`, using the catalog setting captured for settlement.
+    ///
+    /// # Errors
+    /// The reason the request may not be billed.
+    pub fn check_shared_with_catalog(
+        &self,
+        snapshot: &BillingSnapshot,
+        payer: Payer,
+        ask: Ask<'_>,
+        held: [(i64, bool); 4],
+        catalog_enabled: bool,
+        admitted_at: DateTime<Utc>,
+    ) -> Result<Option<i64>, Refusal> {
+        let price = Self::price_at(snapshot, ask.model, catalog_enabled)
+            .map(|price| price.effective_at(admitted_at));
+        let estimate = self.estimate_reservation(snapshot, price.as_deref(), payer, ask)?;
         let (funding, budgets) = self.available(snapshot, payer, None)?;
         let Some(amount) = estimate else {
             return Ok(None);
@@ -644,11 +846,12 @@ impl<S: BillingStore> Ledger<S> {
     fn estimate_reservation(
         &self,
         snap: &BillingSnapshot,
+        price: Option<&Price>,
         payer: Payer,
         ask: Ask<'_>,
     ) -> Result<Option<i64>, Refusal> {
         let model = ask.model;
-        let Some(price) = self.price_of(snap, model) else {
+        let Some(price) = price else {
             return Err(Refusal::NoPrice(model.to_owned()));
         };
         let billed = Billed::resolve(ask.speed_tier, SpeedTier::default());
@@ -821,29 +1024,18 @@ impl<S: BillingStore> Ledger<S> {
         requested: SpeedTier,
         upstream_ratio_ppm: i64,
     ) -> Option<(i64, Billed, i64)> {
-        let price = self.price_of(snapshot, model)?;
+        let at = Utc::now();
+        let price = self.price_of(snapshot, model)?.effective_at(at);
         let ratio = settle_ratio(snapshot, account, groups);
-        let mut billed = Billed::resolve(requested, usage.speed_tier);
-        if !prices_tier(price, billed) {
-            let dearest = price
-                .service_tiers
-                .iter()
-                .map(|s| s.tier)
-                .max()
-                .map_or(ServiceTier::Standard, |t| t.max(ServiceTier::Standard));
-            tracing::warn!(
-                model,
-                served = billed.as_str(),
-                billed = dearest.as_str(),
-                "upstream served a tier with no price; billed at the dearest priced tier"
-            );
-            billed = Billed::Tier(dearest);
-        }
-        Some((
-            cost(price, usage, billed, ratio)?,
-            billed,
-            cost(price, usage, billed, upstream_ratio_ppm)?,
-        ))
+        let cny = if self.catalog_enabled() && !snapshot.prices.contains_key(model) {
+            cny_price(snapshot, model, at)
+        } else {
+            None
+        };
+        let (price, fx) = cny
+            .as_ref()
+            .map_or((price.as_ref(), None), |(price, fx, _)| (price, Some(*fx)));
+        response_cost(price, usage, requested, ratio, upstream_ratio_ppm, fx)
     }
 
     /// Adds `amount` to what `payer` owes, and releases the request's
@@ -994,6 +1186,111 @@ mod tests {
         assert!(billing_groups(Some(&[3]), &upstream).is_empty());
     }
 
+    #[tokio::test]
+    async fn cny_charge_uses_the_exchange_rate_pinned_at_admission() {
+        let (ledger, payer, store) = ledger_with(100_000_000).await;
+        let ledger = ledger.with_builtin_prices(true);
+        store.with(|snapshot| {
+            snapshot.prices.remove("m");
+            let mut native = price();
+            native.input = 7_000_000;
+            let mut usd = price();
+            usd.input = 1_000_000;
+            snapshot.catalog_prices.insert("m".into(), usd);
+            snapshot.catalog_cny_quotes.insert(
+                "m".into(),
+                crate::catalog::CnyQuote {
+                    cny_per_usd_micros: 7_000_000,
+                    rate_date: "2026-12-23".into(),
+                    rate_source: "https://example.com/fx".into(),
+                    price_source: "https://example.com/rates".into(),
+                    rates: native,
+                },
+            );
+        });
+        ledger.reload().await.unwrap();
+        let before = ledger.request_pricing("m");
+        store.with(|s| {
+            s.catalog_cny_quotes
+                .get_mut("m")
+                .unwrap()
+                .cny_per_usd_micros = 8_000_000
+        });
+        ledger.reload().await.unwrap();
+        let after = ledger.request_pricing("m");
+        let usage = Usage {
+            input: 1_000_000,
+            ..Usage::default()
+        };
+        let settle = |pricing: &RequestPricing| {
+            pricing
+                .settle(payer.user, &[], &usage, SpeedTier::default(), 1_000_000)
+                .unwrap()
+        };
+        let (charged, tier, _) = settle(&before);
+        assert_eq!(charged, 1_000_000);
+        assert_eq!(
+            before.cny_charge(payer.user, &[], &usage, tier),
+            Some((7_000_000, 7_000_000, "2026-12-23"))
+        );
+        assert_eq!(settle(&after).0, 875_000);
+    }
+
+    #[tokio::test]
+    async fn a_request_keeps_the_rate_selected_at_admission() {
+        let (ledger, payer, store) = ledger_with(100_000_000).await;
+        let mut scheduled = price();
+        scheduled.off_peak = Some(Box::new(crate::pricing::OffPeakPrice {
+            input: 1_500_000,
+            output: 7_500_000,
+            cache_read: 150_000,
+            peak_hours: [[9, 12], [14, 18]],
+            holidays: vec![],
+        }));
+        store.with(|snapshot| {
+            snapshot.prices.remove("m");
+            snapshot.catalog_prices = HashMap::from([("m".into(), scheduled)]);
+        });
+        ledger.reload().await.unwrap();
+        let snapshot = ledger.snapshot.load_full();
+        let utc = |s| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
+        let peak = utc("2026-12-21T03:59:59Z");
+        let off_peak = utc("2026-12-21T04:00:00Z");
+        let ask = Ask {
+            model: "m",
+            speed_tier: SpeedTier::default(),
+            tools: Default::default(),
+            body_bytes: 100,
+            max_output: Some(100),
+            groups: &[],
+        };
+        let held = [(0, false); 4];
+        let hold = |at| {
+            ledger
+                .check_shared_with_catalog(&snapshot, payer, ask, held, true, at)
+                .unwrap()
+                .unwrap()
+        };
+        assert!(hold(off_peak) < hold(peak));
+        let quote = |at| ledger.snapshot_pricing(snapshot.clone(), "m", true, at);
+        let before = quote(peak);
+        let after = quote(off_peak);
+        let usage = Usage {
+            input: 1_000_000,
+            cache_read: 1_000_000,
+            output: 1_000_000,
+            ..Usage::default()
+        };
+        let settle = |price: &RequestPricing| {
+            price
+                .settle(payer.user, &[], &usage, SpeedTier::default(), 1_000_000)
+                .unwrap()
+                .0
+        };
+        assert_eq!(settle(&before), 18_300_000);
+        assert_eq!(settle(&after), 9_150_000);
+    }
+
     /// Storage in memory: balances, API keys and prices, settled like the
     /// database does, and a switch to make settling fail.
     #[derive(Debug, Default)]
@@ -1114,6 +1411,7 @@ mod tests {
             extras: Extras::default(),
             web_search: None,
             web_search_per_request: false,
+            off_peak: None,
         }
     }
 
@@ -1157,6 +1455,7 @@ mod tests {
             extras: Extras::default(),
             web_search: None,
             web_search_per_request: false,
+            off_peak: None,
         }
     }
 

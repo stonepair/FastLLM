@@ -180,6 +180,11 @@ macro_rules! read_detail {
                         Some(super::clamp(record.audio_output_tokens)),
                     ),
                     ("web_searches", Some(super::clamp(record.web_searches))),
+                    ("web_fetches", Some(super::clamp(record.web_fetches))),
+                    (
+                        "client_web_fetches",
+                        Some(super::clamp(record.client_web_fetches)),
+                    ),
                 ] {
                     if raw.try_get::<Option<i64>, _>(field)? != value {
                         return Err(StoreError::Invalid(format!(
@@ -399,6 +404,7 @@ impl RequestLogs {
         {
             return Err(imported_target_requires_cutover());
         }
+        target.upgrade_fetch_columns().await?;
         Ok(())
     }
 

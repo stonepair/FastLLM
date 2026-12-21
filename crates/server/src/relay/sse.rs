@@ -17,6 +17,7 @@ use futures::{Stream, StreamExt};
 use tokio::task::JoinHandle;
 
 use super::log::RequestLog;
+use super::minimax_search::SearchMeter;
 use crate::error::RelayError;
 
 /// Lets the synchronous stream callbacks start settlement, and delays the
@@ -142,6 +143,23 @@ pub(crate) enum StreamEnd {
     ClientGone,
 }
 
+#[derive(Default)]
+struct Meter {
+    usage: Usage,
+    content: u64,
+    search: Option<SearchMeter>,
+}
+
+impl Meter {
+    fn finalize(&self, finish: OnFinish, end: StreamEnd) {
+        let usage = self
+            .search
+            .as_ref()
+            .map_or(self.usage, |search| search.finish(self.usage));
+        finish(usage, end, self.content);
+    }
+}
+
 pin_project_lite::pin_project! {
     pub(crate) struct UsageTap<S> {
         #[pin]
@@ -149,10 +167,8 @@ pin_project_lite::pin_project! {
         protocol: Protocol,
         line: Vec<u8>,
         overflow: bool,
-        usage: Usage,
+        meter: Meter,
         finish_at_terminal: bool,
-        // Bytes of generated content seen so far.
-        content: u64,
         on_finish: Option<OnFinish>,
     }
 
@@ -160,7 +176,7 @@ pin_project_lite::pin_project! {
         fn drop(this: Pin<&mut Self>) {
             let this = this.project();
             if let Some(f) = this.on_finish.take() {
-                f(*this.usage, StreamEnd::ClientGone, *this.content);
+                this.meter.finalize(f, StreamEnd::ClientGone);
             }
         }
     }
@@ -173,11 +189,15 @@ impl<S> UsageTap<S> {
             protocol,
             line: Vec::with_capacity(512),
             overflow: false,
-            usage: Usage::default(),
+            meter: Meter::default(),
             finish_at_terminal: false,
-            content: 0,
             on_finish: Some(on_finish),
         }
+    }
+
+    pub(super) fn minimax_search_meter(mut self, enabled: bool) -> Self {
+        self.meter.search = enabled.then(SearchMeter::default);
+        self
     }
 
     pub(super) fn finish_at_terminal(mut self, enabled: bool) -> Self {
@@ -192,8 +212,7 @@ fn scan(
     protocol: Protocol,
     line: &mut Vec<u8>,
     overflow: &mut bool,
-    usage: &mut Usage,
-    content: &mut u64,
+    meter: &mut Meter,
     chunk: &[u8],
     finish_at_terminal: bool,
 ) -> bool {
@@ -209,7 +228,7 @@ fn scan(
                 line.extend_from_slice(head);
                 line.as_slice()
             };
-            terminal |= inspect(protocol, payload, usage, content, finish_at_terminal);
+            terminal |= inspect(protocol, payload, meter, finish_at_terminal);
         }
         line.clear();
         *overflow = false;
@@ -225,22 +244,21 @@ fn scan(
     terminal
 }
 
-fn inspect(
-    protocol: Protocol,
-    line: &[u8],
-    usage: &mut Usage,
-    content: &mut u64,
-    finish_at_terminal: bool,
-) -> bool {
+fn inspect(protocol: Protocol, line: &[u8], meter: &mut Meter, finish_at_terminal: bool) -> bool {
     let line = line.strip_suffix(b"\r").unwrap_or(line);
     let Some(data) = line.strip_prefix(b"data:") else {
         return false;
     };
     let data = data.strip_prefix(b" ").unwrap_or(data);
     if let Some(u) = stream_event_usage(protocol, data) {
-        usage.merge(u);
+        meter.usage.merge(u);
     }
-    *content += stream_event_content_bytes(protocol, data);
+    meter.usage.client_web_fetches +=
+        fastllm_protocol::relay::stream_client_web_fetch(protocol, data);
+    if let Some(search) = &mut meter.search {
+        search.observe_event(data);
+    }
+    meter.content += stream_event_content_bytes(protocol, data);
     finish_at_terminal && terminal_event(protocol, data)
 }
 
@@ -280,30 +298,29 @@ where
                     *this.protocol,
                     this.line,
                     this.overflow,
-                    this.usage,
-                    this.content,
+                    this.meter,
                     &chunk,
                     *this.finish_at_terminal && this.on_finish.is_some(),
                 );
                 if terminal && let Some(f) = this.on_finish.take() {
-                    f(*this.usage, StreamEnd::Complete, *this.content);
+                    this.meter.finalize(f, StreamEnd::Complete);
                 }
                 Poll::Ready(Some(Ok(chunk)))
             }
             Poll::Ready(Some(Err(e))) => {
                 if let Some(f) = this.on_finish.take() {
-                    f(*this.usage, StreamEnd::UpstreamError, *this.content);
+                    this.meter.finalize(f, StreamEnd::UpstreamError);
                 }
                 Poll::Ready(Some(Err(e)))
             }
             Poll::Ready(None) => {
                 // A final event without a trailing newline.
                 if !this.line.is_empty() && !*this.overflow {
-                    inspect(*this.protocol, this.line, this.usage, this.content, false);
+                    inspect(*this.protocol, this.line, this.meter, false);
                     this.line.clear();
                 }
                 if let Some(f) = this.on_finish.take() {
-                    f(*this.usage, StreamEnd::Complete, *this.content);
+                    this.meter.finalize(f, StreamEnd::Complete);
                 }
                 Poll::Ready(None)
             }
@@ -425,19 +442,44 @@ mod tests {
         assert_eq!(seen.lock().unwrap().unwrap().1, StreamEnd::ClientGone);
     }
 
+    #[tokio::test]
+    async fn minimax_messages_settle_searches_without_counters() {
+        let seen = Arc::new(Mutex::new(None));
+        let on_finish = seen.clone();
+        let inner = futures::stream::iter(vec![Ok::<_, std::io::Error>(Bytes::from_static(
+            b"data: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"server_tool_use\",\"name\":\"web_search\",\"id\":\"one\"}}\n\n\
+              data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":3}}\n\n\
+              data: {\"type\":\"message_stop\"}\n\n",
+        ))]);
+        let tap = UsageTap::new(
+            inner,
+            Protocol::Anthropic,
+            Box::new(move |usage, end, _| {
+                *on_finish.lock().unwrap() = Some((usage, end));
+            }),
+        )
+        .minimax_search_meter(true)
+        .finish_at_terminal(true);
+        let frames = tap.collect::<Vec<_>>().await;
+        assert_eq!(frames.len(), 1);
+        let (usage, end) = seen.lock().unwrap().unwrap();
+        assert_eq!(
+            (usage.web_searches, usage.output, end),
+            (1, 3, StreamEnd::Complete)
+        );
+    }
+
     #[test]
     fn oversized_line_is_skipped_not_buffered() {
         let mut line = Vec::new();
         let mut overflow = false;
-        let mut usage = Usage::default();
-        let mut content = 0;
+        let mut meter = Meter::default();
         let big = vec![b'x'; MAX_LINE + 1];
         scan(
             Protocol::OpenAiChat,
             &mut line,
             &mut overflow,
-            &mut usage,
-            &mut content,
+            &mut meter,
             &big,
             false,
         );
@@ -446,11 +488,10 @@ mod tests {
             Protocol::OpenAiChat,
             &mut line,
             &mut overflow,
-            &mut usage,
-            &mut content,
+            &mut meter,
             b"\ndata: {\"usage\":{\"prompt_tokens\":1}}\n",
             false,
         );
-        assert_eq!(usage.input, 1, "next line is inspected again");
+        assert_eq!(meter.usage.input, 1, "next line is inspected again");
     }
 }

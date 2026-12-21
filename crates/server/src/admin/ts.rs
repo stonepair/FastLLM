@@ -5,9 +5,9 @@ use super::error::{ErrorBody, ErrorDetail};
 use super::info::Info;
 use super::login::{LoginRequest, SetupRequest, SetupState, SignupRequest};
 use super::{
-    access, account_members, api_keys, groups, invites, logs, me, members, orgs, portal, prices,
-    projects, reports, sessions, settings, subscriptions, suppliers, sync_keys, upstreams, users,
-    wallet,
+    access, account_members, api_keys, groups, invites, logs, me, members, orgs, portal,
+    price_catalog, prices, projects, reports, sessions, settings, subscriptions, suppliers,
+    sync_keys, upstreams, users, wallet,
 };
 
 /// TypeScript declarations for every type the admin API sends or accepts,
@@ -159,6 +159,7 @@ pub(crate) fn typescript_decls() -> Vec<String> {
         decl::<groups::CreateGroupRequest>(&cfg),
         decl::<groups::UpdateGroupRequest>(&cfg),
         decl::<logs::RequestLog>(&cfg),
+        decl::<logs::RequestOriginalCharge>(&cfg),
         decl::<logs::ModelUsageView>(&cfg),
         decl::<logs::DailyUsageView>(&cfg),
         decl::<logs::DailyUsageReport>(&cfg),
@@ -183,8 +184,16 @@ pub(crate) fn typescript_decls() -> Vec<String> {
         decl::<users::PeriodName>(&cfg),
         decl::<prices::ModelPrice>(&cfg),
         decl::<prices::PriceSource>(&cfg),
-        decl::<prices::PriceCatalog>(&cfg),
+        decl::<price_catalog::PriceCatalog>(&cfg),
+        decl::<price_catalog::CatalogRevision>(&cfg),
+        decl::<price_catalog::CatalogUpdate>(&cfg),
+        decl::<price_catalog::CatalogChange>(&cfg),
         decl::<prices::ModelPriceTier>(&cfg),
+        decl::<prices::ModelOffPeakPrice>(&cfg),
+        decl::<prices::ModelToolPrices>(&cfg),
+        decl::<prices::ModelBatchRate>(&cfg),
+        decl::<prices::ModelPriceEvidence>(&cfg),
+        decl::<prices::ModelPriceComparison>(&cfg),
         decl::<prices::ModelServiceTierPrice>(&cfg),
         decl::<ErrorBody>(&cfg),
         decl::<ErrorDetail>(&cfg),

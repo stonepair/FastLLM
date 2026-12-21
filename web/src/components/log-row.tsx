@@ -10,6 +10,7 @@ import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 
 import type { RequestLog } from "@/api/types"
+import { ClientAgent } from "@/components/client-agent"
 import {
   Popover,
   PopoverContent,
@@ -24,7 +25,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { duration, usd } from "@/lib/format"
+import { exactCny, duration, usd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { vendorOfModel } from "@/lib/vendors"
 import { VendorIcon } from "@/components/vendor-icon"
@@ -122,6 +123,33 @@ export function LogRow({
           <span className={cn(TAG, r.stream ? "tone-info" : "tone-neutral")}>
             {t(r.stream ? "logs.mode.stream" : "logs.mode.sync")}
           </span>
+          {r.web_searches > 0 && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className={cn(TAG, "tone-info")}>
+                  {t("logs.webSearch", { count: r.web_searches })}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{t("logs.webSearchHint")}</TooltipContent>
+            </Tooltip>
+          )}
+          {r.web_fetches + r.client_web_fetches > 0 && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className={cn(TAG, "tone-info")}>
+                  {t("logs.webFetch", {
+                    count: r.web_fetches + r.client_web_fetches,
+                  })}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>
+                {t("logs.webFetchHint", {
+                  server: r.web_fetches,
+                  client: r.client_web_fetches,
+                })}
+              </TooltipContent>
+            </Tooltip>
+          )}
           {r.origin !== "client" && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -135,6 +163,9 @@ export function LogRow({
             </Tooltip>
           )}
         </span>
+      </TableCell>
+      <TableCell className={showFrom("lg")}>
+        <ClientAgent agent={r.client_agent} />
       </TableCell>
       {who !== undefined && (
         <TableCell className={cn("text-sm", showFrom("lg"))}>
@@ -187,6 +218,10 @@ export function LogRow({
       <TableCell className={cn("text-sm tabular-nums", showFrom("sm"))}>
         {r.cost === null ? (
           <span className="text-muted-foreground">—</span>
+        ) : r.original_charge?.currency === "CNY" ? (
+          <span title={usd(r.cost, lang)}>
+            {exactCny(r.original_charge.amount_micros, lang)}
+          </span>
         ) : (
           usd(r.cost, lang)
         )}
@@ -297,7 +332,7 @@ function tps(r: RequestLog): string | null {
 
 /** The small tags in the status column: the code and the call mode. */
 const TAG =
-  "inline-flex h-4 items-center rounded-sm px-1 text-[11px] leading-none font-medium ring-1 ring-inset"
+  "inline-flex h-5 shrink-0 items-center justify-center rounded-sm px-1.5 text-[11px]/4 font-medium whitespace-nowrap ring-1 ring-inset"
 
 /** HTTP statuses with a plain-language name; others fall back by class. */
 const STATUS_NAMES = [

@@ -620,6 +620,36 @@ impl RequestLogs {
             .collect())
     }
 
+    /// Counts requests by upstream and UTC hour. The first bucket can be partial.
+    ///
+    /// # Errors
+    /// Fails on a database error.
+    pub async fn upstream_hourly_requests(
+        &self,
+        since_ms: i64,
+    ) -> Result<Vec<(i64, i64, u64)>, StoreError> {
+        with_log_read!(&self.pool, |Db, conn, dialect| {
+            let source = super::log_source!(Db, &mut *conn, dialect, Some(since_ms), None);
+            let mut query = QueryBuilder::<Db>::new(
+                "SELECT upstream_id, created_at - (created_at % 3600000) AS bucket, count(*) FROM ",
+            );
+            query
+                .push(source)
+                .push(" logs WHERE upstream_id IS NOT NULL AND created_at >= ")
+                .push_bind(since_ms)
+                .push(" GROUP BY upstream_id, bucket");
+            let rows: Vec<(i64, i64, i64)> = query
+                .build_query_as()
+                .persistent(false)
+                .fetch_all(&mut *conn)
+                .await?;
+            Ok(rows
+                .into_iter()
+                .map(|(id, bucket, count)| (id, bucket, unsigned(count)))
+                .collect())
+        })
+    }
+
     /// Reads one snapshot for the upstream list and its per-model health.
     ///
     /// # Errors
@@ -970,6 +1000,24 @@ mod tests {
 
     use super::*;
     use crate::request_logs::tests::{logs, row};
+
+    #[tokio::test]
+    async fn hourly_requests_keep_partial_hours_and_separate_channels() {
+        let logs = logs().await;
+        let mut other = row(3_600_001, None, "a");
+        other.upstream_id = Some(2);
+        logs.insert(&[
+            row(1_000, None, "a"),
+            row(2_000, None, "b"),
+            row(3_600_000, None, "a"),
+            other,
+        ])
+        .await
+        .unwrap();
+        let mut activity = logs.upstream_hourly_requests(1_001).await.unwrap();
+        activity.sort_unstable();
+        assert_eq!(activity, [(1, 0, 1), (1, 3_600_000, 1), (2, 3_600_000, 1)]);
+    }
 
     #[tokio::test]
     async fn usage_per_upstream_and_model_keeps_the_newest_result() {

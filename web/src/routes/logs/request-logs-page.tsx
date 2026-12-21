@@ -474,6 +474,9 @@ export function RequestLogsPage({
                   </TableHead>
                   <TableHead>{t("prices.col.model")}</TableHead>
                   <TableHead>{t("logs.col.status")}</TableHead>
+                  <TableHead className={showFrom("lg")}>
+                    {t("logs.col.client")}
+                  </TableHead>
                   {(!portal || seesAccount) && (
                     <TableHead className={showFrom("lg")}>
                       {t("logs.col.who")}

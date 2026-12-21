@@ -46,7 +46,7 @@ pub(crate) struct AddArgs {
     /// Upstream protocol (e.g. openai_chat, openai_embeddings, rerank).
     #[arg(long, value_parser = parse_protocol)]
     protocol: Protocol,
-    /// Who runs the upstream: generic (default), deepseek, or fastllm.
+    /// Who runs the upstream, e.g. generic (default), deepseek, or tokenspeed.
     /// deepseek enables that vendor's differences from the protocol when
     /// requests are converted. fastllm marks another fastllm gateway: it is
     /// offered to clients of every protocol and always passed through, and

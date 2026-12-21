@@ -1,0 +1,1102 @@
+{
+  "minimax_cn": {
+    "id": "minimax_cn",
+    "kind": "supplier",
+    "status": "current",
+    "name": "MiniMax 中国站",
+    "url": "https://platform.minimax.cn/docs/pricing/overview",
+    "quotes": [
+      {
+        "model": "MiniMax-M4",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "CNY",
+            "amount": "5",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "CNY",
+            "amount": "20",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "CNY",
+            "amount": "0.30",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn"
+            }
+          }
+        ],
+        "capabilities": [
+          "vision",
+          "tools",
+          "reasoning",
+          "cache",
+          "video"
+        ]
+      },
+      {
+        "model": "MiniMax-M4-Highspeed",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "CNY",
+            "amount": "10",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "CNY",
+            "amount": "40",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "CNY",
+            "amount": "0.60",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn"
+            }
+          }
+        ],
+        "capabilities": [
+          "vision",
+          "tools",
+          "reasoning",
+          "cache",
+          "video"
+        ]
+      },
+      {
+        "model": "MiniMax-M3.1-Flash",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "CNY",
+            "amount": "1",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "CNY",
+            "amount": "4",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "CNY",
+            "amount": "0.10",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn"
+            }
+          }
+        ],
+        "capabilities": [
+          "vision",
+          "tools",
+          "reasoning",
+          "cache",
+          "video"
+        ]
+      },
+      {
+        "model": "DeepSeek-Flash",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "CNY",
+            "amount": "2",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Peak"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "CNY",
+            "amount": "8",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Peak"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "CNY",
+            "amount": "0.04",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Peak"
+            }
+          },
+          {
+            "kind": "input",
+            "currency": "CNY",
+            "amount": "1",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Off-peak"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "CNY",
+            "amount": "4",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Off-peak"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "CNY",
+            "amount": "0.02",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Off-peak"
+            }
+          }
+        ],
+        "capabilities": [
+          "vision",
+          "tools",
+          "reasoning",
+          "cache"
+        ]
+      },
+      {
+        "model": "MiniMax-M3",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "CNY",
+            "amount": "2.10",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Standard · ≤ 512K"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "CNY",
+            "amount": "8.40",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Standard · ≤ 512K"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "CNY",
+            "amount": "0.42",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Standard · ≤ 512K"
+            }
+          },
+          {
+            "kind": "input",
+            "currency": "CNY",
+            "amount": "4.20",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Standard · > 512K"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "CNY",
+            "amount": "16.80",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Standard · > 512K"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "CNY",
+            "amount": "0.84",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Standard · > 512K"
+            }
+          },
+          {
+            "kind": "input",
+            "currency": "CNY",
+            "amount": "3.15",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Priority · ≤ 512K"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "CNY",
+            "amount": "12.60",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Priority · ≤ 512K"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "CNY",
+            "amount": "0.63",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Priority · ≤ 512K"
+            }
+          },
+          {
+            "kind": "input",
+            "currency": "CNY",
+            "amount": "6.30",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Priority · > 512K"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "CNY",
+            "amount": "25.20",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Priority · > 512K"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "CNY",
+            "amount": "1.26",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.cn",
+              "tier": "Priority · > 512K"
+            }
+          }
+        ],
+        "capabilities": [
+          "vision",
+          "tools",
+          "reasoning",
+          "cache",
+          "video"
+        ]
+      }
+    ]
+  },
+  "minimax_us": {
+    "id": "minimax_us",
+    "kind": "supplier",
+    "status": "current",
+    "name": "MiniMax US Hosting",
+    "url": "https://platform.minimax.io/docs/pricing/overview",
+    "quotes": [
+      {
+        "model": "MiniMax-M4",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "USD",
+            "amount": "1.20",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api-us.minimax.io"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "USD",
+            "amount": "4.65",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api-us.minimax.io"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "USD",
+            "amount": "0.075",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api-us.minimax.io"
+            }
+          }
+        ],
+        "capabilities": [
+          "vision",
+          "tools",
+          "reasoning",
+          "cache",
+          "video"
+        ]
+      },
+      {
+        "model": "MiniMax-M4-Highspeed",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "USD",
+            "amount": "2.40",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api-us.minimax.io"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "USD",
+            "amount": "9.30",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api-us.minimax.io"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "USD",
+            "amount": "0.15",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api-us.minimax.io"
+            }
+          }
+        ],
+        "capabilities": [
+          "vision",
+          "tools",
+          "reasoning",
+          "cache",
+          "video"
+        ]
+      }
+    ]
+  },
+  "zai_global": {
+    "id": "zai_global",
+    "kind": "supplier",
+    "status": "current",
+    "name": "Z.ai 国际站",
+    "url": "https://docs.z.ai/guides/overview/pricing",
+    "quotes": [
+      {
+        "model": "Web Search",
+        "rates": [
+          {
+            "kind": "webSearch",
+            "currency": "USD",
+            "amount": "0.01",
+            "unit": "search",
+            "conditions": {
+              "region": "api.z.ai",
+              "tier": "Standalone API",
+              "endpoint": "/api/paas/v4/web_search"
+            }
+          }
+        ],
+        "capabilities": []
+      },
+      {
+        "model": "glm-5.1",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "USD",
+            "amount": "1.4",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "USD",
+            "amount": "4.4",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "USD",
+            "amount": "0.26",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "cacheStorage",
+            "text": "Limited-time Free",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          }
+        ],
+        "capabilities": [
+          "cache"
+        ]
+      },
+      {
+        "model": "glm-5.2",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "USD",
+            "amount": "1.4",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "USD",
+            "amount": "4.4",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "USD",
+            "amount": "0.26",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "cacheStorage",
+            "text": "Limited-time Free",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          }
+        ],
+        "capabilities": [
+          "cache"
+        ]
+      },
+      {
+        "model": "glm-5.3",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "USD",
+            "amount": "1.4",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "USD",
+            "amount": "4.4",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "USD",
+            "amount": "0.26",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "cacheStorage",
+            "text": "Limited-time Free",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          }
+        ],
+        "capabilities": [
+          "cache"
+        ]
+      },
+      {
+        "model": "glm-5.3-flashx",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "USD",
+            "amount": "0.37",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "USD",
+            "amount": "1.25",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "USD",
+            "amount": "0.075",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "cacheStorage",
+            "text": "Limited-time Free",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          }
+        ],
+        "capabilities": [
+          "vision",
+          "tools",
+          "reasoning",
+          "json",
+          "cache",
+          "video"
+        ]
+      },
+      {
+        "model": "glm-5.3-flashx-legal",
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "USD",
+            "amount": "0.37",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "USD",
+            "amount": "1.25",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "USD",
+            "amount": "0.075",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          },
+          {
+            "kind": "cacheStorage",
+            "text": "Limited-time Free",
+            "conditions": {
+              "region": "api.z.ai"
+            }
+          }
+        ],
+        "capabilities": [
+          "vision",
+          "tools",
+          "reasoning",
+          "json",
+          "cache",
+          "video"
+        ]
+      }
+    ]
+  },
+  "minimax_legacy": {
+    "id": "minimax_legacy",
+    "kind": "supplier",
+    "status": "stale",
+    "name": "MiniMax M2 历史报价",
+    "url": "https://hello.doclang.workers.dev/media-https-platform.minimax.io/docs/pricing/overview",
+    "quotes": [
+      {
+        "model": "MiniMax-M2.1-highspeed",
+        "capabilities": [
+          "tools",
+          "reasoning",
+          "cache"
+        ],
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "USD",
+            "amount": "0.60",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "USD",
+            "amount": "2.40",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "USD",
+            "amount": "0.03",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "cacheWrite",
+            "currency": "USD",
+            "amount": "0.375",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          }
+        ]
+      },
+      {
+        "model": "MiniMax-M2.5-highspeed",
+        "capabilities": [
+          "tools",
+          "reasoning",
+          "cache"
+        ],
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "USD",
+            "amount": "0.60",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "USD",
+            "amount": "2.40",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "USD",
+            "amount": "0.03",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "cacheWrite",
+            "currency": "USD",
+            "amount": "0.375",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          }
+        ]
+      },
+      {
+        "model": "MiniMax-M2.7",
+        "capabilities": [
+          "tools",
+          "reasoning",
+          "cache"
+        ],
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "USD",
+            "amount": "0.30",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "USD",
+            "amount": "1.20",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "USD",
+            "amount": "0.06",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "cacheWrite",
+            "currency": "USD",
+            "amount": "0.375",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          }
+        ]
+      },
+      {
+        "model": "MiniMax-M2.7-highspeed",
+        "capabilities": [
+          "tools",
+          "reasoning",
+          "cache"
+        ],
+        "rates": [
+          {
+            "kind": "input",
+            "currency": "USD",
+            "amount": "0.60",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "output",
+            "currency": "USD",
+            "amount": "2.40",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "cacheRead",
+            "currency": "USD",
+            "amount": "0.06",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          },
+          {
+            "kind": "cacheWrite",
+            "currency": "USD",
+            "amount": "0.375",
+            "unit": "MTok",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Historical"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "zhipu_cn_batch": {
+    "id": "zhipu_cn_batch",
+    "kind": "supplier",
+    "status": "current",
+    "name": "智谱中国站 Batch API",
+    "url": "https://docs.bigmodel.cn/cn/guide/tools/batch",
+    "quotes": [
+      {
+        "model": "glm-4-air-250414",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flashx-250414",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "embedding-2",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "embedding-3",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "glm-4-plus",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "glm-4-0520",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "glm-4",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "cogview-4-250304",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "cogvideox-2",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "glm-4v",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "glm-4-long",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "glm-4v-plus-0111",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "glm-4v-plus",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "cogview-3-plus",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "50% of standard API rates",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "rates": [
+          {
+            "kind": "batch",
+            "text": "Free",
+            "conditions": {
+              "region": "open.bigmodel.cn",
+              "tier": "Batch"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "minimax_tools": {
+    "id": "minimax_tools",
+    "kind": "supplier",
+    "status": "current",
+    "name": "MiniMax 国际站工具",
+    "url": "https://platform.minimax.io/docs/guides/server-tools",
+    "quotes": [
+      {
+        "model": "MiniMax-M4",
+        "capabilities": [
+          "search"
+        ],
+        "rates": [
+          {
+            "kind": "webSearch",
+            "text": "No separate price published",
+            "conditions": {
+              "region": "api.minimax.io",
+              "tier": "Anthropic Messages / OpenAI Responses"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

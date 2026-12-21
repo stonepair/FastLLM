@@ -26,6 +26,7 @@ use fastllm_providers::Provider;
 use futures::{Stream, StreamExt, TryStreamExt};
 
 use crate::error::{RelayError, UpstreamError, UpstreamFailure};
+use crate::relay::moonshot_search;
 use crate::relay::sse::{StreamEnd, StreamSettlement, wait_for_finalization};
 use crate::relay::{Incoming, RequestLog, forward_response_headers, is_sse};
 use crate::state::Upstream;
@@ -39,6 +40,7 @@ pub(crate) struct Encoded {
     /// Whether the upstream is asked to stream; the IR decides.
     pub(crate) stream: bool,
     d: Diagnostics,
+    moonshot_search: bool,
 }
 
 /// Converts the client's request for `upstream`, which speaks `upstream`.
@@ -49,22 +51,50 @@ pub(crate) fn encode(
 ) -> Result<Encoded, RelayError> {
     let client = req.protocol;
     let mut d = Diagnostics::default();
-    let mut ir = decode_request(client, wire, &req.body, &req.model, req.stream, &mut d)?;
+    let (mut ir, search) = if client == Protocol::Anthropic
+        && wire == Protocol::OpenAiResponses
+        && upstream.moonshot_search(&req.model)
+    {
+        let mut messages =
+            serde_json::from_slice::<a::MessagesRequest>(&req.body).map_err(bad_request)?;
+        let search = moonshot_search::take_tool(&mut messages)?;
+        moonshot_search::replay_history(&mut messages);
+        (
+            ca::decode_request(&messages, wire, &mut d).map_err(bad_request)?,
+            search,
+        )
+    } else {
+        (
+            decode_request(client, wire, &req.body, &req.model, req.stream, &mut d)?,
+            None,
+        )
+    };
     upstream.provider.prepare_request(&mut ir, wire, &mut d);
     let upstream_model = upstream.upstream_model(&req.model).to_owned();
-    let body = encode_request(
-        &ir,
-        wire,
-        &upstream_model,
-        client,
-        upstream.provider,
-        &mut d,
-    )?;
+    let moonshot_search = search.is_some();
+    let body = if let Some(search) = search {
+        let mut request =
+            cr::encode_request(&ir, &upstream_model, client, &mut d).map_err(bad_request)?;
+        moonshot_search::configure(&mut request, search);
+        serde_json::to_vec(&request)
+            .map(Bytes::from)
+            .map_err(RelayError::internal)?
+    } else {
+        encode_request(
+            &ir,
+            wire,
+            &upstream_model,
+            client,
+            upstream.provider,
+            &mut d,
+        )?
+    };
     Ok(Encoded {
         body,
         upstream_model,
         stream: ir.stream,
         d,
+        moonshot_search,
     })
 }
 
@@ -79,7 +109,12 @@ pub(crate) async fn respond(
 ) -> Result<Response, RelayError> {
     let client = req.protocol;
     let model = req.model.as_str();
-    let Encoded { stream, mut d, .. } = enc;
+    let Encoded {
+        stream,
+        mut d,
+        moonshot_search,
+        ..
+    } = enc;
     let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
     log.status = status.as_u16();
     let mut out_headers = forward_response_headers(resp.headers());
@@ -102,7 +137,11 @@ pub(crate) async fn respond(
             HeaderValue::from_static("text/event-stream"),
         );
         out_headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-        let converter = StreamConverter::new(client, wire, upstream.provider, model, created, d);
+        let mut converter =
+            StreamConverter::new(client, wire, upstream.provider, model, created, d);
+        if moonshot_search {
+            converter.searches = Some(Default::default());
+        }
         let events = sse_events(resp.bytes_stream().map_err(std::io::Error::other));
         let settlement = StreamSettlement::new(&log);
         let body = ConvertedStream {
@@ -117,11 +156,15 @@ pub(crate) async fn respond(
     }
 
     let (mut log, bytes) = log.read_body(req, resp).await?;
-    let converted = decode_response(wire, &bytes, &mut d).and_then(|mut ir_resp| {
-        upstream.provider.retag_response(&mut ir_resp, wire);
-        let encoded = encode_response(client, &ir_resp, model, created, &mut d)?;
-        Ok((encoded, ir_resp.usage))
-    });
+    let converted = if moonshot_search {
+        encode_moonshot_response(&bytes, model, &mut d)
+    } else {
+        decode_response(wire, &bytes, &mut d).and_then(|mut ir_resp| {
+            upstream.provider.retag_response(&mut ir_resp, wire);
+            let encoded = encode_response(client, &ir_resp, model, created, &mut d)?;
+            Ok((encoded, ir_resp.usage))
+        })
+    };
     let (encoded, converted_usage) = match converted {
         Ok(converted) => converted,
         Err(error) => {
@@ -133,15 +176,48 @@ pub(crate) async fn respond(
     log.response_bytes = bytes.len() as u64;
     // Billed from the upstream body with the passthrough reader, which
     // sees fields the IR does not carry (audio tokens, web searches).
-    let usage = fastllm_protocol::relay::response_usage(wire, &bytes)
+    let mut usage = fastllm_protocol::relay::response_usage(wire, &bytes)
         .filter(Usage::has_tokens)
         .unwrap_or(converted_usage);
+    if moonshot_search {
+        usage.web_searches = converted_usage.web_searches;
+    }
     wait_for_finalization(log.finish(usage, StreamEnd::Complete)).await?;
     out_headers.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),
     );
     Ok(build(status, out_headers, Body::from(encoded)))
+}
+
+fn encode_moonshot_response(
+    body: &[u8],
+    model: &str,
+    d: &mut Diagnostics,
+) -> Result<(Bytes, Usage), RelayError> {
+    let upstream: r::Response = serde_json::from_slice(body).map_err(|error| {
+        UpstreamError::new(
+            UpstreamFailure::InvalidResponse,
+            format!("invalid Moonshot response: {error}"),
+        )
+    })?;
+    let mut ir = cr::decode_response(&upstream, d);
+    let mut seen = std::collections::HashSet::new();
+    let search_blocks: Vec<_> = upstream
+        .output
+        .iter()
+        .filter_map(moonshot_search::completed_item)
+        .filter_map(|item| {
+            let id = item["id"].as_str()?;
+            seen.insert(id).then(|| moonshot_search::blocks(item, id))
+        })
+        .flatten()
+        .collect();
+    ir.usage.web_searches = seen.len() as u64;
+    let mut client = ca::encode_response(&ir, model, d);
+    client.content.splice(..0, search_blocks);
+    let encoded = serde_json::to_vec(&client).map_err(RelayError::internal)?;
+    Ok((Bytes::from(encoded), ir.usage))
 }
 
 fn build(status: StatusCode, headers: HeaderMap, body: Body) -> Response {
@@ -360,6 +436,7 @@ struct StreamConverter {
     usage: Usage,
     /// The upstream events read with the passthrough reader, for billing.
     billed: Usage,
+    searches: Option<std::collections::HashSet<String>>,
 }
 
 impl StreamConverter {
@@ -398,6 +475,7 @@ impl StreamConverter {
             enc,
             usage: Usage::default(),
             billed: Usage::default(),
+            searches: None,
         }
     }
 
@@ -409,12 +487,15 @@ impl StreamConverter {
         if let Some(u) = fastllm_protocol::relay::stream_event_usage(self.wire, data) {
             self.billed.merge(u);
         }
+        self.billed.client_web_fetches +=
+            fastllm_protocol::relay::stream_client_web_fetch(self.wire, data);
         let invalid = |e: serde_json::Error| {
             vec![Event::Error {
                 message: format!("invalid upstream event: {e}"),
             }]
         };
-        let events = match &mut self.dec {
+        let mut out = Vec::new();
+        let mut events = match &mut self.dec {
             Decoder::Anthropic(dec) => match serde_json::from_slice::<a::StreamEvent>(data) {
                 Ok(ev) => dec.decode(&ev, &mut self.d),
                 Err(e) => invalid(e),
@@ -424,7 +505,34 @@ impl StreamConverter {
                 Err(e) => invalid(e),
             },
             Decoder::Responses(dec) => match serde_json::from_slice::<r::StreamEvent>(data) {
-                Ok(ev) => dec.decode(&ev, &mut self.d),
+                Ok(ev) => {
+                    if let (Some(seen), Encoder::Anthropic(enc)) =
+                        (&mut self.searches, &mut self.enc)
+                    {
+                        let items = match &ev {
+                            r::StreamEvent::OutputItemDone(event) => {
+                                std::slice::from_ref(&event.item)
+                            }
+                            r::StreamEvent::Completed(event)
+                            | r::StreamEvent::Incomplete(event)
+                            | r::StreamEvent::Failed(event) => event.response.output.as_slice(),
+                            _ => &[],
+                        };
+                        for item in items.iter().filter_map(moonshot_search::completed_item) {
+                            if let Some(id) = item["id"].as_str()
+                                && seen.insert(id.to_owned())
+                            {
+                                for block in moonshot_search::blocks(item, id) {
+                                    for event in enc.complete_block(block) {
+                                        write_anthropic(&mut out, &event);
+                                    }
+                                }
+                            }
+                        }
+                        self.billed.web_searches = seen.len() as u64;
+                    }
+                    dec.decode(&ev, &mut self.d)
+                }
                 Err(e) => invalid(e),
             },
             Decoder::Gemini(dec) => {
@@ -434,7 +542,15 @@ impl StreamConverter {
                 }
             }
         };
-        self.emit(events)
+        if let Some(seen) = &self.searches {
+            for event in &mut events {
+                if let Event::Usage(usage) = event {
+                    usage.web_searches = seen.len() as u64;
+                }
+            }
+        }
+        out.extend(self.emit(events));
+        out
     }
 
     /// Closing events once the upstream stream has ended.
@@ -557,11 +673,14 @@ impl ConvertedStream {
             );
             // The upstream's events, read for billing; the IR's usage when
             // they carried none.
-            let usage = if self.conv.billed.has_tokens() {
+            let mut usage = if self.conv.billed.has_tokens() {
                 self.conv.billed
             } else {
                 self.conv.usage
             };
+            if self.conv.searches.is_some() {
+                usage.web_searches = self.conv.billed.web_searches;
+            }
             self.settlement.record(log.finish(usage, how));
         }
     }
@@ -607,5 +726,157 @@ impl Stream for ConvertedStream {
 impl Drop for ConvertedStream {
     fn drop(&mut self) {
         self.end(StreamEnd::ClientGone);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn search_item() -> Value {
+        json!({
+            "type": "web_search_call",
+            "id": "ws_kimi",
+            "status": "completed",
+            "action": {"type": "search", "query": "Los Angeles weather", "sources": [
+                {"type": "url", "title": "National Weather Service", "url": "https://weather.gov/"}
+            ]}
+        })
+    }
+
+    fn completed_response() -> Value {
+        json!({
+            "id": "resp_kimi",
+            "object": "response",
+            "model": "kimi-k3",
+            "created_at": 1,
+            "status": "completed",
+            "output": [search_item(), {
+                "type": "message", "id": "msg_answer", "role": "assistant", "content": [
+                    {"type": "output_text", "text": "Weather update", "annotations": []}
+                ]
+            }],
+            "usage": {"input_tokens": 10, "output_tokens": 4, "total_tokens": 14}
+        })
+    }
+
+    #[test]
+    fn moonshot_search_returns_anthropic_blocks_and_billable_usage() {
+        let bytes = serde_json::to_vec(&completed_response()).unwrap();
+        let (answer, usage) =
+            encode_moonshot_response(&bytes, "kimi-alias", &mut Diagnostics::default()).unwrap();
+        let answer: Value = serde_json::from_slice(&answer).unwrap();
+        assert_eq!(answer["model"], "kimi-alias");
+        assert_eq!(answer["content"][0]["type"], "server_tool_use");
+        assert_eq!(
+            answer["content"][0]["input"]["query"],
+            "Los Angeles weather"
+        );
+        assert_eq!(answer["content"][1]["type"], "web_search_tool_result");
+        assert_eq!(
+            answer["content"][0]["id"],
+            answer["content"][1]["tool_use_id"]
+        );
+        assert_eq!(
+            answer["content"][1]["content"][0]["url"],
+            "https://weather.gov/"
+        );
+        assert_eq!(answer["content"][2]["text"], "Weather update");
+        assert_eq!(answer["usage"]["server_tool_use"]["web_search_requests"], 1);
+        assert_eq!((usage.input, usage.output, usage.web_searches), (10, 4, 1));
+
+        let mut replay: a::MessagesRequest = serde_json::from_value(json!({
+            "model": "kimi-k3", "max_tokens": 64,
+            "messages": [{"role": "assistant", "content": answer["content"]}, {
+                "role": "user", "content": "What about tomorrow?"
+            }]
+        }))
+        .unwrap();
+        assert!(moonshot_search::replay_history(&mut replay));
+        let history = serde_json::to_value(replay).unwrap();
+        assert!(
+            history["messages"][0]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("https://weather.gov/")
+        );
+    }
+
+    #[test]
+    fn moonshot_search_stream_reports_each_completion_once() {
+        let mut converter = StreamConverter::new(
+            Protocol::Anthropic,
+            Protocol::OpenAiResponses,
+            Provider::Generic,
+            "kimi-k3",
+            1,
+            Diagnostics::default(),
+        );
+        converter.searches = Some(Default::default());
+        let mut response = completed_response();
+        response["output"] = json!([]);
+        response["status"] = json!("in_progress");
+        response["usage"] = Value::Null;
+        let events = [
+            json!({"type": "response.created", "sequence_number": 0, "response": response}),
+            json!({"type": "response.output_item.done", "sequence_number": 1, "output_index": 0, "item": search_item()}),
+            json!({"type": "response.completed", "sequence_number": 2, "response": completed_response()}),
+        ];
+        let mut output = Vec::new();
+        for event in events {
+            output.extend(converter.feed(&serde_json::to_vec(&event).unwrap()));
+        }
+        output.extend(converter.finish());
+        let output = String::from_utf8(output).unwrap();
+        assert_eq!(
+            output
+                .matches("\"type\":\"web_search_tool_result\"")
+                .count(),
+            1
+        );
+        assert!(output.contains("\"type\":\"input_json_delta\""));
+        assert!(output.contains("\"web_search_requests\":1"));
+        assert_eq!(
+            (
+                converter.billed.input,
+                converter.billed.output,
+                converter.billed.web_searches
+            ),
+            (10, 4, 1)
+        );
+    }
+
+    #[test]
+    fn moonshot_search_maps_claude_tools_and_allowlist() {
+        let mut request: a::MessagesRequest = serde_json::from_value(json!({
+            "model": "kimi-alias", "max_tokens": 2000, "stream": true,
+            "messages": [{"role": "user", "content": "Los Angeles weather"}],
+            "tools": [
+                {"type": "web_search_20250305", "name": "web_search", "max_uses": 5, "allowed_domains": ["weather.gov"]},
+                {"name": "local_tool", "input_schema": {"type": "object"}}
+            ]
+        })).unwrap();
+        let search = moonshot_search::take_tool(&mut request).unwrap().unwrap();
+        let mut d = Diagnostics::default();
+        let ir = ca::decode_request(&request, Protocol::OpenAiResponses, &mut d).unwrap();
+        let mut responses =
+            cr::encode_request(&ir, "kimi-k3", Protocol::Anthropic, &mut d).unwrap();
+        moonshot_search::configure(&mut responses, search);
+        let body = serde_json::to_value(responses).unwrap();
+        assert_eq!(body["model"], "kimi-k3");
+        assert_eq!(body["stream"], true);
+        assert_eq!(body["tools"][0]["name"], "local_tool");
+        assert_eq!(
+            body["tools"][1],
+            json!({"type": "web_search", "filters": {"allowed_domains": ["weather.gov"]}})
+        );
+        assert_eq!(body["include"], json!(["web_search_call.action.sources"]));
+
+        let mut blocked = serde_json::from_value(json!({
+            "model": "kimi-k3", "max_tokens": 64, "messages": [],
+            "tools": [{"type": "web_search_20250305", "name": "web_search", "blocked_domains": ["example.org"]}]
+        })).unwrap();
+        assert!(moonshot_search::take_tool(&mut blocked).is_err());
     }
 }

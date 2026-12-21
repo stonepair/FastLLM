@@ -70,12 +70,12 @@ fn model_pairs(rec: &UpstreamRecord) -> impl Iterator<Item = (&str, &str)> {
 }
 
 /// The upstream's models against its last upstream listing.
-fn listing_view(rec: &UpstreamRecord) -> ModelListing {
+fn listing_view(st: &AppState, rec: &UpstreamRecord) -> ModelListing {
     let l = fastllm_core::listing::Listing::of(&rec.settings);
     let mut new_models = l.new_models(model_pairs(rec));
     // The newest releases first, as the model lists show them.
     new_models.sort_by(|a, b| {
-        let date = |m: &str| fastllm_core::catalog::release_date_of(m);
+        let date = |m: &str| st.model_release_date(m);
         date(b).cmp(&date(a)).then_with(|| a.cmp(b))
     });
     ModelListing {
@@ -91,6 +91,7 @@ fn listing_view(rec: &UpstreamRecord) -> ModelListing {
 /// What [`view`] adds from the request log, by upstream id.
 #[derive(Default)]
 struct Recent {
+    hourly: HashMap<i64, Vec<(i64, u64)>>,
     usage: HashMap<i64, fastllm_store::UpstreamUsage>,
     models: HashMap<i64, Vec<ModelHealth>>,
 }
@@ -109,18 +110,20 @@ fn view(
     let key_id = rec.key.as_ref().map(|k| k.id);
     let served: std::collections::HashSet<String> =
         rec.models.iter().map(|m| m.model.clone()).collect();
-    let listing = listing_view(&rec);
+    let listing = listing_view(st, &rec);
     let released = model_pairs(&rec)
         .filter_map(|(m, u)| {
-            let d = fastllm_core::catalog::release_date_of(u)
-                .or_else(|| fastllm_core::catalog::release_date_of(m))?;
-            Some((m.to_owned(), d.to_owned()))
+            let d = st
+                .model_release_date(u)
+                .or_else(|| st.model_release_date(m))?;
+            Some((m.to_owned(), d))
         })
         .collect();
     let usage = usage
         .get(&rec.id)
         .map_or_else(UpstreamUsage::default, |u| UpstreamUsage {
             requests: u.requests,
+            hourly: recent.hourly.get(&rec.id).cloned().unwrap_or_default(),
             failed: u.failed,
             avg_first_byte_ms: u.avg_first_byte_ms,
             last_used_at: Some(u.last_used_at),
@@ -222,13 +225,33 @@ async fn all(st: &AppState, include_cost_ratio: bool) -> Result<Vec<Upstream>, A
         .all(fastllm_store::Tagged::Upstream)
         .await
         .map_err(store_error)?;
-    let since = fastllm_core::clock::unix_millis() - crate::admin::USAGE_WINDOW_MS;
-    let report = st
-        .request_logs()
-        .upstream_usage_report(since)
-        .await
-        .map_err(store_error)?;
+    const HOUR_MS: i64 = 3_600_000;
+    let now = fastllm_core::clock::unix_millis();
+    let since = now - crate::admin::USAGE_WINDOW_MS;
+    let logs = st.request_logs();
+    let (report, activity) = tokio::try_join!(
+        logs.upstream_usage_report(since),
+        logs.upstream_hourly_requests(since),
+    )
+    .map_err(store_error)?;
+    let first_hour = since - since.rem_euclid(HOUR_MS);
+    let mut hourly = HashMap::new();
+    for (id, bucket, requests) in activity {
+        let points = hourly.entry(id).or_insert_with(|| {
+            (first_hour..=now)
+                .step_by(HOUR_MS as usize)
+                .map(|hour| (hour, 0))
+                .collect::<Vec<_>>()
+        });
+        if let Some(point) = usize::try_from((bucket - first_hour) / HOUR_MS)
+            .ok()
+            .and_then(|index| points.get_mut(index))
+        {
+            point.1 = requests;
+        }
+    }
     let mut recent = Recent {
+        hourly,
         usage: report
             .upstreams
             .into_iter()

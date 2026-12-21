@@ -89,8 +89,15 @@ pub(crate) async fn run(
     let id = RequestId::new();
     let headers = HeaderMap::new();
     let request_body = body(protocol, model, upstream.upstream_model(model), stream);
-    let reservation = if let (Some((payer, _)), Some(settler)) = (&billing, &st.shared_settler) {
-        crate::billing::SharedReservation::start_model_test(
+    let quote = async {
+        let Some((payer, _)) = &billing else {
+            return Ok((None, None));
+        };
+        let Some(settler) = &st.shared_settler else {
+            let _catalog = st.ready_local_catalog().await?;
+            return Ok((Some(Arc::new(st.ledger.request_pricing(model))), None));
+        };
+        let hold = crate::billing::SharedReservation::start_model_test(
             settler,
             &st.ledger,
             *payer,
@@ -107,13 +114,16 @@ pub(crate) async fn run(
                 groups: &[],
             },
         )
-        .await
-        .map(|hold| Some(crate::billing::Reservation::Shared(Box::new(hold))))
-    } else {
-        Ok(None)
-    };
-    let reservation = match reservation {
-        Ok(reservation) => reservation,
+        .await?;
+        let pricing = hold.pricing.clone();
+        Ok::<_, crate::error::RelayError>((
+            Some(pricing),
+            Some(crate::billing::Reservation::Shared(Box::new(hold))),
+        ))
+    }
+    .await;
+    let (pricing, reservation) = match quote {
+        Ok(quote) => quote,
         Err(error) => {
             return Tested {
                 model: model.to_owned(),
@@ -146,6 +156,7 @@ pub(crate) async fn run(
         sink: st.request_log_writer(),
         logged: Arc::new(AtomicBool::new(false)),
         billing,
+        pricing,
         reservation: std::sync::Mutex::new(reservation),
         session: None,
         idempotency_key_hash: None,

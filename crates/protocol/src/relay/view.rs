@@ -251,7 +251,10 @@ impl<'a> RequestView<'a> {
 
 /// A priced service tier: OpenAI's and Gemini's `service_tier`. Ordered
 /// from cheapest to dearest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
 pub enum ServiceTier {
     /// Slower, cheaper.
     Flex,

@@ -8,10 +8,13 @@
 //! the request goes through [`convert`]. [`retry`] tries the plan's
 //! attempts in turn and [`log`] records the one that answers.
 
+mod client_agent;
 mod convert;
 mod log;
+mod minimax_search;
 mod model_name;
 pub(crate) mod model_test;
+mod moonshot_search;
 pub(crate) mod oauth_cache;
 mod passthrough;
 mod retry;
@@ -205,6 +208,7 @@ async fn relay(
                 started,
                 received_at_ms,
                 id,
+                client_agent: client_agent::identify(headers),
             },
         )
         .await;
@@ -318,7 +322,13 @@ async fn relay_inner(
         return Err(RelayError::ModelNotFound(model));
     }
     let plan = st
-        .route(protocol, &model, caller.access(), session.as_ref())
+        .route(
+            protocol,
+            &model,
+            caller.access(),
+            session.as_ref(),
+            paid_tools.web_search,
+        )
         .await?;
     // Every request is billed, checked before anything is sent upstream.
     // An API key the billing snapshot does not know yet (made a moment
@@ -330,13 +340,30 @@ async fn relay_inner(
         .ok_or(RelayError::PaymentRequired(
             crate::billing::Refusal::NoAccount,
         ))?;
-    let reservation = st
+    // DeepSeek's official Messages server-side search has no per-search fee.
+    // Only waive the search price requirement if every possible retry is on
+    // that endpoint; another provider may charge for the same model alias.
+    let mut billed_tools = paid_tools;
+    if protocol == Protocol::Anthropic
+        && !plan.attempts().is_empty()
+        && st
+            .ledger
+            .model_price(&model)
+            .is_some_and(|p| p.web_search.is_none())
+        && plan
+            .attempts()
+            .iter()
+            .all(|a| a.wire == Protocol::Anthropic && a.upstream.deepseek_native_conversation())
+    {
+        billed_tools.web_search = false;
+    }
+    let (pricing, reservation) = st
         .reserve_billing(
             payer,
             crate::billing::Ask {
                 model: &model,
                 speed_tier,
-                tools: paid_tools,
+                tools: billed_tools,
                 body_bytes: if protocol == Protocol::Rerank {
                     0
                 } else {
@@ -376,6 +403,7 @@ async fn relay_inner(
         sink: st.request_log_writer(),
         logged: logged.clone(),
         billing: Some((payer, st.clone())),
+        pricing: Some(pricing),
         reservation: std::sync::Mutex::new(reservation),
         session,
         idempotency_key_hash,
@@ -419,6 +447,7 @@ pub(crate) struct Incoming<'a> {
     pub(crate) logged: Arc<std::sync::atomic::AtomicBool>,
     /// Who pays for this request, when it is billed.
     pub(crate) billing: Option<(crate::billing::Payer, Arc<AppState>)>,
+    pub(crate) pricing: Option<Arc<fastllm_core::ledger::RequestPricing>>,
     /// The billed request's reservation, handed to the log of the attempt
     /// that answers (which releases it when it charges), or released when
     /// the request ends without one.
