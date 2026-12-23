@@ -319,14 +319,14 @@ async fn check_network_recovery(direct: &str, runtime: &str) {
 #[ignore = "requires FASTLLM_TEST_POSTGRES_URL for a disposable database"]
 async fn postgres_recovers_legacy_and_versioned_dispatch_records() {
     let url = std::env::var("FASTLLM_TEST_POSTGRES_URL").unwrap();
-    check_network_recovery(&url, &url).await;
+    Box::pin(check_network_recovery(&url, &url)).await;
 }
 
 #[tokio::test]
 #[ignore = "requires FASTLLM_TEST_MYSQL_URL for a disposable database"]
 async fn mysql_recovers_legacy_and_versioned_dispatch_records() {
     let url = std::env::var("FASTLLM_TEST_MYSQL_URL").unwrap();
-    check_network_recovery(&url, &url).await;
+    Box::pin(check_network_recovery(&url, &url)).await;
 }
 
 #[tokio::test]
@@ -334,5 +334,5 @@ async fn mysql_recovers_legacy_and_versioned_dispatch_records() {
 async fn pgbouncer_recovers_legacy_and_versioned_dispatch_records() {
     let direct = std::env::var("FASTLLM_TEST_PGBOUNCER_MIGRATION_URL").unwrap();
     let runtime = std::env::var("FASTLLM_TEST_PGBOUNCER_URL").unwrap();
-    check_network_recovery(&direct, &runtime).await;
+    Box::pin(check_network_recovery(&direct, &runtime)).await;
 }

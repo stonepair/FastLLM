@@ -313,10 +313,7 @@ function Groups({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div
-          className="grid gap-3 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3"
-          {...page.frame}
-        >
+        <div className="grid gap-3 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
           {canWrite && (
             <button
               type="button"

@@ -2337,6 +2337,11 @@ export type GroupUsage = {
   cost: number
 }
 
+export type ClaudeApprovalSettings =
+  | { mode: "off" }
+  | { mode: "allow" }
+  | { mode: "model"; upstream: number; model: string }
+
 /**
  * A model's own order in a group.
  */
@@ -2446,6 +2451,8 @@ export type Group = {
    * Requests its upstreams served over the last 24 hours.
    */
   usage: GroupUsage
+  claude_approval_available: boolean
+  claude_approval: ClaudeApprovalSettings
 }
 
 /**
@@ -2633,6 +2640,10 @@ export type RequestLog = {
    * or `probe` (the gateway checking a key whose cooldown ended).
    */
   origin: "client" | "test" | "probe"
+  /**
+   * Gateway tool approval details, when recorded for this request.
+   */
+  approval?: ApprovalSummary
 }
 
 export type RequestOriginalCharge = {
@@ -2640,6 +2651,15 @@ export type RequestOriginalCharge = {
   amount_micros: number
   units_per_usd_micros: number
   fx_rate_date: string
+}
+
+export type ApprovalVerdict = "allow" | "deny" | "unavailable"
+
+export type ApprovalTool = { name: string; verdict: ApprovalVerdict }
+
+export type ApprovalSummary = {
+  model: string | null
+  tools: Array<ApprovalTool>
 }
 
 /**
@@ -3279,6 +3299,47 @@ export type ModelPrice = {
    */
   max_output_tokens?: number
 }
+
+export type ModelPriceTable = {
+  rows: Array<ModelPriceTableRow>
+  /**
+   * Client model names with no gateway rate configured.
+   */
+  without_gateway_price: Array<string>
+}
+
+export type ModelPriceTableRow = {
+  model: string
+  upstream_ids: Array<number>
+  release_date: string | null
+  context_tokens: number | null
+  rates: ModelPriceRates
+}
+
+export type ModelPriceRates =
+  | { kind: "gateway"; price: ModelPrice }
+  | { kind: "reference"; supplier: string; quote: SupplierModelQuote }
+  | { kind: "missing"; unmatched: boolean; state?: SupplierModelState }
+
+export type SupplierModelState = "retired" | "closed_to_new_calls"
+
+export type SupplierModelQuote = {
+  model: string
+  release_date?: string
+  source_model?: string
+  context_tokens?: number
+  capabilities: Array<string>
+  rates: Array<SupplierQuoteRate>
+}
+
+export type SupplierQuoteRate = {
+  kind: string
+  conditions: Record<string, string | number | boolean | string[] | null>
+} & (
+  { currency: QuoteCurrency; amount: string; unit: string } | { text: string }
+)
+
+export type QuoteCurrency = "USD" | "CNY"
 
 /**
  * Where a model's price comes from.

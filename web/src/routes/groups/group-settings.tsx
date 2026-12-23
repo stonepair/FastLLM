@@ -1,6 +1,6 @@
 /**
  * Editing a group from its page: who may use it, in a tab, each change
- * saved at once; its name and price, in a dialog from the header. The
+ * saved at once; its name, price and Claude Code approval in a dialog from the header. The
  * upstreams and their order are changed on the overview, also saved at
  * once. A new group is made with the whole form at
  * `/groups/new` instead.
@@ -17,9 +17,14 @@ import { z } from "zod"
 
 import { apiKeysQuery } from "@/api/api-keys"
 import { usersQuery } from "@/api/accounts"
-import { updateGroup } from "@/api/groups"
+import { updateClaudeApproval, updateGroup } from "@/api/groups"
 import { orgsQuery } from "@/api/orgs"
-import type { ApiKey, Group } from "@/api/types"
+import type {
+  ApiKey,
+  ClaudeApprovalSettings,
+  Group,
+  Upstream,
+} from "@/api/types"
 import { useCanWrite } from "@/app/can"
 import {
   AlertDialog,
@@ -55,6 +60,13 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -82,30 +94,70 @@ const basicsSchema = z.object({
 type Basics = z.infer<typeof basicsSchema>
 
 /**
- * The group's name, description and multiplier, in a dialog opened from
- * the page's header. The form starts from the group each time it opens;
- * saving closes it.
+ * Group settings opened from the page header. Each form starts from the
+ * saved group when the dialog opens.
  */
-export function BasicsDialog({
+export function GroupSettingsDialog({
   group,
+  upstreams,
   open,
   onOpenChange,
 }: {
   group: Group
+  upstreams: Upstream[]
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
+  const showApproval =
+    group.claude_approval_available || group.claude_approval.mode !== "off"
+  const close = () => onOpenChange(false)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t("groupSettings.basicsTitle")}</DialogTitle>
-          <DialogDescription>{t("groupSettings.basicsHint")}</DialogDescription>
+          <DialogTitle>{t("groupSettings.title")}</DialogTitle>
+          <DialogDescription className={showApproval ? "sr-only" : undefined}>
+            {t(
+              showApproval
+                ? "groupSettings.dialogHint"
+                : "groupSettings.basicsHint"
+            )}
+          </DialogDescription>
         </DialogHeader>
-        {open && (
-          <BasicsForm group={group} onDone={() => onOpenChange(false)} />
-        )}
+        {open &&
+          (showApproval ? (
+            <Tabs defaultValue="basics" className="gap-4">
+              <TabsList variant="line" aria-label={t("groupSettings.title")}>
+                <TabsTrigger value="basics">
+                  {t("groupSettings.basicsTitle")}
+                </TabsTrigger>
+                <TabsTrigger value="approval">
+                  {t("claudeApproval.title")}
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent
+                value="basics"
+                forceMount
+                className="data-[state=inactive]:hidden"
+              >
+                <BasicsForm group={group} onDone={close} />
+              </TabsContent>
+              <TabsContent
+                value="approval"
+                forceMount
+                className="data-[state=inactive]:hidden"
+              >
+                <ClaudeApprovalForm
+                  group={group}
+                  upstreams={upstreams}
+                  onDone={close}
+                />
+              </TabsContent>
+            </Tabs>
+          ) : (
+            <BasicsForm group={group} onDone={close} />
+          ))}
       </DialogContent>
     </Dialog>
   )
@@ -513,5 +565,163 @@ export function AccessTab({ group: g }: { group: Group }) {
         </AlertDialogContent>
       </AlertDialog>
     </Card>
+  )
+}
+
+function ClaudeApprovalForm({
+  group,
+  upstreams,
+  onDone,
+}: {
+  group: Group
+  upstreams: Upstream[]
+  onDone: () => void
+}) {
+  const { t } = useTranslation()
+  const canWrite = useCanWrite("upstreams")
+  const saved = group.claude_approval
+  const [mode, setMode] = useState(saved.mode)
+  const [target, setTarget] = useState(
+    saved.mode === "model" ? JSON.stringify([saved.upstream, saved.model]) : ""
+  )
+  const choices = upstreams
+    .filter(
+      (upstream) =>
+        upstream.enabled &&
+        upstream.key &&
+        upstream.protocol !== "openai_embeddings" &&
+        upstream.protocol !== "rerank"
+    )
+    .flatMap((upstream) =>
+      upstream.models
+        .filter((model) => !group.disabled_models.includes(model.model))
+        .map((model) => ({
+          id: JSON.stringify([upstream.id, model.model]),
+          upstream: upstream.id,
+          model: model.model,
+          label: `${upstream.name} · ${model.model}`,
+        }))
+    )
+  const selected = choices.find((choice) => choice.id === target)
+  const edit = useMutation({
+    mutationFn: (settings: ClaudeApprovalSettings) =>
+      updateClaudeApproval(group.id, settings),
+    onSuccess: () => {
+      toast.success(t("groups.saved", { name: group.name }))
+      onDone()
+    },
+  })
+  const save = () => {
+    if (mode !== "model") {
+      edit.mutate({ mode })
+    } else if (selected) {
+      edit.mutate({ mode, upstream: selected.upstream, model: selected.model })
+    }
+  }
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (canWrite) save()
+      }}
+    >
+      <p className="text-sm text-muted-foreground">
+        {t(
+          group.claude_approval_available
+            ? "claudeApproval.description"
+            : "claudeApproval.unavailable"
+        )}
+      </p>
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="claude-approval-mode">
+            {t("claudeApproval.mode")}
+          </FieldLabel>
+          <Select
+            value={mode}
+            onValueChange={(value) => setMode(value as typeof mode)}
+            disabled={!canWrite || edit.isPending}
+          >
+            <SelectTrigger id="claude-approval-mode">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="off">{t("claudeApproval.off")}</SelectItem>
+              <SelectItem
+                value="allow"
+                disabled={!group.claude_approval_available}
+              >
+                {t("claudeApproval.allow")}
+              </SelectItem>
+              <SelectItem
+                value="model"
+                disabled={!group.claude_approval_available}
+              >
+                {t("claudeApproval.model")}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          {mode === "allow" && (
+            <FieldDescription>{t("claudeApproval.allowHint")}</FieldDescription>
+          )}
+        </Field>
+        {mode === "model" && (
+          <Field>
+            <FieldLabel htmlFor="claude-approval-target">
+              {t("claudeApproval.target")}
+            </FieldLabel>
+            <Select
+              value={target}
+              onValueChange={setTarget}
+              disabled={
+                !canWrite || edit.isPending || !group.claude_approval_available
+              }
+            >
+              <SelectTrigger id="claude-approval-target">
+                <SelectValue placeholder={t("claudeApproval.selectTarget")} />
+              </SelectTrigger>
+              <SelectContent>
+                {choices.map((choice) => (
+                  <SelectItem key={choice.id} value={choice.id}>
+                    {choice.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FieldDescription>{t("claudeApproval.modelHint")}</FieldDescription>
+          </Field>
+        )}
+        {mode !== "off" && group.claude_approval_available && (
+          <FieldDescription>
+            {t("claudeApproval.groupHeader", { group: group.sid })}
+          </FieldDescription>
+        )}
+      </FieldGroup>
+      {edit.error && <FieldError>{errorText(t, edit.error)}</FieldError>}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          {t("common.cancel")}
+        </Button>
+        {canWrite && (
+          <Button
+            type="submit"
+            disabled={
+              edit.isPending ||
+              (mode !== "off" && !group.claude_approval_available) ||
+              (mode === "model" && !selected) ||
+              (mode === saved.mode &&
+                (mode !== "model" ||
+                  (saved.mode === "model" &&
+                    saved.upstream === selected?.upstream &&
+                    saved.model === selected?.model)))
+            }
+          >
+            {edit.isPending && <Spinner data-icon="inline-start" />}
+            {t("common.save")}
+          </Button>
+        )}
+      </DialogFooter>
+    </form>
   )
 }

@@ -11,6 +11,8 @@ use super::sse::StreamEnd;
 use super::{Incoming, RequestId};
 use crate::state::{AppState, Attempt};
 
+const CLAUDE_REVIEW_AGENT: &str = "claudeApproval";
+
 /// Per-request access log: one line in the tracing log and one row in
 /// the database (through [`crate::log_writer`]). Billing will hook in
 /// here. Finished exactly once, when the response is done.
@@ -64,6 +66,7 @@ pub(crate) struct RequestLog {
     /// dropped unsettled (given back) otherwise.
     pub(super) admission: Option<crate::rate_limit::Admission>,
     request_id: RequestId,
+    approval_id: Option<String>,
     metrics: Arc<crate::metrics::Metrics>,
     /// The model as a metrics label: the client's name when some upstream
     /// serves it (it was routed, so one does), bounded either way.
@@ -97,7 +100,12 @@ impl RequestLog {
             cost_micro_usd: None,
             usage_estimated: false,
         });
-        let row = self.failure_row(status, self.billing.as_ref().map(|_| 0));
+        let cost = self
+            .billing
+            .as_ref()
+            .filter(|_| req.claude_review_deadline.is_none())
+            .map(|_| 0);
+        let row = self.failure_row(status, cost);
         let reservation = self.reservation.take().or_else(|| req.take_reservation());
         let task = if let Some(crate::billing::Reservation::Shared(hold)) = reservation {
             self.mark_logged();
@@ -155,6 +163,7 @@ impl RequestLog {
             service_tier: None,
             usage_estimated: false,
             request_id: Some(self.request_id.as_str().to_owned()),
+            approval_id: self.approval_id.clone(),
             origin: self.origin,
         }
     }
@@ -183,7 +192,11 @@ impl RequestLog {
             protocol: req.protocol,
             upstream_protocol: attempt.wire,
             model: req.model.clone(),
-            client_agent: super::client_agent::identify(req.headers),
+            client_agent: if req.claude_review_deadline.is_some() {
+                Some(CLAUDE_REVIEW_AGENT.into())
+            } else {
+                super::client_agent::identify(req.headers)
+            },
             api_key_id: req.api_key_id,
             stream: req.stream,
             hops: req.hops,
@@ -214,6 +227,7 @@ impl RequestLog {
             response_bytes: 0,
             admission: None,
             request_id: req.id.clone(),
+            approval_id: req.approval_id.clone(),
             metrics: req.metrics.clone(),
             metric_model: req.model.as_str().into(),
             origin: req.origin,
@@ -258,7 +272,10 @@ impl RequestLog {
     ) -> Option<super::sse::Finalization> {
         let elapsed_ms = millis(self.started.elapsed());
         let succeeded = (200..300).contains(&self.status);
-        let counted = succeeded && (self.billing.is_some() || self.admission.is_some());
+        let approval = self.client_agent.as_deref() == Some(CLAUDE_REVIEW_AGENT);
+        let approval_usage_missing = approval && succeeded && !usage.has_tokens();
+        let counted =
+            !approval && succeeded && (self.billing.is_some() || self.admission.is_some());
         let output_bytes = if self.protocol.is_non_conversation() {
             0
         } else {
@@ -278,7 +295,7 @@ impl RequestLog {
             a.settle(usage.total_input() - usage.cache_read + usage.total_output())
         });
         let (cost, billed, upstream_cost) = match &self.billing {
-            Some((payer, st)) if succeeded => {
+            Some((payer, st)) if succeeded && !approval_usage_missing => {
                 let pricing = self.pricing.as_ref().and_then(|pricing| {
                     pricing.settle(
                         payer.user,
@@ -306,9 +323,17 @@ impl RequestLog {
             }
             // Billed caller, but the upstream answered with an error:
             // nothing is charged, and the row says so.
-            Some(_) => (Some(0), None, None),
+            Some(_) if !approval_usage_missing => (Some(0), None, None),
+            Some(_) => (None, None, None),
             None => (None, None, None),
         };
+        if approval_usage_missing {
+            tracing::warn!(
+                request_id = self.request_id.as_str(),
+                model = self.model,
+                "approval upstream omitted token usage"
+            );
+        }
         let original_charge = billed.and_then(|tier| {
             let (payer, _) = self.billing.as_ref()?;
             let (amount, cny_per_usd_micros, fx_rate_date) =
@@ -425,6 +450,7 @@ impl RequestLog {
             service_tier: billed.map(|b| b.as_str().to_owned()),
             usage_estimated: estimated,
             request_id: Some(self.request_id.as_str().to_owned()),
+            approval_id: self.approval_id.clone(),
             origin: self.origin,
         };
         if let Some(crate::billing::Reservation::Shared(hold)) = self.reservation.take() {
@@ -552,6 +578,7 @@ pub(crate) async fn log_gateway_error(
         service_tier: None,
         usage_estimated: false,
         request_id: Some(id.as_str().to_owned()),
+        approval_id: None,
         origin: fastllm_store::Origin::Client,
     });
     let _ = super::sse::wait_for_finalization(task).await;

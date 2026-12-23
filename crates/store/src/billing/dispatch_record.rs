@@ -63,6 +63,8 @@ struct LogV1 {
     service_tier: Option<String>,
     usage_estimated: bool,
     request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    approval_id: Option<String>,
     #[serde(with = "OriginV1")]
     origin: Origin,
 }

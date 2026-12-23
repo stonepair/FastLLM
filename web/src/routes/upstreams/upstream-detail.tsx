@@ -410,13 +410,7 @@ function Routing({
         )
       )
     : mine
-  const page = usePages(
-    shown,
-    "upstream-groups",
-    undefined,
-    query,
-    GROUP_PAGE_SIZES
-  )
+  const page = usePages(shown, "upstream-groups", undefined, GROUP_PAGE_SIZES)
   return (
     <Card>
       <CardHeader>
@@ -457,10 +451,7 @@ function Routing({
                 />
               </div>
             )}
-            <div
-              className="grid gap-3 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3"
-              {...page.frame}
-            >
+            <div className="grid gap-3 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
               {canWrite && (
                 <button
                   type="button"

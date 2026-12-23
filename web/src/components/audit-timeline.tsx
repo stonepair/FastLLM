@@ -180,16 +180,14 @@ export function PagedAuditHistory({
   })
   return (
     <div className="flex flex-col gap-4">
-      <div {...page.frame}>
-        <AuditHistory
-          query={{
-            data: history.data ? page.rows : undefined,
-            error: history.error,
-            refetch: history.refetch,
-          }}
-          fields={fields}
-        />
-      </div>
+      <AuditHistory
+        query={{
+          data: history.data ? page.rows : undefined,
+          error: history.error,
+          refetch: history.refetch,
+        }}
+        fields={fields}
+      />
       <Pager pages={page} />
     </div>
   )

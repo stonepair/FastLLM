@@ -267,7 +267,7 @@ export function AccountsPage({
               />
             )}
           </div>
-          <div className="rounded-md border bg-card" {...page.frame}>
+          <div className="rounded-md border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>

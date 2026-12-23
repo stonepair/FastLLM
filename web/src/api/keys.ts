@@ -97,6 +97,7 @@ export const keys = {
     group: (id: number) => ["subscriptions", id],
   },
   prices: ["prices"],
+  priceSources: ["price-sources"],
   usage: (hours: number) => ["usage", hours],
   dailyUsage: (days: number) => ["usage", "daily", days],
   logs: (filters: object) => ["logs", "list", filters],
@@ -130,6 +131,11 @@ export const keys = {
     orgTeams: (id: number) => ["portal", "orgs", id, "teams"],
     orgAdmins: (id: number) => ["portal", "orgs", id, "admins"],
   },
+} as const
+
+export const modelPriceKeys = {
+  group: [...keys.groups.all, "model-prices"],
+  upstream: [...keys.upstreams.all, "model-prices"],
 } as const
 
 /**

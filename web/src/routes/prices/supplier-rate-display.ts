@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next"
+import type { SupplierQuoteRate } from "@/api/types"
 
 export const quoteColumns = [
   "input",
@@ -8,12 +9,7 @@ export const quoteColumns = [
   "extras",
 ] as const
 export type QuoteColumn = (typeof quoteColumns)[number]
-export type QuoteRate = {
-  kind: string
-  conditions: Record<string, string | number | boolean | string[] | null>
-} & (
-  { currency: "USD" | "CNY"; amount: string; unit: string } | { text: string }
-)
+export type QuoteRate = SupplierQuoteRate
 
 export function quoteColumn(kind: string): QuoteColumn {
   if (/^cacheWrite\d+[mh]$/.test(kind)) return "cacheWrite"
@@ -96,6 +92,8 @@ export function displayPublishedText(
       return t("prices.supplierQuotes.halfStandardRate")
     case "Free":
       return t("prices.supplierQuotes.freeRate")
+    case "Free trial only":
+      return t("prices.supplierQuotes.freeTrialOnly")
     case "No separate price published":
       return t("prices.supplierQuotes.unpublishedRate")
     case "Limited-time Free":
@@ -142,7 +140,8 @@ export function extraGroup(rate: QuoteRate): ExtraGroup {
   if (/websearch|search|grounding/i.test(text)) return "search"
   if (/imag(e|en)|caption|try.on/i.test(text)) return "image"
   if (/video/i.test(text)) return "video"
-  if (/speech|audio|transcri|realtime|clientMessage/i.test(text)) return "audio"
+  if (/speech|audio|transcri|realtime|clientMessage|voiceClone/i.test(text))
+    return "audio"
   if (/reasoning/i.test(text)) return "reasoning"
   if (/request|interpreter|session/i.test(text)) return "request"
   return "other"
@@ -162,7 +161,7 @@ function meterOf({ usage, meter }: QuoteRate["conditions"]) {
 
 const cacheWriteModality = /^(\d+[mh])\s+(batch\s+)?(?:cache\s+)?write\b/i
 
-export function cacheWriteDuration(rate: QuoteRate) {
+function cacheWriteDuration(rate: QuoteRate) {
   if (quoteColumn(rate.kind) !== "cacheWrite") return
   const duration = rate.kind.match(/^cacheWrite(\d+[mh])$/)?.[1]
   if (duration) return duration
@@ -397,11 +396,13 @@ export function primaryRate(
   entries: { rate: QuoteRate; condition: string }[],
   column: QuoteColumn
 ) {
-  const standard = entries.filter(
+  const numeric = entries.filter(({ rate }) => "amount" in rate)
+  const candidates = numeric.length > 0 ? numeric : entries
+  const standard = candidates.filter(
     ({ rate, condition }) => rate.kind === column && !condition
   )
   if (standard.length === 1) return standard[0]
-  const initialContextBand = entries.filter(
+  const initialContextBand = candidates.filter(
     ({ rate }) =>
       rate.kind === column &&
       (rate.conditions.min_tokens == null ||
@@ -412,38 +413,13 @@ export function primaryRate(
       )
   )
   if (initialContextBand.length === 1) return initialContextBand[0]
-  if (entries.length === 1) return entries[0]
-  const amounts = new Set(
-    entries.map(({ rate }) =>
-      "text" in rate
-        ? rate.text
-        : `${rate.currency} ${rate.amount} / ${rate.unit}`
+  if (candidates.length === 1) return candidates[0]
+  if (column === "cacheWrite") {
+    const shortCache = candidates.filter(
+      ({ rate }) => cacheWriteDuration(rate) === "5m"
     )
-  )
-  return amounts.size === 1 ? entries[0] : undefined
-}
-
-export function comparableRateRange(rates: QuoteRate[]) {
-  const first = rates[0]
-  if (!first || "text" in first) return
-  let min = Number(first.amount)
-  let max = min
-  for (const rate of rates) {
-    if (
-      "text" in rate ||
-      rate.unit !== first.unit ||
-      rate.currency !== first.currency
-    )
-      return
-    const amount = Number(rate.amount)
-    if (!Number.isFinite(amount)) return
-    min = Math.min(min, amount)
-    max = Math.max(max, amount)
+    if (shortCache.length === 1) return shortCache[0]
   }
-  return {
-    min,
-    max,
-    unit: first.unit,
-    ...(first.currency === "CNY" ? { currency: first.currency } : {}),
-  }
+  // Keep the supplier's published order when there is no unique main rate.
+  return candidates[0]
 }

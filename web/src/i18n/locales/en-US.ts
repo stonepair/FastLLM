@@ -340,6 +340,8 @@ const enUS: Messages = {
     modelPriceHint:
       "These are base prices. Billing applies the matching group’s multiplier.",
     modelStatus: "Status",
+    unknownReleaseDate: "Release date unknown",
+    unknownContext: "Context unknown",
     modelTest: "Test",
     modelActions: "Actions for {{model}}",
     sentAs: "Upstream name {{model}}",
@@ -350,11 +352,13 @@ const enUS: Messages = {
   groupModels: {
     help: "How prices and availability are worked out",
     helpPrice:
-      "Shows matching model prices multiplied by the group rate. The Prices page lists the gateway's model prices.",
-    unpriced: "{{count}} models have no price",
+      "The group multiplier applies to gateway rates. Published supplier rates are the same as on the upstream page.",
+    unpriced: "{{count}} models have no gateway price",
     unpricedHint: "Billed API keys are refused these models:",
     unpricedRow: "No price: billed API keys are refused it",
-    noPrice: "No price",
+    noPrice: "No quote available",
+    supplierRetired: "Retired by supplier",
+    supplierClosedToNewCalls: "Closed to new calls",
     setPrices: "Set prices",
     emptyTitle: "No models yet",
     emptyDescription:
@@ -585,7 +589,28 @@ const enUS: Messages = {
       groupsRequired: "Pick at least one group",
     },
   },
+  claudeApproval: {
+    logLabel: "Claude Code tool approval",
+    title: "Claude Code auto approvals",
+    description:
+      "Configure server-side tool approvals for this group's Claude Code auto mode requests.",
+    unavailable:
+      "This group has no available Anthropic Messages upstream. Approvals are inactive and you can turn off the saved mode.",
+    mode: "Approval mode",
+    off: "Off",
+    allow: "Always approve",
+    model: "Model review",
+    allowHint:
+      "Unconditionally approves tool calls Claude Code submits for review.",
+    target: "Approval upstream and model",
+    selectTarget: "Select a model in this group",
+    modelHint:
+      "The caller pays for model usage. A failed review gives no approval.",
+    groupHeader: "Multi-group API keys must send x-fastllm-group: {{group}}.",
+  },
   groupSettings: {
+    title: "Group settings",
+    dialogHint: "Edit the group name, price multiplier, and Claude Code approvals",
     grantPersonal: "Accounts",
     grantTeams: "Teams",
     grantOrgs: "Organizations",
@@ -1976,6 +2001,7 @@ const enUS: Messages = {
     supplierQuotes: {
       halfStandardRate: "50% of standard API rates",
       freeRate: "Free",
+      freeTrialOnly: "Free trial only",
       unpublishedRate: "No separate price published",
       limitedFreeRate: "Free for a limited time",
       rate: "Rate",
@@ -2199,6 +2225,16 @@ const enUS: Messages = {
     allAccounts: "All accounts",
     byPlatform: "The team's API key",
     statusDetails: "Details for status {{status}}",
+    approval: {
+      label: "Approval",
+      open: "Click to view approval details",
+      details: "Approval details",
+      model: "Approval model",
+      tool: "Tool call",
+      unknownCost: "Unknown",
+      noVerdicts: "This log has no per-tool verdicts.",
+      verdict: { allow: "Allowed", deny: "Denied", unavailable: "Unavailable" },
+    },
     mode: { sync: "sync", stream: "stream" },
     webSearch: "WebSearch x {{count}}",
     webSearchHint:

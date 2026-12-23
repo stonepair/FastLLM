@@ -227,6 +227,7 @@ mod tests {
             upstream_cost: None,
             upstream_cost_ratio_ppm: None,
             original_charge: None,
+            approval_id: None,
             service_tier: None,
             usage_estimated: false,
             request_id: None,

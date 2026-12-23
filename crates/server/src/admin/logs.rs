@@ -89,6 +89,10 @@ pub(crate) struct RequestLog {
     /// or `probe` (the gateway checking a key whose cooldown ended).
     #[cfg_attr(feature = "ts", ts(type = "\"client\" | \"test\" | \"probe\""))]
     origin: &'static str,
+    /// Gateway tool approval details, when recorded for this request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    approval: Option<crate::relay::ApprovalSummary>,
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -142,6 +146,7 @@ impl From<RequestLogRecord> for RequestLog {
             usage_estimated: r.usage_estimated,
             request_id: r.request_id,
             origin: r.origin.as_str(),
+            approval: None,
         }
     }
 }
@@ -291,6 +296,17 @@ pub(super) async fn list(
     let p = params(q.as_deref());
     let query = scoped(query_of(&p)?, LogScope::All);
     let rows = st.request_logs().list(&query).await.map_err(store_error)?;
+    let ids: Vec<_> = rows
+        .iter()
+        .filter_map(|row| row.approval_id.as_deref())
+        .collect();
+    let approvals = match st.spend_logs().approval_summaries(&ids).await {
+        Ok(approvals) => approvals,
+        Err(error) => {
+            tracing::warn!(%error, "loading request log approval details failed");
+            Default::default()
+        }
+    };
     let show_upstream_cost = who.require_owner().is_ok();
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
@@ -299,7 +315,13 @@ pub(super) async fn list(
                 .map(|r| {
                     let upstream_cost = r.upstream_cost;
                     let ratio = r.upstream_cost_ratio_ppm;
+                    let approval = r
+                        .approval_id
+                        .as_ref()
+                        .and_then(|id| approvals.get(id))
+                        .and_then(|payload| serde_json::from_str(payload).ok());
                     let mut row = RequestLog::from(r);
+                    row.approval = approval;
                     if show_upstream_cost {
                         row.upstream_cost = upstream_cost;
                         row.upstream_cost_ratio_ppm = ratio;

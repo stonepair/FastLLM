@@ -74,9 +74,9 @@ pub use error::StoreError;
 pub use fastllm_core::tags::{Tag, Totals};
 pub use gateway::GatewayStore;
 pub use groups::{
-    Assignment as GroupAssignment, DEFAULT_PLACE, GroupInUse, GroupRecord, GroupRef, Groups,
-    Member as GroupMember, ModelOrder, OrgAssignment as GroupOrgAssignment, Place, RoutingGroups,
-    Visibility as GroupVisibility,
+    Assignment as GroupAssignment, ClaudeApproval, DEFAULT_PLACE, GroupInUse, GroupRecord,
+    GroupRef, Groups, Member as GroupMember, ModelOrder, OrgAssignment as GroupOrgAssignment,
+    Place, RoutingGroups, Visibility as GroupVisibility,
 };
 pub use invites::{CreatedInvite, InviteRecord, Invites, NewInvite};
 pub use members::{

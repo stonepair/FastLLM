@@ -2749,3 +2749,15 @@ ALTER TABLE request_logs ADD COLUMN client_agent TEXT;
 
 -- fastllm-migration: 0091_request_log_currency.sql
 ALTER TABLE request_logs ADD COLUMN original_charge TEXT;
+
+-- fastllm-migration: 0092_group_settings.sql
+ALTER TABLE "groups" ADD COLUMN settings TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(settings) AND json_type(settings) = 'object');
+
+-- fastllm-migration: 0093_request_log_approvals.sql
+ALTER TABLE request_logs ADD COLUMN approval_id TEXT;
+CREATE TABLE request_log_approvals (
+    id VARCHAR(36) PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    summary TEXT NOT NULL
+);
+CREATE INDEX request_log_approvals_by_created ON request_log_approvals (created_at, id);

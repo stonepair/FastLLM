@@ -4,6 +4,7 @@
 //! takes many at once, in one transaction); reads serve the admin API.
 //! The usage reports over them are in [`usage`].
 
+mod approvals;
 mod backfill;
 pub(crate) mod capacity;
 mod clickhouse;
@@ -176,6 +177,9 @@ pub struct RequestLogRecord {
     /// requests refused before one was given.
     pub request_id: Option<String>,
     pub origin: Origin,
+    /// Gateway-generated correlation id for local tool approval.
+    #[serde(default)]
+    pub approval_id: Option<String>,
 }
 
 /// Which rows [`RequestLogs::list`] returns: newest first, optionally
@@ -247,7 +251,7 @@ pub(crate) const LOG_COLUMNS: &str = "created_at, api_key_id, upstream_id, upstr
     cache_write_tokens, cache_write_long_tokens, output_tokens, reasoning_tokens, \
     audio_input_tokens, audio_output_tokens, web_searches, web_fetches, client_web_fetches, client_agent, \
     user_id, member_id, cost, service_tier, usage_estimated, request_id, origin, \
-    project_id, org_id, upstream_cost, upstream_cost_ratio_ppm, original_charge";
+    project_id, org_id, upstream_cost, upstream_cost_ratio_ppm, original_charge, approval_id";
 
 // Keep the column sequence and unit conversions shared across drivers.
 macro_rules! write_log_rows {
@@ -326,7 +330,8 @@ macro_rules! write_log_rows {
                     .push_bind(r.org_id)
                     .push_bind(r.upstream_cost)
                     .push_bind(r.upstream_cost_ratio_ppm)
-                    .push_bind(&r.original_charge);
+                    .push_bind(&r.original_charge)
+                    .push_bind(&r.approval_id);
                 if $has_operation {
                     b.push_bind(operation);
                 }
@@ -753,6 +758,7 @@ where
         service_tier: r.try_get("service_tier")?,
         usage_estimated: r.try_get("usage_estimated")?,
         request_id: r.try_get("request_id")?,
+        approval_id: r.try_get("approval_id")?,
         origin: Origin::from_name(r.try_get("origin")?),
     })
 }
@@ -809,11 +815,38 @@ pub(super) mod tests {
             upstream_cost: None,
             upstream_cost_ratio_ppm: None,
             original_charge: None,
+            approval_id: None,
             service_tier: Some("priority".into()),
             usage_estimated: false,
             request_id: None,
             origin: Origin::Client,
         }
+    }
+
+    #[tokio::test]
+    async fn approval_summary_is_correlated_and_pruned_by_request_age() {
+        let logs = logs().await;
+        logs.record_approval("first", 10, "old").await.unwrap();
+        logs.record_approval("second", 20, "current").await.unwrap();
+        logs.insert(&[RequestLogRecord {
+            approval_id: Some("second".into()),
+            ..row(20, None, "tool-model")
+        }])
+        .await
+        .unwrap();
+        let rows = logs
+            .list(&LogQuery {
+                limit: 1,
+                ..LogQuery::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(rows[0].approval_id.as_deref(), Some("second"));
+        assert_eq!(logs.prune_approval_summaries(20, 10).await.unwrap(), 1);
+        assert_eq!(
+            logs.approval_summaries(&["first", "second"]).await.unwrap(),
+            [("second".to_owned(), "current".to_owned())].into()
+        );
     }
 
     #[tokio::test]

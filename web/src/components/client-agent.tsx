@@ -9,6 +9,7 @@ import cursor from "@lobehub/icons-static-svg/icons/cursor.svg?url"
 import cline from "@lobehub/icons-static-svg/icons/cline.svg?url"
 import roocode from "@lobehub/icons-static-svg/icons/roocode.svg?url"
 import windsurf from "@lobehub/icons-static-svg/icons/windsurf.svg?url"
+import fastllm from "@/assets/brand/fastllm-mark.svg?url"
 import geminiCli from "@/assets/vendors/gemini-cli.svg?url"
 
 export const CLIENT_LOGOS = {
@@ -48,7 +49,21 @@ const MONO = new Set([
   "windsurf",
 ])
 
-export function ClientAgent({ agent }: { agent: string | null }) {
+export function ClientAgent({
+  agent,
+  system,
+}: {
+  agent: string | null
+  system: boolean
+}) {
+  if (system) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm whitespace-nowrap">
+        <img src={fastllm} alt="" className="size-4 shrink-0 object-contain" />
+        FastLLM
+      </span>
+    )
+  }
   if (!agent) return <span className="text-muted-foreground">—</span>
   const [name, version] = agent.split("/", 2)
   if (!Object.hasOwn(CLIENT_LOGOS, name))

@@ -140,7 +140,7 @@ export function MembersPage() {
               {t("members.readOnly")}
             </p>
           )}
-          <div className="rounded-md border bg-card" {...page.frame}>
+          <div className="rounded-md border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>

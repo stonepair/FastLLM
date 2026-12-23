@@ -8,7 +8,7 @@
 import { queryOptions } from "@tanstack/react-query"
 
 import { api } from "./client"
-import { changes, keys } from "./keys"
+import { changes, keys, modelPriceKeys } from "./keys"
 import type { SettingView, Settings } from "./types"
 
 export type SettingsLevel = "platform" | "account" | "me"
@@ -54,7 +54,15 @@ export const updateSettings = (
   changes(
     api<Settings>(PATH[level], { method: "PATCH", body }),
     keys.settings(level),
-    ...(level === "platform" ? [keys.info, keys.setup, keys.prices] : [])
+    ...(level === "platform"
+      ? [
+          keys.info,
+          keys.setup,
+          keys.prices,
+          modelPriceKeys.group,
+          modelPriceKeys.upstream,
+        ]
+      : [])
   )
 
 /** The value of `key` in `s`, or `fallback` while it loads. */

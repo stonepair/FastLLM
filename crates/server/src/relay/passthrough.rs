@@ -105,7 +105,7 @@ pub(super) async fn passthrough_response(
             }),
         )
         .minimax_search_meter(minimax_search)
-        .finish_at_terminal(settlement.is_enabled());
+        .finish_at_terminal(settlement.is_enabled() || req.claude_safeguards);
         match rename {
             Some(r) => settlement.body(RenameEvents::new(tap, r)),
             None => settlement.body(tap),

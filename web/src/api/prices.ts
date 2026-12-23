@@ -3,11 +3,12 @@
 import { queryOptions } from "@tanstack/react-query"
 
 import { api } from "./client"
-import { changes, keys } from "./keys"
+import { changes, keys, modelPriceKeys } from "./keys"
 import type {
   DailyUsageReport,
   CatalogUpdate,
   ModelPrice,
+  ModelPriceTable,
   ModelUsageView,
   PriceCatalog,
 } from "./types"
@@ -17,6 +18,22 @@ export const pricesQuery = queryOptions({
   queryFn: ({ signal }) => api<ModelPrice[]>("/prices", { signal }),
 })
 
+export const modelPriceTableQuery = (
+  scope: keyof typeof modelPriceKeys,
+  id: number
+) =>
+  queryOptions({
+    queryKey: [...modelPriceKeys[scope], id],
+    queryFn: ({ signal }) =>
+      api<ModelPriceTable>(`/${scope}s/${id}/model-prices`, { signal }),
+  })
+
+const effectivePriceKeys = [
+  keys.prices,
+  modelPriceKeys.group,
+  modelPriceKeys.upstream,
+] as const
+
 /** The current official catalog and its previous revision. */
 export const priceCatalogQuery = queryOptions({
   queryKey: [...keys.prices, "catalog"],
@@ -24,7 +41,12 @@ export const priceCatalogQuery = queryOptions({
 })
 
 export const checkPriceCatalog = () =>
-  api<CatalogUpdate | null>("/price-catalog/check", { method: "POST" })
+  changes(
+    api<CatalogUpdate | null>("/price-catalog/check", { method: "POST" }),
+    keys.priceSources,
+    modelPriceKeys.group,
+    modelPriceKeys.upstream
+  )
 
 export const applyPriceCatalog = ({ generation, version }: CatalogUpdate) =>
   changes(
@@ -32,7 +54,8 @@ export const applyPriceCatalog = ({ generation, version }: CatalogUpdate) =>
       method: "POST",
       body: { generation, version },
     }),
-    keys.prices
+    ...effectivePriceKeys,
+    keys.priceSources
   )
 
 export const rollbackPriceCatalog = (generation: number) =>
@@ -41,17 +64,21 @@ export const rollbackPriceCatalog = (generation: number) =>
       method: "POST",
       body: { generation },
     }),
-    keys.prices
+    ...effectivePriceKeys,
+    keys.priceSources
   )
 
 /** Creates or replaces one model's price. */
 export const putPrice = (body: ModelPrice) =>
-  changes(api<ModelPrice>("/prices", { method: "PUT", body }), keys.prices)
+  changes(
+    api<ModelPrice>("/prices", { method: "PUT", body }),
+    ...effectivePriceKeys
+  )
 
 export const deletePrice = (model: string) =>
   changes(
     api<void>(`/prices/${encodeURIComponent(model)}`, { method: "DELETE" }),
-    keys.prices
+    ...effectivePriceKeys
   )
 
 /** Usage per day and model over the last `days`: the overview's data. */

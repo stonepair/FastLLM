@@ -75,6 +75,10 @@ struct Gw {
 impl Gw {
     async fn new() -> Self {
         let store = common::memory_store().await;
+        Self::with_store(store).await
+    }
+
+    async fn with_store(store: fastllm_store::Store) -> Self {
         let settings = Settings::from_lookup(|k| match k {
             "FASTLLM_LISTEN" => Some("127.0.0.1:0".to_owned()),
             _ => None,
@@ -124,6 +128,76 @@ impl Gw {
             .status()
             .as_u16()
     }
+}
+
+#[tokio::test]
+async fn group_and_upstream_model_prices_agree_on_supplier_quotes() {
+    let store = common::memory_store().await;
+    let source: Value = serde_json::from_str(include_str!(
+        "../../../xtask/data/dashscope-beijing-quotes.json"
+    ))
+    .unwrap();
+    let publication = json!({"suppliers": {"dashscope_cn": source}}).to_string();
+    store
+        .pricing()
+        .save_official_catalog(0, Some((&publication, None)), 1)
+        .await
+        .unwrap();
+    let gw = Gw::with_store(store).await;
+    let (status, upstream) = gw
+        .admin(
+            Method::POST,
+            "/upstreams",
+            Some(gw.serve(json!({
+                "name": "Beijing",
+                "protocol": "openai_chat",
+                "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                "key": "sk-test",
+                "models": [
+                    {"model": "kimi-k2.7-code"},
+                    {"model": "team-chat", "upstream_model": "glm-5.3"}
+                ]
+            }))),
+        )
+        .await;
+    assert_eq!(status, 201, "{upstream}");
+    let id = upstream["id"].as_i64().unwrap();
+    let (status, result) = gw
+        .admin(
+            Method::PATCH,
+            &format!("/groups/{}", gw.group),
+            Some(json!({
+                "price_ratio": 2_000_000
+            })),
+        )
+        .await;
+    assert_eq!(status, 200, "{result}");
+    let (status, result) = gw
+        .admin(
+            Method::PUT,
+            "/prices",
+            Some(json!({
+                "model": "team-chat", "input": 2_000_000, "output": 4_000_000
+            })),
+        )
+        .await;
+    assert_eq!(status, 200, "{result}");
+    let (status, channel) = gw
+        .admin(Method::GET, &format!("/upstreams/{id}/model-prices"), None)
+        .await;
+    assert_eq!(status, 200, "{channel}");
+    let (status, group) = gw
+        .admin(
+            Method::GET,
+            &format!("/groups/{}/model-prices", gw.group),
+            None,
+        )
+        .await;
+    assert_eq!(status, 200, "{group}");
+    assert_eq!(channel["rows"][0]["rates"]["kind"], "reference");
+    assert_eq!(channel["rows"][0], group["rows"][0]);
+    assert_eq!(channel["rows"][1]["rates"]["price"]["input"], 2_000_000);
+    assert_eq!(group["rows"][1]["rates"]["price"]["input"], 4_000_000);
 }
 
 /// An upstream named `main` with `key`; `None` keeps the current one on

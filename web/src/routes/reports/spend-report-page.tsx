@@ -97,12 +97,7 @@ export function SpendReportPage({
     Math.abs(micro) < 10_000
       ? usd(micro, lang)
       : dollars.format(micro / 1_000_000)
-  const page = usePages(
-    report.data?.rows ?? NO_ROWS,
-    `spend-${where}`,
-    undefined,
-    `${month}:${grouping}`
-  )
+  const page = usePages(report.data?.rows ?? NO_ROWS, `spend-${where}`)
   const selectMonth = (value: string) => {
     if (
       !/^\d{4}-(0[1-9]|1[0-2])$/.test(value) ||
@@ -283,7 +278,7 @@ export function SpendReportPage({
               </Empty>
             ) : (
               <>
-                <div className="border-t" {...page.frame}>
+                <div className="border-t">
                   <Table className="table-fixed">
                     <TableHeader>
                       <TableRow>

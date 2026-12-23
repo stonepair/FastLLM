@@ -28,4 +28,10 @@ These are not covered by this project's license; each keeps its own.
   Foundation, bundled unmodified under the [MIT license](./LICENSE-tokenspeed.txt).
   [Source](https://github.com/lightseekorg/tokenspeed/blob/6c5a4657854a7235542fafe98fd263f8b83812f8/docs/public/brand/ts-monogram.svg).
 
+- `unisound.svg` contains the vector symbol from page 5 of
+  [Unisound’s June 5, 2026 shareholder circular](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0605/2026060502760.pdf#page=5).
+  The mark’s paths are retained and the view box isolates the symbol.
+- `teleai.png` is the public [TeleAI site icon](https://cdn02.teleai.com.cn/ssr_static/img/teleAI.B3ER1rVT.ico), used for the Xing models and stored as PNG.
+- `wan.png` is the public [Wan site icon](https://g.alicdn.com/sail-web/wan-static-resources/0.0.30/images/favicon.ico), served by Wan as a PNG.
+
 The remaining vendor logos come from `@lobehub/icons-static-svg` (MIT).

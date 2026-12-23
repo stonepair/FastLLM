@@ -1,0 +1,20 @@
+{
+  "qwen-7b-chat": {"release_date":"2023-08-03","context_tokens":32768,"spec_url":"https://qwenlm.github.io/blog/qwen/","state":"retired"},
+  "qwen-14b-chat": {"release_date":"2023-09-25","context_tokens":8192,"spec_url":"https://qwenlm.github.io/blog/qwen/","state":"retired"},
+  "qwen-72b-chat": {"release_date":"2023-11-30","context_tokens":32768,"spec_url":"https://qwenlm.github.io/blog/qwen/","state":"retired"},
+  "qwen-max-0107": {"release_date":"2024-01-07","state":"retired"},
+  "qwen-max-1201": {"state":"retired"},
+  "qwen-max-longcontext": {"state":"closed_to_new_calls"},
+  "qwen-turbo-0919": {"release_date":"2024-09-19","context_tokens":131072,"spec_url":"https://www.aliyun.com/notice/116748","state":"retired"},
+  "qwen1.5-0.5b-chat": {"release_date":"2024-02-04","context_tokens":32768,"spec_url":"https://qwenlm.github.io/zh/blog/qwen1.5/","state":"retired"},
+  "qwen1.5-1.8b-chat": {"release_date":"2024-02-04","context_tokens":32768,"spec_url":"https://qwenlm.github.io/zh/blog/qwen1.5/","state":"retired"},
+  "qwen1.5-7b-chat": {"release_date":"2024-02-04","context_tokens":32768,"spec_url":"https://qwenlm.github.io/zh/blog/qwen1.5/","state":"retired"},
+  "qwen1.5-14b-chat": {"release_date":"2024-02-04","context_tokens":32768,"spec_url":"https://qwenlm.github.io/zh/blog/qwen1.5/","state":"retired"},
+  "qwen1.5-32b-chat": {"release_date":"2024-04-02","context_tokens":32768,"spec_url":"https://qwenlm.github.io/blog/qwen1.5-32b/","state":"retired"},
+  "qwen1.5-72b-chat": {"release_date":"2024-02-04","context_tokens":32768,"spec_url":"https://qwenlm.github.io/zh/blog/qwen1.5/","state":"retired"},
+  "qwen1.5-110b-chat": {"release_date":"2024-04-25","context_tokens":32768,"spec_url":"https://qwenlm.github.io/blog/qwen1.5-110b/","state":"retired"},
+  "qwen2-0.5b-instruct": {"release_date":"2024-06-07","context_tokens":32768,"spec_url":"https://qwenlm.github.io/zh/blog/qwen2/","state":"retired"},
+  "qwen2-1.5b-instruct": {"release_date":"2024-06-07","context_tokens":32768,"spec_url":"https://qwenlm.github.io/zh/blog/qwen2/","state":"retired"},
+  "qwen2-7b-instruct": {"release_date":"2024-06-07","context_tokens":131072,"spec_url":"https://qwenlm.github.io/zh/blog/qwen2/","state":"retired"},
+  "qwen2-57b-a14b-instruct": {"release_date":"2024-06-07","context_tokens":65536,"spec_url":"https://qwenlm.github.io/zh/blog/qwen2/","state":"retired"}
+}

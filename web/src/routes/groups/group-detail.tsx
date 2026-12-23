@@ -67,7 +67,7 @@ import { PlaceBadges } from "./place-popover"
 import { SubscriptionsCard } from "./subscriptions-card"
 import { SyncFromSupplierDialog } from "./sync-from-supplier-dialog"
 import { GroupModelTable } from "./group-model-table"
-import { AccessTab, BasicsDialog } from "./group-settings"
+import { AccessTab, GroupSettingsDialog } from "./group-settings"
 import { OrderBar, PlaceLastButton } from "./order-bar"
 import { ModelsCell, ModelsDialog } from "@/routes/upstreams/models-cell"
 import { RatioBadge } from "@/components/ratio-badge"
@@ -288,7 +288,12 @@ function Detail({
         </TabsContent>
       </Tabs>
 
-      <BasicsDialog group={g} open={editing} onOpenChange={onEditing} />
+      <GroupSettingsDialog
+        group={g}
+        upstreams={upstreams}
+        open={editing}
+        onOpenChange={onEditing}
+      />
       <HistorySheet open={history} onOpenChange={onHistory}>
         <GroupHistory group={g} upstreams={allUpstreams} />
       </HistorySheet>

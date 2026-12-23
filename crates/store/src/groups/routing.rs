@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use sqlx::{Connection, Database, FromRow, QueryBuilder};
 
-use super::{GroupRecord, GroupRef, Member, ModelOrder, Place, Visibility, validate_name};
+use super::{
+    ClaudeApproval, GroupRecord, GroupRef, Member, ModelOrder, Place, Visibility, validate_name,
+};
 use crate::error::StoreError;
 use crate::repository::{RepositoryPool, read_tx, with_db, write_tx};
 use crate::upstreams::UpstreamRef;
@@ -25,11 +27,21 @@ struct GroupRow {
     created_at: i64,
     price_ratio: i64,
     visibility: String,
+    settings: String,
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct GroupSettings {
+    claude_approval: ClaudeApproval,
 }
 
 impl From<GroupRow> for GroupRecord {
     fn from(r: GroupRow) -> Self {
         Self {
+            claude_approval: serde_json::from_str::<GroupSettings>(&r.settings)
+                .map(|settings| settings.claude_approval)
+                .unwrap_or_default(),
             id: r.id,
             uid: r.uid,
             sid: r.sid,
@@ -271,7 +283,7 @@ impl RoutingGroups {
         with_db!(&self.pool, |Db, conn, dialect| {
             let mut tx = read_tx!(conn, dialect);
             let mut query = QueryBuilder::<Db>::new(
-                "SELECT id, uid, sid, name, description, created_at, price_ratio, visibility FROM ",
+                "SELECT id, uid, sid, name, description, created_at, price_ratio, visibility, settings FROM ",
             );
             query.push(dialect.groups_table()).push(" ORDER BY name");
             let rows = query.build_query_as().fetch_all(&mut *tx).await?;
@@ -290,6 +302,89 @@ impl RoutingGroups {
             .await?;
             tx.commit().await?;
             Ok(list_groups(rows, members, keys, disabled))
+        })
+    }
+
+    /// Group identity and settings for the caller's already authorized groups.
+    pub async fn claude_groups(&self, groups: &[i64]) -> Result<Vec<GroupRecord>, StoreError> {
+        if groups.is_empty() {
+            return Ok(Vec::new());
+        }
+        with_db!(&self.pool, |Db, conn, dialect| {
+            let mut query = QueryBuilder::<Db>::new(
+                "SELECT id, uid, sid, name, description, created_at, price_ratio, visibility, settings FROM ",
+            );
+            query.push(dialect.groups_table()).push(" WHERE id IN (");
+            {
+                let mut ids = query.separated(", ");
+                for id in groups {
+                    ids.push_bind(*id);
+                }
+            }
+            query.push(")");
+            let rows: Vec<GroupRow> = query.build_query_as().fetch_all(&mut *conn).await?;
+            Ok(rows.into_iter().map(GroupRecord::from).collect())
+        })
+    }
+
+    /// Changes only the approval settings, checking the approval target in the same transaction.
+    pub async fn set_claude_approval(
+        &self,
+        id: i64,
+        approval: &ClaudeApproval,
+    ) -> Result<(), StoreError> {
+        with_db!(&self.pool, |Db, conn, dialect| {
+            let mut tx = write_tx!(conn, dialect);
+            resolve_group!(Db, &mut *tx, dialect, &GroupRef::Id(id), true);
+            if let ClaudeApproval::Model { upstream, model } = approval {
+                let mut check = QueryBuilder::<Db>::new(
+                    "SELECT u.id FROM group_members g JOIN upstreams u ON u.id = g.upstream_id JOIN upstream_models m ON m.upstream_id = u.id WHERE g.group_id = ",
+                );
+                check
+                    .push_bind(id)
+                    .push(" AND u.id = ")
+                    .push_bind(*upstream)
+                    .push(" AND m.model = ")
+                    .push_bind(model.as_str());
+                if check
+                    .build_query_scalar::<i64>()
+                    .fetch_optional(&mut *tx)
+                    .await?
+                    .is_none()
+                {
+                    return Err(StoreError::Invalid(
+                        "approval model must be configured on an upstream in this group".into(),
+                    ));
+                }
+            }
+            let mut read = QueryBuilder::<Db>::new("SELECT settings FROM ");
+            read.push(dialect.groups_table())
+                .push(" WHERE id = ")
+                .push_bind(id);
+            let current: String = read.build_query_scalar().fetch_one(&mut *tx).await?;
+            let invalid = |error: serde_json::Error| {
+                StoreError::Invalid(format!("invalid group settings: {error}"))
+            };
+            let mut settings: serde_json::Map<String, serde_json::Value> =
+                serde_json::from_str(&current).map_err(invalid)?;
+            if matches!(approval, ClaudeApproval::Off) {
+                settings.remove("claude_approval");
+            } else {
+                settings.insert(
+                    "claude_approval".into(),
+                    serde_json::to_value(approval).map_err(invalid)?,
+                );
+            }
+            let mut query = QueryBuilder::<Db>::new("UPDATE ");
+            query
+                .push(dialect.groups_table())
+                .push(" SET settings = ")
+                .push_bind(serde_json::to_string(&settings).map_err(invalid)?)
+                .push(" WHERE id = ")
+                .push_bind(id);
+            query.build().execute(&mut *tx).await?;
+            tx.commit().await?;
+            Ok(())
         })
     }
 

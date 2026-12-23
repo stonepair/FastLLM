@@ -4,7 +4,6 @@ import type { TFunction } from "i18next"
 import {
   AudioLines,
   Camera,
-  ChevronDown,
   Clapperboard,
   Coins,
   Database,
@@ -16,6 +15,8 @@ import {
 } from "lucide-react"
 
 import { api } from "@/api/client"
+import type { SupplierModelQuote } from "@/api/types"
+import { keys } from "@/api/keys"
 import {
   Popover,
   PopoverContent,
@@ -30,21 +31,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
 import { VendorIcon } from "@/components/vendor-icon"
 import { cn } from "@/lib/utils"
-import { vendorById } from "@/lib/vendors"
+import { isDashscopeVendor, vendorById, vendorOfModel } from "@/lib/vendors"
 import { CAPABILITIES, type PriceFilterFields } from "./filters"
-import { CapabilityBadges } from "./price-row"
+import { CapabilityBadges, contextSize } from "./price-row"
 
 import { PriceDetails } from "./price-details"
 import {
-  cacheWriteDuration,
-  comparableRateRange,
   commonScope,
   displayAmount,
   displayPublishedText,
@@ -58,12 +52,8 @@ import {
   type QuoteRate,
 } from "./supplier-rate-display"
 
-type Quote = {
-  model: string
-  release_date?: string
-  source_model?: string
+type Quote = Omit<SupplierModelQuote, "capabilities"> & {
   capabilities?: string[]
-  rates: QuoteRate[]
 }
 type Report = Partial<
   Record<
@@ -83,24 +73,44 @@ export type QuoteRow = {
   release_date?: string
   scope: string
   sourceModel?: string
+  contextTokens?: number
   capabilities: string[]
   rates: QuoteRate[]
 }
 
 export function supplierRows(report: Report, t: TFunction): QuoteRow[] {
   return Object.entries(report).flatMap(([supplier, entry]) =>
-    (entry?.quotes ?? []).map((quote, index) => ({
-      key: `${supplier}:${index}`,
-      supplier,
-      supplierName: entry?.name ?? supplier,
-      model: quote.model,
-      release_date: quote.release_date,
-      capabilities: quote.capabilities ?? [],
-      scope: commonScope(quote.rates, t),
-      sourceModel: quote.source_model,
-      rates: quote.rates,
-    }))
+    (entry?.quotes ?? []).map((quote, index) =>
+      supplierRow(
+        quote,
+        supplier,
+        entry?.name ?? supplier,
+        `${supplier}:${index}`,
+        t
+      )
+    )
   )
+}
+
+export function supplierRow(
+  quote: Quote,
+  supplier: string,
+  supplierName: string,
+  key: string,
+  t: TFunction
+): QuoteRow {
+  return {
+    key,
+    supplier,
+    supplierName,
+    model: quote.model,
+    release_date: quote.release_date,
+    capabilities: quote.capabilities ?? [],
+    scope: commonScope(quote.rates, t),
+    sourceModel: quote.source_model,
+    contextTokens: quote.context_tokens,
+    rates: quote.rates,
+  }
 }
 
 export function supplierFilterFields(row: QuoteRow): PriceFilterFields {
@@ -116,7 +126,8 @@ export function supplierTokenPrice(
   row: QuoteRow,
   column: "input" | "output",
   t: TFunction,
-  locale: string
+  locale: string,
+  currency: "USD" | "CNY" = "USD"
 ) {
   const entries = columnRates(row, column).map((rate) => ({
     rate,
@@ -126,12 +137,12 @@ export function supplierTokenPrice(
   return rate &&
     "amount" in rate &&
     rate.unit === "MTok" &&
-    rate.currency === "USD"
+    rate.currency === currency
     ? Number(rate.amount) * 1_000_000
     : null
 }
 
-function columnRates(row: QuoteRow, column: QuoteColumn) {
+export function columnRates(row: QuoteRow, column: QuoteColumn) {
   return row.rates.filter((rate) => quoteColumn(rate.kind) === column)
 }
 
@@ -159,8 +170,10 @@ function QuoteAmount({
   hasDetails?: boolean
 }) {
   const { t } = useTranslation()
-  if ("text" in rate)
-    return displayPublishedText(rate.text, rate.conditions.column, t)
+  const numeric = "amount" in rate
+  const amount = numeric
+    ? displayAmount(rate.amount, rate.currency)
+    : displayPublishedText(rate.text, rate.conditions.column, t)
   return (
     <span className="whitespace-nowrap tabular-nums">
       <span
@@ -170,12 +183,14 @@ function QuoteAmount({
             : undefined
         }
       >
-        {displayAmount(rate.amount, rate.currency)}
+        {amount}
       </span>
-      <span className="text-xs text-muted-foreground">
-        {" "}
-        / {displayUnit(rate.unit, t)}
-      </span>
+      {numeric && (
+        <span className="text-xs text-muted-foreground">
+          {" "}
+          / {displayUnit(rate.unit, t)}
+        </span>
+      )}
     </span>
   )
 }
@@ -208,7 +223,7 @@ function RateTable({ entries }: { entries: RateEntry[] }) {
   )
 }
 
-function QuoteRates({
+export function QuoteRates({
   column,
   rates,
   scope,
@@ -256,11 +271,14 @@ function QuoteRates({
 
   const label = t(`prices.col.${column}`)
   const primary = primaryRate(entries, column)
-  const details = primary
-    ? [primary, ...entries.filter((entry) => entry !== primary)]
-    : entries
-  if (entries.length === 1 && primary && !primary.condition) {
-    return <QuoteAmount rate={primary.rate} />
+  if (!primary) return null
+  const details = [primary, ...entries.filter((entry) => entry !== primary)]
+  if (entries.length === 1 && !primary.condition) {
+    return (
+      <span className="text-muted-foreground">
+        <QuoteAmount rate={primary.rate} />
+      </span>
+    )
   }
   const hasSchedule = entries.some(
     ({ rate }) =>
@@ -270,80 +288,36 @@ function QuoteRates({
   const detailLabel = t(
     `prices.supplierQuotes.${hasSchedule ? "schedule" : "variants"}`
   )
-  const cacheWriteDetails =
-    column === "cacheWrite" && new Set(rates.map(cacheWriteDuration)).size > 1
-  const range = primary ? undefined : comparableRateRange(rates)
   return (
-    <div>
-      <Popover>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                aria-label={`${label} · ${detailLabel}`}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-left font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                {primary ? (
-                  <>
-                    <QuoteAmount
-                      rate={primary.rate}
-                      hasDetails={cacheWriteDetails}
-                    />
-                    {!cacheWriteDetails && (
-                      <ChevronDown className="size-3 shrink-0" aria-hidden />
-                    )}
-                  </>
-                ) : range ? (
-                  <span className="whitespace-nowrap tabular-nums">
-                    {displayAmount(String(range.min), range.currency)}
-                    {range.min !== range.max &&
-                      `–${displayAmount(String(range.max), range.currency)}`}
-                    <span className="text-xs">
-                      {" "}
-                      / {displayUnit(range.unit, t)}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="text-xs whitespace-nowrap">
-                    {detailLabel}
-                  </span>
-                )}
-                {!primary && (
-                  <ChevronDown className="size-3 shrink-0" aria-hidden />
-                )}
-              </button>
-            </PopoverTrigger>
-          </TooltipTrigger>
-          <TooltipContent
-            sideOffset={4}
-            className="max-h-[min(65dvh,var(--radix-tooltip-content-available-height))] max-w-[min(24rem,calc(100vw-2rem))] items-start overflow-auto bg-popover text-popover-foreground shadow-md ring-1 ring-border"
-            arrowClassName="bg-popover fill-popover"
-          >
-            <RateTable entries={details} />
-          </TooltipContent>
-        </Tooltip>
-        <PopoverContent
-          align="start"
-          aria-describedby={undefined}
-          className="max-h-[min(65dvh,var(--radix-popover-content-available-height))] w-96 max-w-[calc(100vw-2rem)] overflow-auto"
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="cursor-pointer rounded-sm text-left font-normal text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          onClick={(event) => event.stopPropagation()}
         >
-          <PopoverTitle>{label}</PopoverTitle>
-          <RateTable entries={details} />
-        </PopoverContent>
-      </Popover>
-      {entries.length === 1 && primary?.condition && (
-        <div className="mt-0.5 max-w-40 text-xs wrap-anywhere whitespace-normal text-muted-foreground">
-          {primary.condition}
-        </div>
-      )}
-    </div>
+          <QuoteAmount rate={primary.rate} hasDetails />
+          <span className="sr-only">
+            {label} · {detailLabel}
+          </span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        aria-describedby={undefined}
+        className="max-h-[min(65dvh,var(--radix-popover-content-available-height))] w-96 max-w-[calc(100vw-2rem)] overflow-auto"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <PopoverTitle>{label}</PopoverTitle>
+        <RateTable entries={details} />
+      </PopoverContent>
+    </Popover>
   )
 }
 
 export function useSupplierNames() {
   return useQuery({
-    queryKey: ["price-catalog-suppliers"],
+    queryKey: [...keys.priceSources, "names"],
     queryFn: ({ signal }) =>
       api<Record<string, string>>("/price-catalog/suppliers", { signal }),
     staleTime: 15 * 60 * 1000,
@@ -354,13 +328,29 @@ export function useSupplierNames() {
 export function useSupplierQuotes(selected: readonly string[]) {
   const suppliers = [...new Set(selected)].sort().join(",")
   return useQuery({
-    queryKey: ["supplier-price-quotes", suppliers],
+    queryKey: [...keys.priceSources, "quotes", suppliers],
     queryFn: ({ signal }) =>
       api<Report>("/price-catalog/sources", { signal, query: { suppliers } }),
     enabled: suppliers !== "",
     staleTime: 15 * 60 * 1000,
     retry: 1,
   })
+}
+
+export function SupplierModelMeta({ quote }: { quote: QuoteRow }) {
+  const { t } = useTranslation()
+  if (!quote.release_date && !quote.contextTokens) return null
+  return (
+    <div className="text-xs whitespace-normal text-muted-foreground tabular-nums">
+      {quote.release_date && (
+        <time dateTime={quote.release_date}>{quote.release_date}</time>
+      )}
+      {quote.release_date && quote.contextTokens ? " · " : null}
+      {quote.contextTokens
+        ? t("prices.context", { size: contextSize(quote.contextTokens) })
+        : null}
+    </div>
+  )
 }
 
 export function SupplierPriceRow({
@@ -370,6 +360,9 @@ export function SupplierPriceRow({
   row: QuoteRow
   hasActions: boolean
 }) {
+  const maker = isDashscopeVendor(row.supplier)
+    ? vendorOfModel(row.model)
+    : undefined
   return (
     <TableRow>
       <TableCell className="align-top">
@@ -379,25 +372,25 @@ export function SupplierPriceRow({
             vendor={vendorById.get(row.supplier)}
             size="sm"
           />
-          <span>{row.supplierName}</span>
+          <div className="flex flex-col">
+            <span>{row.supplierName}</span>
+            {row.scope && (
+              <span className="text-xs whitespace-normal text-muted-foreground">
+                {row.scope}
+              </span>
+            )}
+          </div>
         </div>
       </TableCell>
       <TableCell className="align-top">
         <div
-          className="font-mono wrap-anywhere whitespace-normal"
+          className="flex items-center gap-1 font-mono wrap-anywhere whitespace-normal"
           title={row.sourceModel}
         >
-          {row.model}
+          {maker && <VendorIcon name={maker.name} vendor={maker} size="sm" />}
+          <span>{row.model}</span>
         </div>
-        {(row.release_date || row.scope) && (
-          <div className="text-xs whitespace-normal text-muted-foreground">
-            {row.release_date && (
-              <time dateTime={row.release_date}>{row.release_date}</time>
-            )}
-            {row.release_date && row.scope && " · "}
-            {row.scope}
-          </div>
-        )}
+        <SupplierModelMeta quote={row} />
       </TableCell>
       <TableCell className="align-top">
         {row.capabilities.length > 0 && (
