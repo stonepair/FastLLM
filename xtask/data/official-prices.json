@@ -1,0 +1,367 @@
+{
+  "schema": 1,
+  "prices": [
+    {
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "source_url": "https://api-docs.deepseek.com/quick_start/pricing/",
+      "reviewed_at": "2026-12-23",
+      "release_date": "2026-08-13",
+      "max_input_tokens": 1000000,
+      "max_output_tokens": 393216,
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "json",
+        "cache",
+        "search"
+      ],
+      "usd_per_million_tokens": {
+        "input": "1.32",
+        "output": "3.96",
+        "cache_read": "0.044"
+      },
+      "off_peak_usd_per_million_tokens": {
+        "input": "0.66",
+        "output": "1.98",
+        "cache_read": "0.022"
+      },
+      "standalone_tools_usd_per_thousand_calls": {
+        "search": "0.75",
+        "fetch": "0.75"
+      }
+    },
+    {
+      "provider": "moonshot",
+      "model": "kimi-k2.7-code",
+      "source_url": "https://platform.kimi.ai/docs/pricing/chat",
+      "reviewed_at": "2026-12-23",
+      "max_input_tokens": 262144,
+      "capabilities": [
+        "cache"
+      ],
+      "usd_per_million_tokens": {
+        "input": "0.95",
+        "output": "4.00",
+        "cache_read": "0.19"
+      }
+    },
+    {
+      "provider": "moonshot",
+      "model": "kimi-k2.7-code-highspeed",
+      "source_url": "https://platform.kimi.ai/docs/pricing/chat",
+      "reviewed_at": "2026-12-23",
+      "max_input_tokens": 262144,
+      "capabilities": [
+        "cache"
+      ],
+      "usd_per_million_tokens": {
+        "input": "1.90",
+        "output": "8.00",
+        "cache_read": "0.38"
+      }
+    },
+    {
+      "provider": "minimax",
+      "model": "MiniMax-M4",
+      "source_url": "https://platform.minimax.io/docs/pricing/overview",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "vision",
+        "tools",
+        "reasoning",
+        "cache",
+        "video",
+        "search"
+      ],
+      "usd_per_million_tokens": {
+        "input": "0.80",
+        "output": "3.10",
+        "cache_read": "0.05"
+      },
+      "max_input_tokens": 1000000,
+      "max_output_tokens": 262144
+    },
+    {
+      "provider": "minimax",
+      "model": "MiniMax-M4-Highspeed",
+      "source_url": "https://platform.minimax.io/docs/pricing/overview",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "vision",
+        "tools",
+        "reasoning",
+        "cache",
+        "video"
+      ],
+      "usd_per_million_tokens": {
+        "input": "1.60",
+        "output": "6.20",
+        "cache_read": "0.10"
+      },
+      "max_input_tokens": 1000000,
+      "max_output_tokens": 262144
+    },
+    {
+      "provider": "zai",
+      "model": "glm-5.1",
+      "source_url": "https://docs.z.ai/guides/overview/pricing",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "json",
+        "cache"
+      ],
+      "usd_per_million_tokens": {
+        "input": "1.4",
+        "output": "4.4",
+        "cache_read": "0.26"
+      },
+      "max_input_tokens": 200000,
+      "max_output_tokens": 128000
+    },
+    {
+      "provider": "zai",
+      "model": "glm-5.2",
+      "source_url": "https://docs.z.ai/guides/overview/pricing",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "json",
+        "cache"
+      ],
+      "usd_per_million_tokens": {
+        "input": "1.4",
+        "output": "4.4",
+        "cache_read": "0.26"
+      },
+      "max_input_tokens": 1000000,
+      "max_output_tokens": 128000
+    },
+    {
+      "provider": "zai",
+      "model": "glm-5.3",
+      "source_url": "https://docs.z.ai/guides/overview/pricing",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "cache"
+      ],
+      "usd_per_million_tokens": {
+        "input": "1.4",
+        "output": "4.4",
+        "cache_read": "0.26"
+      },
+      "max_input_tokens": 1000000,
+      "max_output_tokens": 128000
+    },
+    {
+      "provider": "zai",
+      "model": "glm-5.3-flashx",
+      "source_url": "https://docs.z.ai/guides/overview/pricing",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "vision",
+        "tools",
+        "reasoning",
+        "json",
+        "cache",
+        "video"
+      ],
+      "usd_per_million_tokens": {
+        "input": "0.37",
+        "output": "1.25",
+        "cache_read": "0.075"
+      },
+      "max_input_tokens": 1000000,
+      "max_output_tokens": 128000
+    },
+    {
+      "provider": "zai",
+      "model": "glm-5.3-flashx-legal",
+      "source_url": "https://docs.z.ai/guides/overview/pricing",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "vision",
+        "tools",
+        "reasoning",
+        "json",
+        "cache",
+        "video"
+      ],
+      "usd_per_million_tokens": {
+        "input": "0.37",
+        "output": "1.25",
+        "cache_read": "0.075"
+      },
+      "max_input_tokens": 1000000,
+      "max_output_tokens": 128000
+    },
+    {
+      "provider": "minimax",
+      "model": "DeepSeek-Flash",
+      "source_url": "https://platform.minimax.io/docs/pricing/overview#third-party-models",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "vision",
+        "tools",
+        "reasoning",
+        "cache"
+      ],
+      "usd_per_million_tokens": {
+        "input": "0.30",
+        "output": "1.20",
+        "cache_read": "0.006"
+      },
+      "off_peak_usd_per_million_tokens": {
+        "input": "0.15",
+        "output": "0.60",
+        "cache_read": "0.003"
+      },
+      "max_input_tokens": 1000000,
+      "max_output_tokens": 393216
+    },
+    {
+      "provider": "minimax",
+      "model": "MiniMax-M2.1-highspeed",
+      "source_url": "https://hello.doclang.workers.dev/media-https-platform.minimax.io/docs/pricing/overview",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "cache"
+      ],
+      "usd_per_million_tokens": {
+        "input": "0.60",
+        "output": "2.40",
+        "cache_read": "0.03",
+        "cache_write": "0.375"
+      }
+    },
+    {
+      "provider": "minimax",
+      "model": "MiniMax-M2.5-highspeed",
+      "source_url": "https://hello.doclang.workers.dev/media-https-platform.minimax.io/docs/pricing/overview",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "cache"
+      ],
+      "usd_per_million_tokens": {
+        "input": "0.60",
+        "output": "2.40",
+        "cache_read": "0.03",
+        "cache_write": "0.375"
+      }
+    },
+    {
+      "provider": "minimax",
+      "model": "MiniMax-M2.7",
+      "source_url": "https://hello.doclang.workers.dev/media-https-platform.minimax.io/docs/pricing/overview",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "cache"
+      ],
+      "usd_per_million_tokens": {
+        "input": "0.30",
+        "output": "1.20",
+        "cache_read": "0.06",
+        "cache_write": "0.375"
+      }
+    },
+    {
+      "provider": "minimax",
+      "model": "MiniMax-M2.7-highspeed",
+      "source_url": "https://hello.doclang.workers.dev/media-https-platform.minimax.io/docs/pricing/overview",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "cache"
+      ],
+      "usd_per_million_tokens": {
+        "input": "0.60",
+        "output": "2.40",
+        "cache_read": "0.06",
+        "cache_write": "0.375"
+      }
+    },
+    {
+      "provider": "zai",
+      "model": "glm-5-turbo",
+      "currency": "CNY",
+      "source_url": "https://pricemon.net/models/glm-5-turbo/",
+      "reviewed_at": "2026-12-23",
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "json",
+        "cache"
+      ],
+      "rates_per_million_tokens": {
+        "input": "5",
+        "output": "22",
+        "cache_read": "1.2"
+      },
+      "long_context": {
+        "above_input_tokens": 32000,
+        "rates_per_million_tokens": {
+          "input": "7",
+          "output": "26",
+          "cache_read": "1.8"
+        }
+      },
+      "max_input_tokens": 200000,
+      "max_output_tokens": 128000
+    },
+    {
+      "provider": "minimax",
+      "model": "MiniMax-M3",
+      "source_url": "https://platform.minimax.io/docs/pricing/overview",
+      "reviewed_at": "2026-12-23",
+      "max_input_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "capabilities": [
+        "vision",
+        "tools",
+        "reasoning",
+        "cache",
+        "video"
+      ],
+      "rates_per_million_tokens": {
+        "input": "0.30",
+        "output": "1.20",
+        "cache_read": "0.06"
+      },
+      "long_context": {
+        "above_input_tokens": 512000,
+        "rates_per_million_tokens": {
+          "input": "0.60",
+          "output": "2.40",
+          "cache_read": "0.12"
+        }
+      },
+      "priority": {
+        "rates_per_million_tokens": {
+          "input": "0.45",
+          "output": "1.80",
+          "cache_read": "0.09"
+        },
+        "long_context": {
+          "above_input_tokens": 512000,
+          "rates_per_million_tokens": {
+            "input": "0.90",
+            "output": "3.60",
+            "cache_read": "0.18"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -25,7 +25,6 @@ import {
 } from "@/api/upstreams"
 import type {
   ListedModel,
-  ProtocolName,
   ProviderName,
   Upstream,
   UpstreamInput,
@@ -75,11 +74,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { errorText } from "@/i18n/errors"
-import { PROTOCOLS, PROVIDERS, presetOf, supports } from "@/lib/presets"
+import { PROVIDERS, presetOf } from "@/lib/presets"
 import { FetchModelsDialog } from "./fetch-models-dialog"
 import { ModelInput } from "./model-input"
 import { inputOf } from "./upstream-form"
 import { UpstreamCostRatioDialog } from "./upstream-cost-ratio"
+import { UpstreamProtocolSelect } from "./upstream-protocol"
+import { UpstreamEndpointPreview } from "./upstream-endpoint-preview"
 
 /** Saves a change to the upstream: what it is now, with `change` over
  * it. */
@@ -108,7 +109,14 @@ const settingsSchema = z.object({
   remark: z.string(),
   tags: z.array(z.object({ key: z.string(), value: z.string() })),
   enabled: z.boolean(),
-  protocol: z.enum(["openai_chat", "openai_responses", "openai_embeddings", "rerank", "anthropic", "gemini"]),
+  protocol: z.enum([
+    "openai_chat",
+    "openai_responses",
+    "openai_embeddings",
+    "rerank",
+    "anthropic",
+    "gemini",
+  ]),
   provider: z.enum([
     "generic",
     "deepseek",
@@ -116,6 +124,7 @@ const settingsSchema = z.object({
     "azure",
     "bedrock",
     "vertex",
+    "tokenspeed",
   ]),
   base_url: z
     .string()
@@ -212,9 +221,9 @@ function SettingsForm({
   const errors = formState.errors
   const err = (m?: string) =>
     m ? t(m as "upstreams.form.nameRequired") : undefined
-  const [protocol, baseUrl, provider] = useWatch({
+  const [protocol, baseUrl, provider, typedKey, allowConversion] = useWatch({
     control,
-    name: ["protocol", "base_url", "provider"],
+    name: ["protocol", "base_url", "provider", "key", "allow_conversion"],
   })
   const preset = presetOf(protocol, baseUrl, provider)
   const cloud = preset?.cloud ? provider : undefined
@@ -281,12 +290,6 @@ function SettingsForm({
               )}
             </Field>
             <Field>
-              <FieldLabel htmlFor="us-remark">
-                {t("upstreams.form.remark")}
-              </FieldLabel>
-              <Textarea id="us-remark" rows={2} {...register("remark")} />
-            </Field>
-            <Field>
               <FieldLabel>{t("tags.title")}</FieldLabel>
               <Controller
                 control={control}
@@ -301,11 +304,17 @@ function SettingsForm({
               />
               <FieldDescription>{t("tags.upstreamHint")}</FieldDescription>
             </Field>
+            <Field>
+              <FieldLabel htmlFor="us-remark">
+                {t("upstreams.form.remark")}
+              </FieldLabel>
+              <Textarea id="us-remark" rows={2} {...register("remark")} />
+            </Field>
             <Controller
               control={control}
               name="enabled"
               render={({ field }) => (
-                <Field orientation="horizontal">
+                <Field orientation="horizontal" className="border-t pt-4">
                   <FieldContent>
                     <FieldLabel htmlFor="us-enabled">
                       {t("upstreams.form.enabled")}
@@ -336,30 +345,12 @@ function SettingsForm({
                   control={control}
                   name="protocol"
                   render={({ field }) => (
-                    <Select
+                    <UpstreamProtocolSelect
+                      id="us-protocol"
                       value={field.value}
-                      onValueChange={(v) => field.onChange(v as ProtocolName)}
-                    >
-                      <SelectTrigger id="us-protocol" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {Object.entries(PROTOCOLS).map(([value, label]) => (
-                            <SelectItem
-                              key={value}
-                              value={value}
-                              disabled={
-                                preset !== undefined &&
-                                !supports(preset, value as ProtocolName)
-                              }
-                            >
-                              {label}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
+                      onValueChange={field.onChange}
+                      preset={preset}
+                    />
                   )}
                 />
               </Field>
@@ -424,19 +415,14 @@ function SettingsForm({
               {errors.base_url ? (
                 <FieldError>{err(errors.base_url.message)}</FieldError>
               ) : (
-                <FieldDescription>
-                  {t(
-                    cloud === "azure"
-                      ? "upstreams.form.baseUrlAzure"
-                      : cloud === "bedrock"
-                        ? "upstreams.form.baseUrlBedrock"
-                        : cloud === "vertex"
-                          ? "upstreams.form.baseUrlVertex"
-                          : preset?.selfHosted
-                            ? "upstreams.form.baseUrlSelfHosted"
-                            : "upstreams.form.baseUrlHint"
-                  )}
-                </FieldDescription>
+                <UpstreamEndpointPreview
+                  baseUrl={baseUrl}
+                  protocol={protocol}
+                  provider={provider}
+                  allowConversion={allowConversion}
+                  models={c.models}
+                  vertexKey={provider === "vertex" ? typedKey : undefined}
+                />
               )}
             </Field>
             <Field data-invalid={Boolean(errors.key)}>

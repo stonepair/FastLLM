@@ -12,7 +12,10 @@ fastllm-protocol.workspace = true
 
 arc-swap.workspace = true
 argon2.workspace = true
+hex.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 chrono = { workspace = true, features = ["clock", "std"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync"] }

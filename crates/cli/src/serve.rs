@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::serve::ListenerExt;
@@ -66,6 +67,29 @@ pub(crate) async fn serve(database: Option<&Path>, database_url: Option<&str>) -
 
     let (stop, stopped) = watch::channel(false);
     let mut workers = JoinSet::new();
+    {
+        let state = state.clone();
+        let mut stopped = stopped.clone();
+        workers.spawn(async move {
+            loop {
+                let delay = tokio::select! {
+                    biased;
+                    () = wait_for_stop(&mut stopped) => break,
+                    result = state.sync_price_catalog() => match result {
+                        Ok(delay) => delay,
+                        Err(error) => {
+                            tracing::warn!(%error, "synchronizing the official price catalog failed");
+                            Duration::from_secs(15 * 60)
+                        }
+                    },
+                };
+                tokio::select! {
+                    () = wait_for_stop(&mut stopped) => break,
+                    () = tokio::time::sleep(delay) => {}
+                }
+            }
+        });
+    }
     if let Some(fastllm_store::LogDestination::ClickHouse(logs)) = target.clone() {
         let source = store.request_logs();
         let mut stopped = stopped.clone();

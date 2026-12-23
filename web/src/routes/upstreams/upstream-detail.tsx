@@ -61,6 +61,7 @@ import {
 } from "./health"
 import { levelRanks, membersOf, type Place } from "./order"
 import { UpstreamModelTable } from "./upstream-model-table"
+import { UpstreamProtocolIcon } from "./upstream-protocol"
 import { ModelsDialog } from "./models-cell"
 import { ModelsToolbar, UpstreamSettingsDialog } from "./upstream-settings"
 
@@ -188,6 +189,7 @@ function Detail({
         badges={
           <>
             <Badge variant="outline" className="font-normal">
+              <UpstreamProtocolIcon protocol={c.protocol} />
               {PROTOCOLS[c.protocol]}
             </Badge>
             <HealthBadge health={health} upstream={c} now={now} />

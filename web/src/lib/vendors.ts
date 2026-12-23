@@ -2,7 +2,7 @@
  * Upstream vendors the console recognises, with their logos.
  *
  * An upstream names its vendor only when the gateway treats it specially
- * (`provider`: deepseek, fastllm, azure, bedrock, vertex); most are
+ * (for example DeepSeek or TokenSpeed); most are
  * `generic`. So the vendor is
  * found from the upstream's base URL: its host, matched against each
  * vendor's API domains. An upstream at an unknown host has no vendor and
@@ -20,6 +20,7 @@
  */
 
 import ai21 from "@lobehub/icons-static-svg/icons/ai21-brand-color.svg?url"
+import alibabacloud from "@lobehub/icons-static-svg/icons/alibabacloud-color.svg?url"
 import anthropic from "@lobehub/icons-static-svg/icons/anthropic.svg?url"
 import azure from "@lobehub/icons-static-svg/icons/azure-color.svg?url"
 import baichuan from "@lobehub/icons-static-svg/icons/baichuan-color.svg?url"
@@ -46,7 +47,12 @@ import siliconcloud from "@lobehub/icons-static-svg/icons/siliconcloud-color.svg
 import spark from "@lobehub/icons-static-svg/icons/spark-color.svg?url"
 import stepfun from "@lobehub/icons-static-svg/icons/stepfun-color.svg?url"
 import together from "@lobehub/icons-static-svg/icons/together-color.svg?url"
+import vercel from "@lobehub/icons-static-svg/icons/vercel.svg?url"
 import vertex from "@lobehub/icons-static-svg/icons/vertexai-color.svg?url"
+import llamaCpp from "@/assets/vendors/llama-cpp.svg?url"
+import mlx from "@/assets/vendors/mlx.svg?url"
+import mlxDark from "@/assets/vendors/mlx-dark.svg?url"
+import tokenspeed from "@/assets/vendors/tokenspeed.svg?url"
 // By the SGLang Team, CC BY-NC-ND 4.0, unmodified: src/assets/vendors/NOTICE.md
 import sglang from "@/assets/vendors/sglang.svg?url"
 import vllm from "@lobehub/icons-static-svg/icons/vllm-color.svg?url"
@@ -64,19 +70,22 @@ export type Vendor = {
   logo: string
   /** Drawn in the text colour (one shape), else in its own colours. */
   mono: boolean
+  /** Keep dark brand artwork legible with a light tile in dark mode. */
+  logoOnLightBackground?: boolean
   /**
    * The SVG's markup, for a logo that mixes the text colour with brand
    * colours (AWS: the word follows the theme, the arrow stays orange).
    * Drawn inline, since an `<img>` would draw `currentColor` black.
    */
   svg?: string
+  /** Wordmark used as the preset button label, with a theme-specific variant. */
+  wordmark?: { light: string; dark: string }
   /** API hosts, matched as the host or a subdomain of it. */
   domains: string[]
 }
 
 export const VENDORS: Vendor[] = [
-  // Self-hosted inference servers: no API domain, so an upstream to one is
-  // recognised only while a preset names it in the form.
+  // Self-hosted inference servers have no identifying API domain.
   { id: "vllm", name: "vLLM", logo: vllm, mono: false, domains: [] },
   { id: "sglang", name: "SGLang", logo: sglang, mono: false, domains: [] },
   {
@@ -84,6 +93,29 @@ export const VENDORS: Vendor[] = [
     name: "TensorRT-LLM",
     logo: nvidia,
     mono: false,
+    domains: [],
+  },
+  {
+    id: "mlx",
+    name: "MLX",
+    logo: mlx,
+    mono: true,
+    wordmark: { light: mlx, dark: mlxDark },
+    domains: [],
+  },
+  {
+    id: "llama-cpp",
+    name: "llama.cpp",
+    logo: llamaCpp,
+    mono: true,
+    domains: [],
+  },
+  {
+    id: "tokenspeed",
+    name: "TokenSpeed",
+    logo: tokenspeed,
+    mono: false,
+    logoOnLightBackground: true,
     domains: [],
   },
   // International
@@ -187,6 +219,13 @@ export const VENDORS: Vendor[] = [
     domains: ["openrouter.ai"],
   },
   {
+    id: "vercel",
+    name: "Vercel AI Gateway",
+    logo: vercel,
+    mono: true,
+    domains: ["ai-gateway.vercel.sh"],
+  },
+  {
     id: "ollama",
     name: "Ollama",
     logo: ollama,
@@ -207,6 +246,13 @@ export const VENDORS: Vendor[] = [
     logo: qwen,
     mono: false,
     domains: ["dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com"],
+  },
+  {
+    id: "dashscope",
+    name: "阿里云百炼",
+    logo: alibabacloud,
+    mono: false,
+    domains: [],
   },
   {
     id: "moonshot",
@@ -234,7 +280,7 @@ export const VENDORS: Vendor[] = [
     name: "MiniMax",
     logo: minimax,
     mono: false,
-    domains: ["minimax.chat", "minimaxi.com", "minimax.io"],
+    domains: ["minimax.cn", "minimax.chat", "minimaxi.com", "minimax.io"],
   },
   {
     id: "siliconcloud",

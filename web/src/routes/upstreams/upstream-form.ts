@@ -38,6 +38,7 @@ export const schema = z
       "azure",
       "bedrock",
       "vertex",
+      "tokenspeed",
     ]),
     base_url: z
       .string()

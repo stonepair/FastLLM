@@ -9,6 +9,10 @@ mod tests;
 
 const VERSION: u64 = 1;
 
+fn is_zero(value: &u64) -> bool {
+    *value == 0
+}
+
 // V1 keeps the original flat JSON layout. Older replicas ignore the added
 // version field, so either version can recover holds during a rolling upgrade.
 // Keep these fields and enum spellings stable when changing the log model.
@@ -41,11 +45,19 @@ struct LogV1 {
     audio_input_tokens: u64,
     audio_output_tokens: u64,
     web_searches: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    web_fetches: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    client_web_fetches: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client_agent: Option<String>,
     user_id: Option<i64>,
     member_id: Option<i64>,
     project_id: Option<i64>,
     org_id: Option<i64>,
     cost: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    original_charge: Option<String>,
     upstream_cost: Option<i64>,
     upstream_cost_ratio_ppm: Option<i64>,
     service_tier: Option<String>,

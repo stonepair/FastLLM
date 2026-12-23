@@ -34,8 +34,10 @@ pub use payment_orders::{
 
 pub use account_store::Accounts;
 pub(crate) use account_store::insert_account_in;
+pub(crate) mod catalog;
 pub(crate) mod dispatch_record;
 pub(crate) mod prices;
+pub use catalog::{CatalogState, CatalogVersion, OfficialCatalogState};
 pub use prices::Pricing;
 pub(crate) mod recovery;
 mod relay;

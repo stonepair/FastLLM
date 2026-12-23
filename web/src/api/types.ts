@@ -1158,8 +1158,9 @@ export type PortalModelPrice = {
    */
   ratio: number
   ratio_max: number
+  currency?: "CNY"
   /**
-   * Micro-USD per million input and output tokens after the ratio;
+   * Millionths of the quoted currency per million tokens after the ratio;
    * `null` when the model has no price.
    */
   input: number | null
@@ -1639,7 +1640,13 @@ export type ProtocolName =
  * Vendor rules the gateway applies: `generic` for none.
  */
 export type ProviderName =
-  "generic" | "deepseek" | "fastllm" | "azure" | "bedrock" | "vertex"
+  | "generic"
+  | "deepseek"
+  | "fastllm"
+  | "azure"
+  | "bedrock"
+  | "vertex"
+  | "tokenspeed"
 
 /**
  * A model an upstream serves.
@@ -1715,6 +1722,10 @@ export type UpstreamRuntime = {
  */
 export type UpstreamUsage = {
   requests: number
+  /**
+   * Hour start in Unix milliseconds and request count, oldest first.
+   */
+  hourly: Array<[number, number]>
   failed: number
   /**
    * Mean milliseconds to the first byte.
@@ -2568,6 +2579,19 @@ export type RequestLog = {
    */
   cache_write_long_tokens: number
   /**
+   * Search calls reported by the upstream for this request.
+   */
+  web_searches: number
+  /**
+   * Server fetches and client WebFetch calls reported for this request.
+   */
+  web_fetches: number
+  client_web_fetches: number
+  /**
+   * Recognized agent and its reported version.
+   */
+  client_agent: string | null
+  /**
    * The account billed. `null` only for the gateway's own probe of a
    * key, and a request refused before any API key was recognised.
    */
@@ -2589,6 +2613,7 @@ export type RequestLog = {
    * Upstream cost multiplier in parts per million, visible to platform owners.
    */
   upstream_cost_ratio_ppm?: number
+  original_charge?: RequestOriginalCharge
   /**
    * Tier billed: `standard`, `flex`, `priority`, `ultrafast` or `fast`;
    * `null` when nothing was charged.
@@ -2608,6 +2633,13 @@ export type RequestLog = {
    * or `probe` (the gateway checking a key whose cooldown ended).
    */
   origin: "client" | "test" | "probe"
+}
+
+export type RequestOriginalCharge = {
+  currency: string
+  amount_micros: number
+  units_per_usd_micros: number
+  fx_rate_date: string
 }
 
 /**
@@ -3182,6 +3214,9 @@ export type ModelPrice = {
    * Reasoning tokens; `null`: the output price.
    */
   reasoning?: number | null
+  input_image?: number | null
+  output_image?: number | null
+  cache_read_image?: number | null
   /**
    * micro-USD per web search. `null`: requests that turn web search on
    * are refused.
@@ -3191,6 +3226,26 @@ export type ModelPrice = {
    * Gemini 2.x: one search charge per grounded request.
    */
   web_search_per_request?: boolean
+  /**
+   * DeepSeek's off-peak rates from the official catalog. Ignored on `PUT`.
+   */
+  off_peak?: ModelOffPeakPrice
+  /**
+   * Standalone DeepSeek endpoint prices, for reference. Ignored on `PUT`.
+   */
+  tool_prices?: ModelToolPrices
+  /**
+   * Supplier Batch API reference rates. Ignored on `PUT`.
+   */
+  batch_rates?: Array<ModelBatchRate>
+  /**
+   * Data-source comparison for the catalog rate. Ignored on `PUT`.
+   */
+  price_evidence?: ModelPriceEvidence
+  /**
+   * Original CNY rates for display. USD fields continue to represent the ledger.
+   */
+  cny_rates?: ModelPrice
   /**
    * Where the price comes from. Ignored on `PUT`: a saved price is
    * always the administrator's own.
@@ -3230,23 +3285,32 @@ export type ModelPrice = {
  */
 export type PriceSource = "custom" | "override" | "builtin"
 
-/**
- * `GET /api/admin/price-catalog`: about the bundled prices.
- */
 export type PriceCatalog = {
-  /**
-   * Whether models without a custom price are billed at the bundled
-   * ones (the `builtin_prices` setting).
-   */
   enabled: boolean
-  /**
-   * Models it prices.
-   */
   models: number
+  generation: number
+  active: CatalogRevision | null
+  previous: CatalogRevision | null
   /**
-   * When the prices were taken from litellm (YYYY-MM-DD).
+   * The date of the active catalog.
    */
+  date: string | null
+}
+
+export type CatalogRevision = { version: string; date: string }
+
+export type CatalogUpdate = {
+  generation: number
+  version: string
   date: string
+  changes: Array<CatalogChange>
+}
+
+export type CatalogChange = {
+  model: string
+  before: ModelPrice | null
+  after: ModelPrice | null
+  rates_changed: boolean
 }
 
 /**
@@ -3272,6 +3336,47 @@ export type ModelPriceTier = {
    * Reasoning tokens; `null`: the output price.
    */
   reasoning?: number | null
+  input_image?: number | null
+  output_image?: number | null
+  cache_read_image?: number | null
+}
+
+/**
+ * Off-peak token prices in micro-USD per million tokens.
+ */
+export type ModelOffPeakPrice = {
+  input: number
+  output: number
+  cache_read: number
+  peak_hours: [[number, number], [number, number]]
+}
+
+/**
+ * Standalone tool prices in micro-USD per thousand successful requests.
+ */
+export type ModelToolPrices = { search: number; fetch: number }
+
+/**
+ * A Batch reference band in micro-USD per million tokens.
+ */
+export type ModelBatchRate = {
+  above_tokens: number | null
+  rates: { [key in string]: number }
+}
+
+export type ModelPriceEvidence = {
+  litellm_model: string
+  models_dev?: ModelPriceComparison
+}
+
+export type ModelPriceComparison = {
+  provider: string
+  model: string
+  result: "match" | "conflict" | "off_peak" | "incomplete"
+  primary_rates: { [key in string]: number }
+  rates: { [key in string]: number }
+  differences: Array<string>
+  supplemented: Array<string>
 }
 
 /**
@@ -3298,6 +3403,9 @@ export type ModelServiceTierPrice = {
    * Reasoning tokens; `null`: the output price.
    */
   reasoning?: number | null
+  input_image?: number | null
+  output_image?: number | null
+  cache_read_image?: number | null
   /**
    * This tier's long-context tiers.
    */

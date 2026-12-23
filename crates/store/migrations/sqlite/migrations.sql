@@ -2704,3 +2704,48 @@ CREATE INDEX payment_orders_operations ON payment_orders (created_at, id);
 CREATE INDEX payment_orders_confirmed ON payment_orders (confirmed_at);
 CREATE INDEX wallet_refunds_resolved ON wallet_refunds (resolved_at);
 CREATE INDEX wallet_subscription_invoices_paid ON wallet_subscription_invoices (paid_at);
+
+-- fastllm-migration: 0087_price_catalog.sql
+CREATE TABLE price_catalog_versions (
+    version VARCHAR(64) PRIMARY KEY,
+    source_date VARCHAR(10) NOT NULL,
+    etag VARCHAR(512)
+);
+CREATE TABLE price_catalog_models (
+    version VARCHAR(64) NOT NULL REFERENCES price_catalog_versions(version) ON DELETE CASCADE,
+    model VARCHAR(255) NOT NULL,
+    entry TEXT NOT NULL,
+    PRIMARY KEY (version, model)
+);
+CREATE TABLE price_catalog_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    generation INTEGER NOT NULL DEFAULT 0,
+    active_version VARCHAR(64) REFERENCES price_catalog_versions(version),
+    previous_version VARCHAR(64) REFERENCES price_catalog_versions(version)
+);
+INSERT INTO price_catalog_state (id) VALUES (1);
+
+-- fastllm-migration: 0088_image_token_prices.sql
+ALTER TABLE model_prices ADD COLUMN input_image INTEGER CHECK (input_image >= 0);
+ALTER TABLE model_prices ADD COLUMN output_image INTEGER CHECK (output_image >= 0);
+ALTER TABLE model_prices ADD COLUMN cache_read_image INTEGER CHECK (cache_read_image >= 0);
+ALTER TABLE model_price_tiers ADD COLUMN input_image INTEGER CHECK (input_image >= 0);
+ALTER TABLE model_price_tiers ADD COLUMN output_image INTEGER CHECK (output_image >= 0);
+ALTER TABLE model_price_tiers ADD COLUMN cache_read_image INTEGER CHECK (cache_read_image >= 0);
+ALTER TABLE model_service_tiers ADD COLUMN input_image INTEGER CHECK (input_image >= 0);
+ALTER TABLE model_service_tiers ADD COLUMN output_image INTEGER CHECK (output_image >= 0);
+ALTER TABLE model_service_tiers ADD COLUMN cache_read_image INTEGER CHECK (cache_read_image >= 0);
+
+-- fastllm-migration: 0089_price_catalog_sync.sql
+ALTER TABLE price_catalog_state ADD COLUMN synced_generation INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE price_catalog_state ADD COLUMN synced_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE price_catalog_state ADD COLUMN synced_etag VARCHAR(512);
+ALTER TABLE price_catalog_state ADD COLUMN synced_publication TEXT;
+
+-- fastllm-migration: 0090_web_fetch_logs.sql
+ALTER TABLE request_logs ADD COLUMN web_fetches INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE request_logs ADD COLUMN client_web_fetches INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE request_logs ADD COLUMN client_agent TEXT;
+
+-- fastllm-migration: 0091_request_log_currency.sql
+ALTER TABLE request_logs ADD COLUMN original_charge TEXT;

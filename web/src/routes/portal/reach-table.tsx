@@ -20,13 +20,14 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
-import { perMillion } from "@/routes/prices/price-row"
+import { TokenPrice } from "@/routes/prices/token-price"
 
 /** One model's row. */
 export type ReachRow = {
   model: string
   ratio: number
   ratio_max: number
+  currency?: "USD" | "CNY"
   input: number | null
   output: number | null
 }
@@ -78,12 +79,8 @@ export function ReachTable({
             <TableRow>
               <TableHead>{t("reach.model")}</TableHead>
               <TableHead>{t("reach.ratio")}</TableHead>
-              <TableHead className={cn("text-right", priceColumn)}>
-                {t("reach.input")}
-              </TableHead>
-              <TableHead className={cn("text-right", priceColumn)}>
-                {t("reach.output")}
-              </TableHead>
+              <TableHead className={priceColumn}>{t("reach.input")}</TableHead>
+              <TableHead className={priceColumn}>{t("reach.output")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -116,30 +113,25 @@ export function ReachTable({
                   {r.input === null ? (
                     <TableCell
                       colSpan={2}
-                      className={cn(
-                        "text-right text-sm text-warning",
-                        priceColumn
-                      )}
+                      className={cn("text-sm text-warning", priceColumn)}
                     >
                       {t("reach.unpriced")}
                     </TableCell>
                   ) : (
                     <>
-                      <TableCell
-                        className={cn(
-                          "text-right text-sm tabular-nums",
-                          priceColumn
-                        )}
-                      >
-                        {perMillion(r.input, lang)}
+                      <TableCell className={priceColumn}>
+                        <TokenPrice
+                          amount={r.input}
+                          lang={lang}
+                          currency={r.currency}
+                        />
                       </TableCell>
-                      <TableCell
-                        className={cn(
-                          "text-right text-sm tabular-nums",
-                          priceColumn
-                        )}
-                      >
-                        {perMillion(r.output, lang)}
+                      <TableCell className={priceColumn}>
+                        <TokenPrice
+                          amount={r.output}
+                          lang={lang}
+                          currency={r.currency}
+                        />
                       </TableCell>
                     </>
                   )}

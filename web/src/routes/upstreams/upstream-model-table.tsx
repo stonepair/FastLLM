@@ -4,7 +4,6 @@ import { MoreHorizontal, Search, Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { pricesQuery } from "@/api/prices"
-import { upstreamUsageQuery } from "@/api/upstreams"
 import type { ModelPrice, Upstream } from "@/api/types"
 import { CopyText } from "@/components/copy-text"
 import { Pager, usePages } from "@/components/pager"
@@ -39,6 +38,8 @@ import {
   ModelPriceTableHead,
   UnpricedModelRow,
 } from "@/routes/prices/model-price-table"
+import { matchesChannelPrice } from "@/routes/prices/channel-prices"
+import { ChannelVendors } from "@/routes/prices/channel-vendors"
 import { PriceRow } from "@/routes/prices/price-row"
 import type { Health } from "./health"
 import { DeleteModelDialog } from "./listing-sync"
@@ -60,7 +61,6 @@ export function UpstreamModelTable({
 }) {
   const { t } = useTranslation()
   const prices = useQuery(pricesQuery)
-  const usage = useQuery(upstreamUsageQuery(upstream.id, 24))
   const [filter, setFilter] = useState("")
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT)
   const [removing, setRemoving] = useState<string | null>(null)
@@ -68,17 +68,14 @@ export function UpstreamModelTable({
   const canTest = canManage && upstream.key !== null
   const last = upstream.models.length <= 1
   const rows = useMemo(() => modelRows(upstream, health), [upstream, health])
-  const used = useMemo(
-    () => new Map((usage.data?.models ?? []).map((m) => [m.model, m])),
-    [usage.data]
-  )
   const items = useMemo(() => {
     const byName = new Map(
       (prices.data ?? []).map((price) => [price.model, price])
     )
     const query = filter.trim().toLowerCase()
-    const priced: { row: ModelRow; price: ModelPrice }[] = []
-    const unpriced: { row: ModelRow; price: undefined }[] = []
+    const priced: { row: ModelRow; price: ModelPrice; unmatched?: never }[] = []
+    const unpriced: { row: ModelRow; price: undefined; unmatched: boolean }[] =
+      []
     for (const row of rows) {
       const price = byName.get(row.model)
       if (
@@ -87,16 +84,15 @@ export function UpstreamModelTable({
         !row.sentAs?.toLowerCase().includes(query)
       )
         continue
-      if (price) priced.push({ row, price })
-      else unpriced.push({ row, price: undefined })
+      if (price && matchesChannelPrice(price, [upstream]))
+        priced.push({ row, price })
+      else
+        unpriced.push({ row, price: undefined, unmatched: price !== undefined })
     }
-    const priceOrder = compare(
-      sort,
-      new Map(rows.map((row) => [row.model, row.requests]))
-    )
+    const priceOrder = compare(sort, new Map())
     priced.sort((a, b) => priceOrder(a.price, b.price))
     return [...priced, ...unpriced]
-  }, [prices.data, rows, filter, sort])
+  }, [prices.data, rows, filter, sort, upstream])
   const page = usePages(items, "upstream-models")
 
   return (
@@ -127,7 +123,7 @@ export function UpstreamModelTable({
           </SelectTrigger>
           <SelectContent align="end">
             <SelectGroup>
-              {SORTS.map((s) => (
+              {SORTS.filter((s) => s !== "usage").map((s) => (
                 <SelectItem key={s} value={s}>
                   {t(`prices.sort.${s}`)}
                 </SelectItem>
@@ -145,6 +141,7 @@ export function UpstreamModelTable({
           <div className="rounded-md border bg-card" {...page.frame}>
             <Table>
               <ModelPriceTableHead
+                vendorLabel={t("groupModels.col.channelVendor")}
                 end={
                   <span className="inline-flex items-center gap-1.5">
                     {t("upstreamDetail.modelStatus")}
@@ -164,14 +161,14 @@ export function UpstreamModelTable({
                 {items.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={canManage ? 11 : 10}
+                      colSpan={canManage ? 10 : 9}
                       className="h-24 text-center text-muted-foreground"
                     >
                       {t("prices.noMatch")}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  page.rows.map(({ row, price }) => {
+                  page.rows.map(({ row, price, unmatched }) => {
                     const test = tests.row(row.model)
                     const end = (
                       <span className="flex justify-end">
@@ -232,7 +229,7 @@ export function UpstreamModelTable({
                       <PriceRow
                         key={row.model}
                         price={price}
-                        usage={used.get(row.model)}
+                        vendorCell={<ChannelVendors upstreams={[upstream]} />}
                         canWrite={false}
                         onEdit={noop}
                         onDelete={noop}
@@ -245,6 +242,8 @@ export function UpstreamModelTable({
                       <UnpricedModelRow
                         key={row.model}
                         model={row.model}
+                        unmatched={unmatched}
+                        vendorCell={<ChannelVendors upstreams={[upstream]} />}
                         alias={row.sentAs}
                         modelActions={actions}
                         end={end}

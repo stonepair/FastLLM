@@ -108,7 +108,20 @@ fn usage_to(u: &Usage) -> a::Usage {
         } else {
             Nullable::Absent
         },
+        server_tool_use: server_tool_usage(u),
         ..a::Usage::default()
+    }
+}
+
+pub(super) fn server_tool_usage(usage: &Usage) -> Nullable<a::ServerToolUsage> {
+    if usage.web_searches == 0 && usage.web_fetches == 0 {
+        Nullable::Absent
+    } else {
+        Nullable::Value(a::ServerToolUsage {
+            web_search_requests: usage.web_searches,
+            web_fetch_requests: usage.web_fetches,
+            ..a::ServerToolUsage::default()
+        })
     }
 }
 

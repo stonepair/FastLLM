@@ -466,9 +466,13 @@ async fn check_pricing(writer: &GatewayStore, reader: &GatewayStore) {
             output_audio: Some(20),
             cache_read_audio: Some(30),
             reasoning: Some(40),
+            input_image: Some(50),
+            output_image: Some(60),
+            cache_read_image: Some(70),
         },
         web_search: Some(55),
         web_search_per_request: true,
+        off_peak: None,
     };
     let before = reader.runtime_versions(false).await.unwrap().0;
     local.set_price(&first).await.unwrap();
@@ -495,6 +499,7 @@ async fn check_pricing(writer: &GatewayStore, reader: &GatewayStore) {
         fast_ratio: None,
         web_search: None,
         web_search_per_request: false,
+        off_peak: None,
         ..first.clone()
     };
     assert!(matches!(

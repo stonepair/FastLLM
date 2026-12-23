@@ -165,6 +165,61 @@ struct Login {
     refresh: String,
 }
 
+#[tokio::test]
+async fn admin_prices_returns_original_cny_rates_from_the_applied_catalog() {
+    use fastllm_core::catalog::{CnyQuote, Document};
+    let store = common::memory_store().await;
+    let mut native = Document::from_litellm(
+        r#"{"glm-5-turbo":{"mode":"chat","input_cost_per_token":0.000005,"output_cost_per_token":0.000022}}"#,
+        "2026-12-23".into(),
+    ).unwrap().models;
+    let quote = CnyQuote {
+        cny_per_usd_micros: 6_708_100,
+        rate_date: "2026-12-23".into(),
+        rate_source: "https://example.com/exchange".into(),
+        price_source: "https://example.com/prices".into(),
+        rates: native.remove(0).price,
+    };
+    let rates = serde_json::json!({
+        "glm-5-turbo": {
+            "mode": "chat",
+            "input_cost_per_token": 0.000000745368,
+            "output_cost_per_token": 0.000003279618,
+            "price_setter": "zai",
+            "cny_quote": quote
+        }
+    });
+    let catalog = Document::from_litellm(&rates.to_string(), "2026-12-23".into()).unwrap();
+    let pricing = store.pricing();
+    let (state, _) = pricing.catalog().await.unwrap();
+    pricing
+        .change_catalog(state.generation, Some((&catalog, None)))
+        .await
+        .unwrap()
+        .unwrap();
+    let addr = serve(store).await;
+    let base = format!("http://{addr}/api/admin");
+    let client = reqwest::Client::new();
+    let session = login(&client, &base).await;
+    let response = client
+        .get(format!("{base}/prices"))
+        .header("cookie", &session.access)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let prices: Vec<serde_json::Value> = response.json().await.unwrap();
+    let price = prices
+        .iter()
+        .find(|price| price["model"] == "glm-5-turbo")
+        .unwrap();
+    assert_eq!(price["input"], 745368);
+    assert_eq!(price["cny_rates"]["input"], 5_000_000);
+    assert_eq!(price["cny_rates"]["output"], 22_000_000);
+}
+
 async fn login(c: &reqwest::Client, base: &str) -> Login {
     let r = c
         .post(format!("{base}/session"))

@@ -25,7 +25,6 @@ import type {
   Upstream,
   Group,
   UpstreamModel,
-  ProtocolName,
   ProviderName,
   ListedModel,
   TestDraftModelRequest,
@@ -69,17 +68,17 @@ import { splitKeys } from "@/lib/split-keys"
 import {
   DEFAULT_PRESET,
   PRESETS,
-  PROTOCOLS,
   PROVIDERS,
   presetOf,
   supports,
-  urlFor,
 } from "@/lib/presets"
 import { randomName } from "@/lib/random-name"
 import { cn } from "@/lib/utils"
 import { vendorById } from "@/lib/vendors"
 import { FetchModelsDialog } from "./fetch-models-dialog"
 import { ModelInput } from "./model-input"
+import { UpstreamProtocolSelect } from "./upstream-protocol"
+import { UpstreamEndpointPreview } from "./upstream-endpoint-preview"
 import { isLive } from "./health"
 import { useCanWrite } from "@/app/can"
 import { useCrumbs } from "@/app/crumbs"
@@ -187,26 +186,35 @@ function UpstreamForm({
   const errors = formState.errors
   const err = (m?: string) =>
     m ? t(m as "upstreams.form.nameRequired") : undefined
-  const [protocol, baseUrl, typedKey, models, enabled, provider, batch] =
-    useWatch({
-      control,
-      name: [
-        "protocol",
-        "base_url",
-        "key",
-        "models",
-        "enabled",
-        "provider",
-        "batch",
-      ],
-    })
+  const [
+    protocol,
+    baseUrl,
+    typedKey,
+    models,
+    enabled,
+    provider,
+    batch,
+    allowConversion,
+  ] = useWatch({
+    control,
+    name: [
+      "protocol",
+      "base_url",
+      "key",
+      "models",
+      "enabled",
+      "provider",
+      "batch",
+      "allow_conversion",
+    ],
+  })
   const allUpstreams = useQuery(upstreamsQuery)
   const hasKey = typedKey.trim() !== ""
   const live = enabled && hasKey
   // How many upstreams a batch makes.
   const batchCount = batch ? splitKeys(typedKey).length : 0
   // A self-hosted server matches no URL of its own: the one picked here
-  // stays chosen while the protocol is still OpenAI Chat.
+  // stays chosen while the protocol is supported by that preset.
   // A new upstream starts on the default preset, which may be one.
   const [picked, setPicked] = useState<string | null>(DEFAULT_PRESET.vendor)
   const pickedSelfHosted = PRESETS.find(
@@ -333,21 +341,11 @@ function UpstreamForm({
     onError: (e) => toast.error(errorText(t, e)),
   })
 
-  // Another protocol of the chosen vendor moves to that protocol's base
-  // URL. A self-hosted server or cloud platform keeps the address typed:
-  // one root serves all of its protocols.
-  function pickProtocol(next: ProtocolName) {
-    setValue("protocol", next)
-    if (!preset || preset.selfHosted || preset.cloud) return
-    const url = urlFor(preset, next)
-    if (url)
-      setValue("base_url", url, { shouldValidate: formState.isSubmitted })
-  }
-
   // Custom: an address of one's own, so a hosted vendor's is cleared to
   // be typed over; a self-hosted server's stays as a starting point.
   function pickCustom() {
     setPicked(null)
+    setValue("allow_conversion", true, { shouldDirty: true })
     setValue("provider", "generic")
     if (preset && !preset.selfHosted) setValue("base_url", "")
   }
@@ -356,6 +354,7 @@ function UpstreamForm({
     const p = PRESETS.find((x) => x.vendor === vendor)
     if (!p) return
     setPicked(p.vendor)
+    setValue("allow_conversion", true, { shouldDirty: true })
     setValue("protocol", p.protocol)
     setValue("base_url", p.baseUrl, { shouldValidate: formState.isSubmitted })
     setValue("provider", p.provider)
@@ -390,8 +389,8 @@ function UpstreamForm({
 
       <FormSection
         id="section-endpoint"
-        title={t("upstreams.form.sectionBasics")}
-        description={t("upstreams.form.sectionBasicsHint")}
+        title={t("upstreams.form.sectionConnection")}
+        description={t("upstreams.form.presetHint")}
       >
         <Field>
           <FieldLabel>{t("upstreams.form.preset")}</FieldLabel>
@@ -414,13 +413,33 @@ function UpstreamForm({
                   value={p.vendor}
                   className="h-10 justify-start px-3 data-[state=on]:border-primary data-[state=on]:bg-primary/5"
                 >
-                  <VendorIcon
-                    name={p.vendor}
-                    vendor={vendor}
-                    size="sm"
-                    className="border-0 bg-transparent"
-                  />
-                  <span className="truncate">{vendor?.name ?? p.vendor}</span>
+                  {vendor?.wordmark ? (
+                    <>
+                      <img
+                        src={vendor.wordmark.light}
+                        alt=""
+                        className="h-auto w-7 shrink-0 dark:hidden"
+                      />
+                      <img
+                        src={vendor.wordmark.dark}
+                        alt=""
+                        className="hidden h-auto w-7 shrink-0 dark:block"
+                      />
+                      <span className="sr-only">{vendor.name}</span>
+                    </>
+                  ) : (
+                    <>
+                      <VendorIcon
+                        name={p.vendor}
+                        vendor={vendor}
+                        size="sm"
+                        className="border-0 bg-transparent"
+                      />
+                      <span className="truncate">
+                        {vendor?.name ?? p.vendor}
+                      </span>
+                    </>
+                  )}
                 </ToggleGroupItem>
               )
             })}
@@ -436,48 +455,25 @@ function UpstreamForm({
         <div
           className={cn(
             "grid gap-6",
-            pickProvider
-              ? "sm:grid-cols-[12rem_12rem_minmax(0,1fr)]"
-              : "sm:grid-cols-[12rem_minmax(0,1fr)]"
+            preset
+              ? pickProvider && "sm:grid-cols-[12rem_minmax(0,1fr)]"
+              : pickProvider
+                ? "sm:grid-cols-[12rem_12rem_minmax(0,1fr)]"
+                : "sm:grid-cols-[12rem_minmax(0,1fr)]"
           )}
         >
-          <Field>
-            <FieldLabel htmlFor="ch-protocol">
-              {t("upstreams.form.protocol")}
-            </FieldLabel>
-            <Controller
-              control={control}
-              name="protocol"
-              render={({ field }) => (
-                <Select
-                  value={field.value}
-                  onValueChange={(v) => pickProtocol(v as ProtocolName)}
-                >
-                  <SelectTrigger id="ch-protocol" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {Object.entries(PROTOCOLS).map(([value, label]) => (
-                        <SelectItem
-                          key={value}
-                          value={value}
-                          // A vendor's undocumented protocols are greyed
-                          // out; "custom" allows any.
-                          disabled={
-                            preset !== undefined &&
-                            !supports(preset, value as ProtocolName)
-                          }
-                        >
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </Field>
+          {!preset && (
+            <Field>
+              <FieldLabel htmlFor="ch-protocol">
+                {t("upstreams.form.upstreamWireProtocol")}
+              </FieldLabel>
+              <UpstreamProtocolSelect
+                id="ch-protocol"
+                value={protocol}
+                onValueChange={(next) => setValue("protocol", next)}
+              />
+            </Field>
+          )}
           {pickProvider && (
             <Field>
               <FieldLabel htmlFor="ch-provider">
@@ -540,22 +536,24 @@ function UpstreamForm({
             {errors.base_url ? (
               <FieldError>{err(errors.base_url.message)}</FieldError>
             ) : (
-              <FieldDescription>
-                {t(
-                  cloud === "azure"
-                    ? "upstreams.form.baseUrlAzure"
-                    : cloud === "bedrock"
-                      ? "upstreams.form.baseUrlBedrock"
-                      : cloud === "vertex"
-                        ? "upstreams.form.baseUrlVertex"
-                        : preset?.selfHosted
-                          ? "upstreams.form.baseUrlSelfHosted"
-                          : "upstreams.form.baseUrlHint"
-                )}
-              </FieldDescription>
+              <UpstreamEndpointPreview
+                preset={preset}
+                baseUrl={baseUrl}
+                protocol={protocol}
+                provider={provider}
+                allowConversion={allowConversion}
+                models={models}
+                vertexKey={provider === "vertex" ? typedKey : undefined}
+              />
             )}
           </Field>
         </div>
+      </FormSection>
+
+      <FormSection
+        id="section-basics"
+        title={t("upstreams.form.sectionBasics")}
+      >
         <Field data-invalid={Boolean(errors.name)} className="sm:max-w-sm">
           <FieldLabel htmlFor="ch-name">{t("upstreams.form.name")}</FieldLabel>
           <div className="flex gap-2">
@@ -589,12 +587,6 @@ function UpstreamForm({
           )}
         </Field>
         <Field>
-          <FieldLabel htmlFor="ch-remark">
-            {t("upstreams.form.remark")}
-          </FieldLabel>
-          <Textarea id="ch-remark" rows={2} {...register("remark")} />
-        </Field>
-        <Field>
           <FieldLabel>{t("tags.title")}</FieldLabel>
           <Controller
             control={control}
@@ -608,6 +600,12 @@ function UpstreamForm({
             )}
           />
           <FieldDescription>{t("tags.upstreamHint")}</FieldDescription>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="ch-remark">
+            {t("upstreams.form.remark")}
+          </FieldLabel>
+          <Textarea id="ch-remark" rows={2} {...register("remark")} />
         </Field>
       </FormSection>
 
@@ -714,9 +712,11 @@ function UpstreamForm({
                         ? "upstreams.form.keysBedrock"
                         : cloud === "vertex"
                           ? "upstreams.form.keysVertex"
-                          : preset?.selfHosted
-                            ? "upstreams.form.keysSelfHosted"
-                            : "upstreams.form.keyHint"
+                          : preset?.vendor === "mlx"
+                            ? "upstreams.form.keysMlx"
+                            : preset?.selfHosted
+                              ? "upstreams.form.keysSelfHosted"
+                              : "upstreams.form.keyHint"
                   )}
             </FieldDescription>
           )}
@@ -927,27 +927,6 @@ function UpstreamForm({
             <FieldDescription>{t("upstreams.form.proxyHint")}</FieldDescription>
           </Field>
         </div>
-        <Controller
-          control={control}
-          name="allow_conversion"
-          render={({ field }) => (
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="ch-conversion">
-                  {t("upstreams.form.allowConversion")}
-                </FieldLabel>
-                <FieldDescription>
-                  {t("upstreams.form.allowConversionHint")}
-                </FieldDescription>
-              </FieldContent>
-              <Switch
-                id="ch-conversion"
-                checked={field.value}
-                onCheckedChange={field.onChange}
-              />
-            </Field>
-          )}
-        />
       </FormSection>
 
       {/* Actions stay in reach however long the form is. */}

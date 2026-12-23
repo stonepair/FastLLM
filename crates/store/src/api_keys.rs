@@ -204,7 +204,7 @@ impl ApiKeys {
     /// postpaid account named after the group. Every model those upstreams
     /// serve that has no price yet is priced at zero, so requests are
     /// billed (as all are) without the test setting prices; except models
-    /// named `unpriced…` and those with a built-in price, for tests of
+    /// named `unpriced…` and those with an installed catalog price, for tests of
     /// pricing itself. API keys must be limited
     /// to groups and billed, and most tests only need one that works.
     ///
@@ -240,13 +240,18 @@ impl ApiKeys {
             .bind(gid)
             .execute(pool)
             .await?;
-        let builtin = fastllm_core::catalog::builtin();
+        let (_, catalog) = crate::Pricing::new(self.pool.clone()).catalog().await?;
+        let catalog: std::collections::HashSet<_> = catalog
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.price.model)
+            .collect();
         let models: Vec<String> = sqlx::query_scalar("SELECT DISTINCT model FROM upstream_models")
             .fetch_all(pool)
             .await?;
         for m in models
             .into_iter()
-            .filter(|m| !m.starts_with("unpriced") && builtin.get(m).is_none())
+            .filter(|m| !m.starts_with("unpriced") && !catalog.contains(m))
         {
             sqlx::query("INSERT OR IGNORE INTO model_prices (model) VALUES (?)")
                 .bind(m)

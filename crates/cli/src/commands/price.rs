@@ -294,6 +294,7 @@ fn edit_price(
                 extras: fastllm_core::pricing::Extras::default(),
                 web_search: None,
                 web_search_per_request: false,
+                off_peak: None,
             }
         }
     };

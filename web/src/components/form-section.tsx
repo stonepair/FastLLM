@@ -14,7 +14,7 @@ export function FormSection({
   /** For linking to the section (`#id`), e.g. from a detail page. */
   id?: string
   title: string
-  description: string
+  description?: string
   /** Actions beside the title, e.g. "Fetch from upstream". */
   aside?: ReactNode
   children: ReactNode
@@ -26,7 +26,9 @@ export function FormSection({
     >
       <div className="flex flex-col gap-1">
         <h2 className="text-base font-medium">{title}</h2>
-        <p className="text-sm text-muted-foreground">{description}</p>
+        {description && (
+          <p className="text-sm text-muted-foreground">{description}</p>
+        )}
         {aside && <div className="mt-2 flex flex-wrap gap-2">{aside}</div>}
       </div>
       <div className="flex min-w-0 flex-col gap-6">{children}</div>

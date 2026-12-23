@@ -10,7 +10,7 @@ use crate::repository::{RepositoryPool, read_tx, with_db, write_tx};
 
 use super::*;
 
-/// Audio and reasoning prices from a row of any of the price tables.
+/// Modality and reasoning prices from a row of any of the price tables.
 fn extras<R: Row>(r: &R) -> Extras
 where
     &'static str: ColumnIndex<R>,
@@ -21,6 +21,9 @@ where
         output_audio: r.get("output_audio"),
         cache_read_audio: r.get("cache_read_audio"),
         reasoning: r.get("reasoning"),
+        input_image: r.get("input_image"),
+        output_image: r.get("output_image"),
+        cache_read_image: r.get("cache_read_image"),
     }
 }
 
@@ -35,7 +38,7 @@ fn tier_key(tier: ServiceTier) -> &'static str {
 /// Model prices and group price multipliers on the shared database backends.
 #[derive(Debug, Clone)]
 pub struct Pricing {
-    pool: RepositoryPool,
+    pub(super) pool: RepositoryPool,
 }
 
 const PRICE_COLUMNS: &[&str] = &[
@@ -50,6 +53,9 @@ const PRICE_COLUMNS: &[&str] = &[
     "output_audio",
     "cache_read_audio",
     "reasoning",
+    "input_image",
+    "output_image",
+    "cache_read_image",
     "web_search",
     "web_search_per_request",
 ];
@@ -70,6 +76,7 @@ macro_rules! lock_price_writes {
         }
     };
 }
+pub(super) use lock_price_writes;
 
 macro_rules! insert_tiers {
     ($db:ty, $tx:ident, $model:ident, $tier:expr, $tiers:expr) => {{
@@ -78,7 +85,8 @@ macro_rules! insert_tiers {
             let mut query = QueryBuilder::<$db>::new(
                 "INSERT INTO model_price_tiers (model, service_tier, above_tokens, input, output,
                    cache_read, cache_write, cache_write_long,
-                   input_audio, output_audio, cache_read_audio, reasoning) ",
+                   input_audio, output_audio, cache_read_audio, reasoning,
+                   input_image, output_image, cache_read_image) ",
             );
             query.push_values(std::iter::once(t), |mut row, t| {
                 row.push_bind($model)
@@ -92,7 +100,10 @@ macro_rules! insert_tiers {
                     .push_bind(t.extras.input_audio)
                     .push_bind(t.extras.output_audio)
                     .push_bind(t.extras.cache_read_audio)
-                    .push_bind(t.extras.reasoning);
+                    .push_bind(t.extras.reasoning)
+                    .push_bind(t.extras.input_image)
+                    .push_bind(t.extras.output_image)
+                    .push_bind(t.extras.cache_read_image);
             });
             query.build().execute(&mut *$tx).await?;
         }
@@ -117,6 +128,9 @@ macro_rules! replace_price {
                 .push_bind(p.extras.output_audio)
                 .push_bind(p.extras.cache_read_audio)
                 .push_bind(p.extras.reasoning)
+                .push_bind(p.extras.input_image)
+                .push_bind(p.extras.output_image)
+                .push_bind(p.extras.cache_read_image)
                 .push_bind(p.web_search)
                 .push_bind(p.web_search_per_request);
         });
@@ -153,7 +167,8 @@ macro_rules! replace_price {
             let mut query = QueryBuilder::<$db>::new(
                 "INSERT INTO model_service_tiers
                    (model, tier, input, output, cache_read, cache_write, cache_write_long,
-                    input_audio, output_audio, cache_read_audio, reasoning) ",
+                    input_audio, output_audio, cache_read_audio, reasoning,
+                    input_image, output_image, cache_read_image) ",
             );
             query.push_values(std::iter::once(t), |mut row, t| {
                 row.push_bind(model)
@@ -166,7 +181,10 @@ macro_rules! replace_price {
                     .push_bind(t.extras.input_audio)
                     .push_bind(t.extras.output_audio)
                     .push_bind(t.extras.cache_read_audio)
-                    .push_bind(t.extras.reasoning);
+                    .push_bind(t.extras.reasoning)
+                    .push_bind(t.extras.input_image)
+                    .push_bind(t.extras.output_image)
+                    .push_bind(t.extras.cache_read_image);
             });
             query.build().execute(&mut *$tx).await?;
             insert_tiers!($db, $tx, model, t.tier, &t.tiers);
@@ -203,6 +221,10 @@ macro_rules! read_prices {
 pub(crate) use read_prices;
 
 impl Pricing {
+    pub(crate) fn new(pool: RepositoryPool) -> Self {
+        Self { pool }
+    }
+
     /// Creates or replaces a model's price, including its tiers.
     ///
     /// # Errors
@@ -216,6 +238,11 @@ impl Pricing {
     /// # Errors
     /// Fails on invalid input or a database error.
     pub async fn set_prices(&self, prices: &[Price]) -> Result<usize, StoreError> {
+        if prices.iter().any(|price| price.off_peak.is_some()) {
+            return Err(StoreError::Invalid(
+                "off-peak pricing is supplied by the official catalog".into(),
+            ));
+        }
         if let Some(why) = prices.iter().find_map(Price::invalid) {
             return Err(StoreError::Invalid(why));
         }
@@ -443,6 +470,7 @@ where
         extras: extras(r),
         web_search: r.get("web_search"),
         web_search_per_request: r.get("web_search_per_request"),
+        off_peak: None,
     }
 }
 
@@ -471,6 +499,7 @@ mod tests {
             extras: Extras::default(),
             web_search: None,
             web_search_per_request: false,
+            off_peak: None,
         };
         b.set_price(&p).await.unwrap();
         assert_eq!(b.prices().await.unwrap(), vec![p.clone()]);
@@ -563,9 +592,13 @@ mod tests {
                 output_audio: Some(80_000_000),
                 cache_read_audio: Some(2_500_000),
                 reasoning: Some(30_000_000),
+                input_image: Some(3_000_000),
+                output_image: Some(60_000_000),
+                cache_read_image: Some(1_000_000),
             },
             web_search: Some(10_000),
             web_search_per_request: true,
+            off_peak: None,
             ..p.clone()
         };
         b.set_price(&full).await.unwrap();

@@ -30,6 +30,9 @@ type Tokens = Pick<
   | "input_audio"
   | "output_audio"
   | "cache_read_audio"
+  | "input_image"
+  | "output_image"
+  | "cache_read_image"
   | "reasoning"
 >
 
@@ -44,6 +47,9 @@ function tokens<T extends Tokens>(p: T, ppm: number): T {
     input_audio: opt(p.input_audio, ppm),
     output_audio: opt(p.output_audio, ppm),
     cache_read_audio: opt(p.cache_read_audio, ppm),
+    input_image: opt(p.input_image, ppm),
+    output_image: opt(p.output_image, ppm),
+    cache_read_image: opt(p.cache_read_image, ppm),
     reasoning: opt(p.reasoning, ppm),
   }
 }
@@ -56,6 +62,13 @@ export function scaled(p: ModelPrice, ppm: number): ModelPrice {
     per_request:
       p.per_request === undefined ? undefined : times(p.per_request, ppm),
     web_search: opt(p.web_search, ppm),
+    cny_rates: p.cny_rates && scaled(p.cny_rates, ppm),
+    off_peak: p.off_peak && {
+      ...p.off_peak,
+      input: times(p.off_peak.input, ppm),
+      output: times(p.off_peak.output, ppm),
+      cache_read: times(p.off_peak.cache_read, ppm),
+    },
     tiers: p.tiers?.map((x: ModelPriceTier) => tokens(x, ppm)),
     service_tiers: p.service_tiers?.map((x: ModelServiceTierPrice) =>
       tokens(x, ppm)

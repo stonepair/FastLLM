@@ -84,6 +84,9 @@ impl From<SnapshotRows> for BillingSnapshot {
             teams.entry(project).or_default().push(account);
         }
         Self {
+            catalog_prices: HashMap::new(),
+            catalog_cny_quotes: HashMap::new(),
+            catalog_release_dates: HashMap::new(),
             uses_timed_credit: false,
             account_funding_held: None,
             prices: rows
@@ -206,7 +209,7 @@ macro_rules! load_snapshot {
         }
         let prices = $crate::billing::prices::read_prices!($db, $conn, request.map(|(_, model, _)| model));
 
-        BillingSnapshot::from($crate::billing::snapshot::SnapshotRows {
+        let mut snapshot = BillingSnapshot::from($crate::billing::snapshot::SnapshotRows {
             accounts: accounts.build_query_as().fetch_all($conn).await?,
             members: members.build_query_as().fetch_all($conn).await?,
             api_keys: api_keys.build_query_as().fetch_all($conn).await?,
@@ -215,7 +218,20 @@ macro_rules! load_snapshot {
             group_ratios: group_ratios.build_query_as().fetch_all($conn).await?,
             account_ratios: account_ratios.build_query_as().fetch_all($conn).await?,
             prices,
-        })
+        });
+        let entries = $crate::billing::catalog::read_active_catalog!(
+            $db, $conn, request.map(|(_, model, _)| model)
+        ).unwrap_or_default();
+        for entry in entries {
+            if let Some(date) = entry.info.release_date {
+                snapshot.catalog_release_dates.insert(entry.price.model.clone(), date);
+            }
+            if let Some(quote) = entry.info.cny_quote {
+                snapshot.catalog_cny_quotes.insert(entry.price.model.clone(), quote);
+            }
+            snapshot.catalog_prices.insert(entry.price.model.clone(), entry.price);
+        }
+        snapshot
     }};
 }
 pub(crate) use load_snapshot;

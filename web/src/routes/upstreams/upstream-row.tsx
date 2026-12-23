@@ -11,6 +11,13 @@ import {
   Trash2,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
+import {
+  Line,
+  LineChart,
+  Tooltip as ChartTooltip,
+  XAxis,
+  YAxis,
+} from "recharts"
 import { toast } from "sonner"
 
 import { setUpstreamEnabled } from "@/api/upstreams"
@@ -52,6 +59,77 @@ import { RankBadge } from "./rank-mark"
 import { tierOf } from "@/routes/groups/tiers"
 import { ModelsCell } from "./models-cell"
 import { GroupModelsTag } from "@/routes/groups/group-models"
+
+function UpstreamActivity({ usage }: { usage: Upstream["usage"] }) {
+  const { t, i18n } = useTranslation()
+  if (usage.requests === 0) {
+    return (
+      <span className="text-sm text-muted-foreground">
+        {t("upstreams.idle")}
+      </span>
+    )
+  }
+
+  const requests = t("upstreams.requests", { count: usage.requests })
+  const failureRate = t("upstreams.failRate", {
+    rate: percent(usage.failed, usage.requests),
+  })
+  const latency =
+    usage.avg_first_byte_ms === null
+      ? undefined
+      : t("upstreams.ttfb", { ms: duration(usage.avg_first_byte_ms) })
+  if (!usage.hourly?.length) {
+    return <span className="text-sm tabular-nums">{requests}</span>
+  }
+  const points = usage.hourly.map(([hour, count]) => ({ hour, count }))
+  const hourFormat = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: "short",
+    timeStyle: "short",
+  })
+
+  return (
+    <div
+      className="w-fit"
+      title={[requests, failureRate, latency].filter(Boolean).join(" · ")}
+    >
+      <LineChart
+        width={112}
+        height={28}
+        data={points}
+        margin={{ top: 3, right: 2, bottom: 3, left: 2 }}
+        aria-label={`${t("upstreams.col.usage")} · ${requests}`}
+      >
+        <XAxis hide dataKey="hour" />
+        <YAxis hide domain={[0, "dataMax"]} />
+        <Line
+          type="linear"
+          dataKey="count"
+          stroke="var(--color-success)"
+          strokeWidth={1.5}
+          dot={false}
+          activeDot={{ r: 2.5 }}
+          isAnimationActive={false}
+        />
+        <ChartTooltip
+          contentStyle={{
+            borderRadius: 6,
+            padding: "4px 8px",
+            background: "var(--popover)",
+            color: "var(--popover-foreground)",
+            borderColor: "var(--border)",
+          }}
+          wrapperStyle={{ zIndex: 10, fontSize: 12, pointerEvents: "none" }}
+          labelFormatter={(hour) => hourFormat.format(Number(hour))}
+          formatter={(count) => [
+            t("upstreams.requests", { count: Number(count) }),
+            "",
+          ]}
+          separator=""
+        />
+      </LineChart>
+    </div>
+  )
+}
 
 /** An upstream in the list, with its health judged once. */
 export type Row = { upstream: Upstream; health: Health }
@@ -200,49 +278,8 @@ export function UpstreamRow({
           <OrderCell order={order} share={share} muted={muted} />
         </TableCell>
       )}
-      <TableCell className={cn("text-right tabular-nums", showFrom("2xl"))}>
-        <div className="flex flex-col items-end gap-0.5">
-          <span>
-            {c.runtime.in_flight}
-            {c.max_concurrency && (
-              <span className="text-muted-foreground">
-                {" "}
-                / {c.max_concurrency}
-              </span>
-            )}
-          </span>
-          {c.runtime.sessions > 0 && (
-            <span className="text-xs text-muted-foreground">
-              {t("upstreams.sessions", { count: c.runtime.sessions })}
-            </span>
-          )}
-        </div>
-      </TableCell>
       <TableCell className={showFrom("lg")}>
-        {u.requests === 0 ? (
-          <span className="text-sm text-muted-foreground">
-            {t("upstreams.idle")}
-          </span>
-        ) : (
-          <div className="flex flex-col gap-0.5 tabular-nums">
-            <span className="text-sm">
-              {t("upstreams.requests", { count: u.requests })}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              <span
-                className={cn(
-                  u.failed / u.requests > 0.05 && "text-destructive"
-                )}
-              >
-                {t("upstreams.failRate", {
-                  rate: percent(u.failed, u.requests),
-                })}
-              </span>
-              {u.avg_first_byte_ms !== null &&
-                ` · ${t("upstreams.ttfb", { ms: duration(u.avg_first_byte_ms) })}`}
-            </span>
-          </div>
-        )}
+        <UpstreamActivity usage={u} />
       </TableCell>
       <TableCell
         onClick={(e) => e.stopPropagation()}

@@ -165,6 +165,16 @@ async fn gateway() -> Gw {
 
 async fn billing_store() -> Store {
     let store = common::memory_store().await;
+    let catalog = fastllm_core::catalog::Document::from_litellm(
+        r#"{"gpt-4o-mini":{"mode":"chat","input_cost_per_token":0.00000015,"output_cost_per_token":0.0000006,"release_date":"2024-07-18"}}"#,
+        "2026-12-21".into(),
+    )
+    .unwrap();
+    store
+        .pricing()
+        .change_catalog(0, Some((&catalog, None)))
+        .await
+        .unwrap();
     store
         .upsert(&NewUpstream {
             name: "chat".into(),
@@ -223,12 +233,188 @@ async fn billing_store() -> Store {
 
 async fn start_gateway(store: Store, settings: Settings) -> Gw {
     let state = Arc::new(AppState::new(store, settings).await.unwrap());
+    serve_gateway(state).await
+}
+
+async fn serve_gateway(state: Arc<AppState>) -> Gw {
     state.start_request_log();
     let addr = common::serve(fastllm_server::app(state.clone())).await;
     Gw {
         base: format!("http://{addr}"),
         state,
         c: reqwest::Client::new(),
+    }
+}
+
+#[tokio::test]
+async fn price_catalog_switch_keeps_requests_admitted_at_the_previous_rate() {
+    use fastllm_core::catalog::Document;
+    use reqwest::Method as M;
+    use tokio::sync::Notify;
+
+    for shared in [false, true] {
+        let store = common::memory_store().await;
+        let arrived = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let upstream = common::serve(Router::new().fallback(post({
+            let (arrived, release) = (arrived.clone(), release.clone());
+            move || {
+                let (arrived, release, calls) = (arrived.clone(), release.clone(), calls.clone());
+                async move {
+                    if calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 {
+                        arrived.notify_one();
+                        release.notified().await;
+                    }
+                    let mut reply = common::chat_reply(json!("catalog-model"), "hello");
+                    reply["usage"] = json!({"prompt_tokens": 1_000_000, "completion_tokens": 1});
+                    axum::Json(reply)
+                }
+            }
+        })))
+        .await;
+        store
+            .upsert(&NewUpstream {
+                name: "catalog".into(),
+                protocol: Protocol::OpenAiChat,
+                provider: Provider::Generic,
+                base_url: format!("http://{upstream}"),
+                proxy: None,
+                enabled: true,
+                settings: serde_json::Map::new(),
+                remark: None,
+                models: vec![("catalog-model".into(), None)],
+                key: Some("k".into()),
+            })
+            .await
+            .unwrap();
+        store
+            .api_keys()
+            .create_for_test("seed", None)
+            .await
+            .unwrap();
+        common::owner_with_token(&store, "owner", ADMIN).await;
+
+        let document = |input| {
+            let rates = json!({
+                "catalog-model": {
+                    "mode": "chat",
+                    "input_cost_per_token": input,
+                    "output_cost_per_token": 0
+                }
+            });
+            Document::from_litellm(&rates.to_string(), "2026-12-21".into()).unwrap()
+        };
+        let (first, second) = (document(0.000_001), document(0.000_002));
+        let pricing = store.pricing();
+        // The test key helper seeds uncovered models with a custom zero price.
+        pricing.delete_price("catalog-model").await.unwrap();
+        assert!(
+            pricing
+                .change_catalog(0, Some((&first, Some("\"first\""))))
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            pricing
+                .change_catalog(0, Some((&second, None)))
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        let settings = Settings::from_lookup(|_| None).unwrap();
+        let logs = if shared {
+            let source = store.request_logs();
+            let target = common::memory_store().await.request_logs();
+            source.activate_weekly_segments().await.unwrap();
+            target.activate_weekly_segments().await.unwrap();
+            source.cut_over_history_to(&target).await.unwrap();
+            Some(target)
+        } else {
+            None
+        };
+        let gw = serve_gateway(Arc::new(
+            AppState::new_with_log_store(store.clone(), settings.clone(), logs.clone())
+                .await
+                .unwrap(),
+        ))
+        .await;
+        let (uid, key, _) = customer(&gw, "catalog-user", 10_000_000, None).await;
+        let replica = serve_gateway(Arc::new(
+            AppState::new_with_log_store(store.clone(), settings, logs)
+                .await
+                .unwrap(),
+        ))
+        .await;
+
+        let request = async {
+            assert_eq!(gw.chat(&key, "catalog-model").await.0, 200);
+        };
+        let switch = async {
+            arrived.notified().await;
+            assert!(
+                pricing
+                    .change_catalog(1, Some((&second, None)))
+                    .await
+                    .unwrap()
+                    .is_some()
+            );
+            if !shared {
+                gw.state.reload().await.unwrap();
+                replica.state.reload().await.unwrap();
+            }
+            assert_eq!(replica.chat(&key, "catalog-model").await.0, 200);
+            replica.state.settle_billing().await.unwrap();
+            release.notify_one();
+        };
+        tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::join!(request, switch);
+        })
+        .await
+        .unwrap();
+        gw.state.settle_billing().await.unwrap();
+        assert_eq!(gw.user(uid).await["balance"], 7_000_000, "shared={shared}");
+
+        let current = gw.admin(M::GET, "/price-catalog", None).await;
+        assert_eq!(current["active"]["version"], second.version);
+        assert_eq!(current["previous"]["version"], first.version);
+        let endpoint = format!("{}/api/admin/price-catalog/rollback", gw.base);
+        assert_eq!(
+            gw.c.post(&endpoint)
+                .bearer_auth(ADMIN)
+                .json(&json!({"generation": 1}))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            409
+        );
+        assert_eq!(
+            gw.c.post(&endpoint)
+                .bearer_auth(ADMIN)
+                .json(&json!({"generation": 2}))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            204
+        );
+        assert_eq!(gw.chat(&key, "catalog-model").await.0, 200);
+        gw.state.settle_billing().await.unwrap();
+        assert_eq!(gw.user(uid).await["balance"], 6_000_000);
+        let custom = gw
+            .admin(
+                M::PUT,
+                "/prices",
+                Some(json!({"model": "catalog-model", "input": 3_000_000, "output": 0})),
+            )
+            .await;
+        assert_eq!(custom["_status"], 200);
+        assert_eq!(gw.chat(&key, "catalog-model").await.0, 200);
+        gw.state.settle_billing().await.unwrap();
+        assert_eq!(gw.user(uid).await["balance"], 3_000_000);
     }
 }
 
@@ -523,11 +709,11 @@ async fn unpriced_models_are_refused_and_no_api_key_goes_unbilled() {
 }
 
 #[tokio::test]
-async fn unpriced_models_use_the_builtin_price_until_given_one() {
+async fn unpriced_models_use_the_installed_catalog_price_until_given_one() {
     use reqwest::Method as M;
     let gw = gateway().await;
     let (uid, api_key, _) = customer(&gw, "erin", 5_000_000, None).await;
-    // The bundled price: $0.15/M input, $0.60/M output; 1M in + 100k out.
+    // The catalog price: $0.15/M input, $0.60/M output; 1M in + 100k out.
     assert_eq!(gw.chat(&api_key, "gpt-4o-mini").await.0, 200);
     gw.state.settle_billing().await.unwrap();
     assert_eq!(gw.user(uid).await["balance"], 5_000_000 - 150_000 - 60_000);
@@ -565,7 +751,7 @@ async fn unpriced_models_use_the_builtin_price_until_given_one() {
         5_000_000 - 210_000 - 1_000_000
     );
 
-    // Deleting it goes back to the bundled price.
+    // Deleting it restores the catalog price.
     gw.admin(M::DELETE, "/prices/gpt-4o-mini", None).await;
     assert_eq!(
         row(&gw.admin(M::GET, "/prices", None).await)["source"],
@@ -574,7 +760,7 @@ async fn unpriced_models_use_the_builtin_price_until_given_one() {
 
     let cat = gw.admin(M::GET, "/price-catalog", None).await;
     assert_eq!(cat["enabled"], true);
-    assert!(cat["models"].as_u64().unwrap() > 500);
+    assert_eq!(cat["models"], 1);
 }
 
 #[tokio::test]

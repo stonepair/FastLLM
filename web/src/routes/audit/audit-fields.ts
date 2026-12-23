@@ -11,6 +11,7 @@ import {
   CircleDollarSign,
   Coins,
   Copy,
+  History,
   IdCard,
   KeyRound,
   KeySquare,
@@ -50,6 +51,7 @@ export const TYPES = [
   "user",
   "member",
   "price",
+  "price_catalog",
   "access_token",
   "session",
   "settings",
@@ -74,6 +76,7 @@ export const ACTIONS: Record<ObjectType, string[]> = {
   ],
   member: ["create", "update", "password", "leave", "delete"],
   price: ["set", "import", "delete"],
+  price_catalog: ["apply", "rollback"],
   access_token: ["create", "delete"],
   session: [
     "login",
@@ -93,6 +96,7 @@ export const TYPE_ICON: Record<ObjectType, LucideIcon> = {
   user: IdCard,
   member: UserRound,
   price: CircleDollarSign,
+  price_catalog: Layers,
   access_token: KeySquare,
   session: LogIn,
   settings: Settings2,
@@ -144,6 +148,10 @@ export function actionStyle(action: string): { tone: Tone; icon: LucideIcon } {
       return { tone: "off", icon: UserMinus }
     case "price.import":
       return { tone: "update", icon: Upload }
+    case "price_catalog.apply":
+      return { tone: "update", icon: RefreshCw }
+    case "price_catalog.rollback":
+      return { tone: "update", icon: History }
   }
   switch (verb) {
     case "create":
@@ -243,6 +251,10 @@ const LABELS: Record<ObjectType, Record<string, string>> = {
     output_audio: "audit.field.outputAudio",
   },
   access_token: { name: "apiKeys.form.name" },
+  price_catalog: {
+    version: "prices.catalog.version",
+    date: "prices.catalog.date",
+  },
   session: { username: "members.form.username" },
 }
 

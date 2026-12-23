@@ -44,6 +44,7 @@ impl LogDestination {
         fn usage_by_model(since: i64, subject: Option<UsageSubject>) -> Vec<ModelUsage>;
         fn usage_report(subject: UsageSubject, since: i64, offset: i32, sample: u32) -> UsageReport;
         fn upstream_usage_report(since: i64) -> UpstreamUsageReport;
+        fn upstream_hourly_requests(since: i64) -> Vec<(i64, i64, u64)>;
         fn usage_by_upstream(since: i64) -> Vec<UpstreamUsage>;
         fn usage_by_upstream_model(since: i64) -> Vec<UpstreamModelUsage>;
         fn usage_by_api_key(since: i64) -> Vec<ApiKeyUsage>;

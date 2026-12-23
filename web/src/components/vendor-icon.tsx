@@ -42,7 +42,8 @@ export function VendorIcon({
       className={cn(
         "flex shrink-0 items-center justify-center border bg-card font-medium text-muted-foreground uppercase",
         tile,
-        className
+        className,
+        v?.logoOnLightBackground && "dark:bg-white"
       )}
     >
       {v?.svg ? (

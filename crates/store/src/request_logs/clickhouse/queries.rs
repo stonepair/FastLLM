@@ -138,6 +138,28 @@ impl ClickHouseLogs {
             .collect())
     }
 
+    pub(in crate::request_logs) async fn upstream_hourly_requests(
+        &self,
+        since: i64,
+    ) -> Result<Vec<(i64, i64, u64)>, StoreError> {
+        let query = self
+            .hourly_query_with_buckets(
+                since,
+                "SELECT upstream_id, bucket, sum(requests)
+             FROM stats WHERE upstream_id IS NOT NULL GROUP BY upstream_id, bucket",
+                true,
+            )
+            .unwrap_or_else(|| {
+                let source = self.live_source();
+                format!(
+                    "SELECT upstream_id, intDiv(created_at, 3600000) * 3600000 AS bucket, count()
+                 FROM {source} WHERE created_at >= {since} AND upstream_id IS NOT NULL
+                 GROUP BY upstream_id, bucket"
+                )
+            });
+        self.tuples(&query).await
+    }
+
     pub(in crate::request_logs) async fn upstream_usage_report(
         &self,
         since: i64,

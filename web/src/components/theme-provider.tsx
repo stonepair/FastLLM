@@ -84,17 +84,22 @@ export function ThemeProvider({
   ...props
 }: ThemeProviderProps) {
   const [theme, setThemeState] = React.useState<Theme>(() => {
-    const storedTheme = localStorage.getItem(storageKey)
-    if (isTheme(storedTheme)) {
-      return storedTheme
+    try {
+      const storedTheme = localStorage.getItem(storageKey)
+      if (isTheme(storedTheme)) return storedTheme
+    } catch {
+      // The preference can still be used for the current tab.
     }
-
     return defaultTheme
   })
 
   const setTheme = React.useCallback(
     (nextTheme: Theme) => {
-      localStorage.setItem(storageKey, nextTheme)
+      try {
+        localStorage.setItem(storageKey, nextTheme)
+      } catch {
+        // The current tab can still change its theme.
+      }
       setThemeState(nextTheme)
     },
     [storageKey]
@@ -105,11 +110,18 @@ export function ThemeProvider({
       const root = document.documentElement
       const resolvedTheme =
         nextTheme === "system" ? getSystemTheme() : nextTheme
+      const previousTheme = resolvedTheme === "dark" ? "light" : "dark"
+      if (
+        root.classList.contains(resolvedTheme) &&
+        !root.classList.contains(previousTheme)
+      ) {
+        return
+      }
       const restoreTransitions = disableTransitionOnChange
         ? disableTransitionsTemporarily()
         : null
 
-      root.classList.remove("light", "dark")
+      root.classList.remove(previousTheme)
       root.classList.add(resolvedTheme)
 
       if (restoreTransitions) {
@@ -119,7 +131,7 @@ export function ThemeProvider({
     [disableTransitionOnChange]
   )
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     applyTheme(theme)
 
     if (theme !== "system") {
@@ -166,7 +178,11 @@ export function ThemeProvider({
                 ? "light"
                 : "dark"
 
-        localStorage.setItem(storageKey, nextTheme)
+        try {
+          localStorage.setItem(storageKey, nextTheme)
+        } catch {
+          // The current tab can still change its theme.
+        }
         return nextTheme
       })
     }
@@ -180,13 +196,11 @@ export function ThemeProvider({
 
   React.useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {
-      if (event.storageArea !== localStorage) {
-        return
-      }
-
       if (event.key !== storageKey) {
         return
       }
+
+      if (event.storageArea !== window.localStorage) return
 
       if (isTheme(event.newValue)) {
         setThemeState(event.newValue)
