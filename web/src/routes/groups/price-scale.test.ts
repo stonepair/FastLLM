@@ -16,6 +16,21 @@ describe("scaled", () => {
     expect(scaled(p, 1_000_000)).toBe(p)
   })
 
+  it("uses the group ratio for original CNY rates and their bands", () => {
+    const p = price("glm-5-turbo", {
+      cny_rates: price("glm-5-turbo", {
+        input: 5_000_000,
+        output: 22_000_000,
+        tiers: [{ above_tokens: 32_000, input: 7_000_000, output: 26_000_000 }],
+      }),
+    })
+    expect(scaled(p, 2_000_000).cny_rates).toMatchObject({
+      input: 10_000_000,
+      output: 44_000_000,
+      tiers: [{ above_tokens: 32_000, input: 14_000_000, output: 52_000_000 }],
+    })
+  })
+
   it("scales every amount, keeping what falls back to another price", () => {
     const p = price("m", {
       cache_read: 100_000,

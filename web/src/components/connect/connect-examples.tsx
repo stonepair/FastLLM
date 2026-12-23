@@ -7,6 +7,7 @@
  */
 
 import { useState } from "react"
+import { CLIENT_LOGOS } from "@/components/client-agent"
 import {
   CodeXml,
   FileCode2,
@@ -17,12 +18,8 @@ import { useTranslation } from "react-i18next"
 
 import anthropic from "@lobehub/icons-static-svg/icons/anthropic.svg?url"
 import apple from "@lobehub/icons-static-svg/icons/apple.svg?url"
-import claudeCode from "@lobehub/icons-static-svg/icons/claudecode-color.svg?url"
-import codex from "@lobehub/icons-static-svg/icons/codex-color.svg?url"
 import gemini from "@lobehub/icons-static-svg/icons/gemini-color.svg?url"
 import openai from "@lobehub/icons-static-svg/icons/openai.svg?url"
-import opencode from "@lobehub/icons-static-svg/icons/opencode.svg?url"
-import geminiCli from "@/assets/vendors/gemini-cli.svg?url"
 import linux from "@/assets/vendors/linux.svg?url"
 import nodejs from "@/assets/vendors/nodejs.svg?url"
 import powershell from "@/assets/vendors/powershell.svg?url"
@@ -60,7 +57,6 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
-const CLIENT_LOGOS = { claude: claudeCode, codex, geminiCli, opencode }
 const API_LOGOS = { chat: openai, responses: openai, anthropic, gemini }
 const SDK_LOGOS = { python, node: nodejs }
 

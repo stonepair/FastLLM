@@ -7,6 +7,7 @@
  */
 
 import type { ProtocolName, ProviderName } from "@/api/types"
+import { officialConversation } from "./official-conversation"
 
 export type Preset = {
   /** A vendor id from lib/vendors.ts, for the logo and name. */
@@ -34,9 +35,8 @@ export type Preset = {
 }
 
 /**
- * Self-hosted inference servers first: all three serve the OpenAI Chat
- * API (`vllm serve`, SGLang's server, `trtllm-serve`), so an upstream to one
- * speaks OpenAI Chat to wherever it runs. Then hosted vendors.
+ * Self-hosted inference servers first. They default to OpenAI Chat
+ * at the server's local address. Then hosted vendors.
  *
  * `also` lists the other protocols each vendor's own docs describe, as of
  * 2026-11-27. Left out on purpose:
@@ -47,7 +47,6 @@ export type Preset = {
  * - xAI's Anthropic endpoint: fully deprecated. Its Chat Completions is
  *   deprecated too, so new xAI upstreams start on Responses.
  * - Qwen's Responses API: documented only on per-workspace hosts.
- * - SGLang's Responses API: in its code, not in its docs.
  */
 export const PRESETS: Preset[] = [
   {
@@ -59,6 +58,8 @@ export const PRESETS: Preset[] = [
     also: {
       openai_responses: "http://localhost:8000",
       anthropic: "http://localhost:8000",
+      openai_embeddings: "http://localhost:8000",
+      rerank: "http://localhost:8000",
     },
   },
   {
@@ -69,6 +70,9 @@ export const PRESETS: Preset[] = [
     selfHosted: true,
     also: {
       anthropic: "http://localhost:30000",
+      openai_responses: "http://localhost:30000",
+      openai_embeddings: "http://localhost:30000",
+      rerank: "http://localhost:30000",
     },
   },
   {
@@ -79,6 +83,39 @@ export const PRESETS: Preset[] = [
     selfHosted: true,
     also: {
       openai_responses: "http://localhost:8000",
+    },
+  },
+  {
+    vendor: "mlx",
+    protocol: "openai_chat",
+    baseUrl: "http://localhost:8080",
+    provider: "generic",
+    selfHosted: true,
+    // Anthropic requires the experimental mlx_lm.server_v2.
+    also: { anthropic: "http://localhost:8080" },
+  },
+  {
+    vendor: "llama-cpp",
+    protocol: "openai_chat",
+    baseUrl: "http://localhost:9931",
+    provider: "generic",
+    selfHosted: true,
+    also: {
+      openai_responses: "http://localhost:9931",
+      anthropic: "http://localhost:9931",
+      openai_embeddings: "http://localhost:9931",
+      rerank: "http://localhost:9931",
+    },
+  },
+  {
+    vendor: "tokenspeed",
+    protocol: "openai_chat",
+    baseUrl: "http://localhost:8000",
+    provider: "tokenspeed",
+    selfHosted: true,
+    also: {
+      openai_responses: "http://localhost:8000",
+      anthropic: "http://localhost:8000",
     },
   },
   {
@@ -174,6 +211,7 @@ export const PRESETS: Preset[] = [
     provider: "generic",
     also: {
       openai_responses: "https://api.mistral.ai",
+      openai_embeddings: "https://api.mistral.ai",
     },
   },
   {
@@ -205,24 +243,46 @@ export const PRESETS: Preset[] = [
     },
   },
   {
+    vendor: "zhipu",
+    protocol: "openai_chat",
+    baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+    provider: "generic",
+    also: {
+      openai_responses: "https://open.bigmodel.cn/api/v1",
+      anthropic: "https://open.bigmodel.cn/api/anthropic",
+    },
+  },
+  {
+    vendor: "minimax",
+    protocol: "anthropic",
+    baseUrl: "https://api.minimax.cn/anthropic",
+    provider: "generic",
+    also: {
+      openai_chat: "https://api.minimax.cn/v1",
+      openai_responses: "https://api.minimax.cn/v1",
+    },
+  },
+  {
     vendor: "siliconcloud",
     protocol: "openai_chat",
     baseUrl: "https://api.siliconflow.cn",
     provider: "generic",
     also: {
       anthropic: "https://api.siliconflow.cn",
+      openai_embeddings: "https://api.siliconflow.cn",
+      rerank: "https://api.siliconflow.cn",
     },
   },
 ]
 
 /** Display names of the wire protocols; not translated. */
 export const PROTOCOLS: Record<ProtocolName, string> = {
-  openai_embeddings: "OpenAI Embeddings",
-  rerank: "Rerank",
   openai_chat: "OpenAI Chat",
   openai_responses: "OpenAI Responses",
   anthropic: "Anthropic",
   gemini: "Gemini",
+  openai_embeddings: "OpenAI Embeddings",
+  rerank: "Rerank",
 }
 
 /** Display names of the vendor adaptations; not translated. `generic`
@@ -233,6 +293,7 @@ export const PROVIDERS: Record<Exclude<ProviderName, "generic">, string> = {
   azure: "Azure",
   bedrock: "Amazon Bedrock",
   vertex: "Vertex AI",
+  tokenspeed: "TokenSpeed",
 }
 
 /** A new upstream starts as vLLM's, the first of the presets. */
@@ -250,18 +311,31 @@ export function urlFor(p: Preset, protocol: ProtocolName): string | undefined {
 }
 
 /**
- * The preset an upstream matches: a cloud platform's by its provider, a
- * hosted vendor's by its protocol and URL. Self-hosted presets match no
- * URL: theirs is only a starting point, and two servers may share it.
+ * Match named cloud or self-hosted adapters by provider, and hosted
+ * vendors by protocol and URL. Generic self-hosted presets have no
+ * identifying URL and may share the same default.
  */
 export function presetOf(
   protocol: ProtocolName,
   baseUrl: string,
   provider?: ProviderName
 ): Preset | undefined {
-  const cloud = PRESETS.find((p) => p.cloud && p.provider === provider)
-  if (cloud) return cloud
+  const named = PRESETS.find(
+    (p) =>
+      (p.cloud || p.selfHosted) &&
+      p.provider !== "generic" &&
+      p.provider === provider
+  )
+  if (named) return named
   const url = baseUrl.trim().replace(/\/+$/, "")
+  const official = officialConversation(url)
+  if (
+    official &&
+    (provider === "generic" || provider === undefined) &&
+    official.bases[protocol]
+  ) {
+    return PRESETS.find((p) => p.vendor === official.vendor)
+  }
   return PRESETS.find(
     (p) => !p.selfHosted && !p.cloud && urlFor(p, protocol) === url
   )

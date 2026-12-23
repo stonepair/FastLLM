@@ -252,7 +252,7 @@ pub(in crate::admin) async fn list_models(
         proxy.as_deref(),
     )
     .await
-    .map(|ids| Json(newest_first(ids)))
+    .map(|ids| Json(newest_first(ids, |id| st.model_release_date(id))))
 }
 
 fn model_base_url(value: &str) -> Result<String, AdminError> {
@@ -267,11 +267,14 @@ fn model_base_url(value: &str) -> Result<String, AdminError> {
 
 /// `ids` with their release dates, the newest first; models the catalog
 /// does not date after every dated one, by name.
-fn newest_first(ids: Vec<String>) -> Vec<ListedModel> {
+fn newest_first(
+    ids: Vec<String>,
+    release_date: impl Fn(&str) -> Option<String>,
+) -> Vec<ListedModel> {
     let mut out: Vec<ListedModel> = ids
         .into_iter()
         .map(|id| ListedModel {
-            released: fastllm_core::catalog::release_date_of(&id).map(str::to_owned),
+            released: release_date(&id),
             id,
         })
         .collect();
@@ -546,7 +549,16 @@ mod tests {
         let ids = ["zz-unknown", "gpt-4o", "aa-unknown", "openai/gpt-4o-mini"]
             .map(str::to_owned)
             .to_vec();
-        let order: Vec<String> = newest_first(ids).into_iter().map(|m| m.id).collect();
+        let dates = std::collections::HashMap::from([
+            ("gpt-4o".into(), "2024-05-13".into()),
+            ("gpt-4o-mini".into(), "2024-07-18".into()),
+        ]);
+        let order: Vec<String> = newest_first(ids, |id| {
+            fastllm_core::catalog::release_date_of(&dates, id).map(str::to_owned)
+        })
+        .into_iter()
+        .map(|m| m.id)
+        .collect();
         assert_eq!(
             order,
             ["openai/gpt-4o-mini", "gpt-4o", "aa-unknown", "zz-unknown"]

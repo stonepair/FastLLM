@@ -1,141 +1,399 @@
-//! The built-in price catalog: litellm's published prices, bundled with
-//! the binary, used for a model the administrator has not priced.
+//! Versioned model prices and display metadata published by the website.
 //!
-//! `data/prices.json` is a trimmed copy of litellm's
-//! `model_prices_and_context_window.json` (MIT), with release dates from
-//! models.dev's `api.json` (MIT): chat models only, the
-//! price fields, plus what each model can do and its context length (for
-//! display, never for billing), models without a provider prefix plus the direct
-//! APIs' own names (`gemini/…`, `dashscope/…`) without it. Refresh it with
-//! `cargo xtask update-prices <file>`. It is not fetched at run time: a
-//! file someone else edits must not change what customers pay without a
-//! release, and an offline gateway prices the same as an online one.
-//!
-//! Prices set by the administrator always win; deleting one falls back to
-//! the catalog. A model in neither is still refused, never billed at $0
-//! or at a guessed ratio.
+//! The gateway stores applied revisions locally for offline billing.
+//! Administrator prices take precedence over the installed catalog.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
-use crate::pricing::Price;
+use crate::pricing::{OffPeakPrice, Price};
 use fastllm_protocol::relay::ServiceTier;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
-const DATA: &str = include_str!("../data/prices.json");
+mod batch;
+pub use batch::{BatchRate, batch_rates};
 
-/// The litellm commit date the bundled prices were taken from.
-pub const SOURCE_DATE: &str = include_str!("../data/prices.date");
-
-/// The bundled prices, by model, parsed once.
+/// Looks up an upstream model ID, then tries its last path segment for IDs
+/// such as `models/gemini-2.5-pro`.
 #[must_use]
-pub fn builtin() -> &'static HashMap<String, Price> {
-    static PRICES: OnceLock<HashMap<String, Price>> = OnceLock::new();
-    PRICES.get_or_init(|| {
-        parse(DATA, None)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|p| (p.model.clone(), p))
-            .collect()
-    })
-}
-
-/// Whose price list a bundled price is from: the model maker's own API
-/// (`openai`, `anthropic`, `google`, `dashscope`, …) or the cloud that
-/// resells it (`bedrock`), whose price may differ.
-#[must_use]
-pub fn price_setter(model: &str) -> Option<&'static str> {
-    info(model)?.price_setter.as_deref()
-}
-
-/// When a model was released (`YYYY-MM-DD`, or `YYYY-MM`), as far as the
-/// catalog knows: from models.dev, or a date in the model's id. For
-/// sorting newest first; not used in billing.
-#[must_use]
-pub fn release_date(model: &str) -> Option<&'static str> {
-    info(model)?.release_date.as_deref()
-}
-
-/// [`release_date`] of a model as an upstream names it, which may carry a
-/// vendor or route prefix the catalog does not (`openai/gpt-4o` on
-/// OpenRouter, `models/gemini-2.5-pro` on Gemini): the name as it is,
-/// else its last path segment.
-#[must_use]
-pub fn release_date_of(name: &str) -> Option<&'static str> {
-    release_date(name).or_else(|| {
-        let last = name.rsplit('/').next()?;
-        (last != name).then(|| release_date(last)).flatten()
-    })
-}
-
-/// What a model can do, as far as the catalog knows (litellm's
-/// `supports_*` flags, then models.dev's), in display order: `vision`,
-/// `tools`, `reasoning`, `json`, `cache`, `search`, `pdf`, `audio`,
-/// `video`. Empty for a model it does not describe. For display only.
-#[must_use]
-pub fn capabilities(model: &str) -> &'static [String] {
-    info(model).map_or(&[], |i| i.capabilities.as_slice())
-}
-
-/// The most tokens a model reads (its context window) and writes in one
-/// request, as far as the catalog knows.
-#[must_use]
-pub fn token_limits(model: &str) -> (Option<u64>, Option<u64>) {
-    info(model).map_or((None, None), |i| (i.max_input_tokens, i.max_output_tokens))
+pub fn release_date_of<'a>(dates: &'a HashMap<String, String>, model: &str) -> Option<&'a str> {
+    dates
+        .get(model)
+        .or_else(|| model.rsplit_once('/').and_then(|(_, name)| dates.get(name)))
+        .map(String::as_str)
 }
 
 /// What the catalog says about a model besides its prices.
-#[derive(Debug, Default)]
-struct Info {
-    price_setter: Option<String>,
-    release_date: Option<String>,
-    capabilities: Vec<String>,
-    max_input_tokens: Option<u64>,
-    max_output_tokens: Option<u64>,
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Info {
+    pub price_setter: Option<String>,
+    pub release_date: Option<String>,
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+    pub max_input_tokens: Option<u64>,
+    pub max_output_tokens: Option<u64>,
+    /// Display prices for DeepSeek's standalone Search and Fetch endpoints.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_prices: Option<DeepSeekToolPrices>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub batch_rates: Vec<BatchRate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_evidence: Option<PriceEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cny_quote: Option<CnyQuote>,
 }
 
-fn info(model: &str) -> Option<&'static Info> {
-    static INFO: OnceLock<HashMap<String, Info>> = OnceLock::new();
-    INFO.get_or_init(|| {
-        let all: serde_json::Map<String, serde_json::Value> =
-            serde_json::from_str(DATA).unwrap_or_default();
-        let text = |v: &serde_json::Value, k: &str| {
-            v.get(k)
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
-        };
-        all.into_iter()
-            .map(|(m, v)| {
-                let i = Info {
-                    price_setter: text(&v, "price_setter"),
-                    release_date: text(&v, "release_date"),
-                    capabilities: v
-                        .get("capabilities")
-                        .and_then(serde_json::Value::as_array)
-                        .map(|a| {
-                            a.iter()
-                                .filter_map(serde_json::Value::as_str)
-                                .map(str::to_owned)
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                    max_input_tokens: v
-                        .get("max_input_tokens")
-                        .and_then(serde_json::Value::as_u64),
-                    max_output_tokens: v
-                        .get("max_output_tokens")
-                        .and_then(serde_json::Value::as_u64),
-                };
-                (m, i)
+/// Original RMB rates with the reference rate used at request admission.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CnyQuote {
+    /// Millionths of CNY per USD.
+    pub cny_per_usd_micros: u32,
+    pub rate_date: String,
+    pub rate_source: String,
+    pub price_source: String,
+    /// Same units as Price, denominated in CNY.
+    pub rates: Price,
+}
+
+/// Provenance for the published model price, including any second-source check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PriceEvidence {
+    pub litellm_model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models_dev: Option<PriceComparison>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PriceComparison {
+    /// Exact provider and model keys in Models.dev.
+    pub provider: String,
+    pub model: String,
+    pub result: ComparisonResult,
+    /// Explicit primary rates for fields quoted by both sources.
+    pub primary_rates: std::collections::BTreeMap<String, i64>,
+    /// Explicit secondary rates in micro-USD per million tokens.
+    pub rates: std::collections::BTreeMap<String, i64>,
+    /// Fields present in both sources that disagree.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub differences: Vec<String>,
+    /// Missing fields filled from the matching provider.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supplemented: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComparisonResult {
+    Match,
+    Conflict,
+    OffPeak,
+    Incomplete,
+}
+
+/// Micro-USD per thousand successful requests to the standalone endpoints.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeepSeekToolPrices {
+    pub search: i64,
+    pub fetch: i64,
+}
+
+fn descriptions(text: &str) -> Result<HashMap<String, Info>, serde_json::Error> {
+    serde_json::from_str(text)
+}
+
+/// A model and its display metadata in the public price feed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub price: Price,
+    pub info: Info,
+}
+
+/// Versioned public feed. The version identifies the model data independently
+/// of when it was generated. All amounts use the ledger's integer units.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Document {
+    pub schema: u32,
+    pub version: String,
+    pub date: String,
+    pub models: Vec<Entry>,
+}
+
+impl Document {
+    /// Converts the catalog generated from LiteLLM to the public format.
+    ///
+    /// # Errors
+    /// Fails if the source data or publication date is invalid.
+    pub fn from_litellm(text: &str, date: String) -> Result<Self, String> {
+        let mut info = descriptions(text).map_err(|e| e.to_string())?;
+        let source: HashMap<String, serde_json::Value> =
+            serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let mut prices = parse(text, None).map_err(|e| e.to_string())?;
+        prices.sort_unstable_by(|a, b| a.model.cmp(&b.model));
+        for price in &mut prices {
+            let row = &source[&price.model];
+            let provider = row
+                .get("litellm_provider")
+                .and_then(serde_json::Value::as_str);
+            if supports_deepseek_schedule(provider, &price.model)
+                && let Some(rates) = row.get("off_peak_pricing")
+            {
+                price.off_peak = Some(Box::new(deepseek_off_peak(rates).ok_or_else(|| {
+                    format!("invalid DeepSeek off-peak rates for `{}`", price.model)
+                })?));
+            }
+        }
+        let schema = if prices.iter().any(Price::has_image_rates) {
+            3
+        } else if prices.iter().any(|p| p.off_peak.is_some())
+            || info.values().any(|info| {
+                info.tool_prices.is_some()
+                    || !info.batch_rates.is_empty()
+                    || info.price_evidence.is_some()
             })
-            .collect()
-    })
-    .get(model)
+        {
+            2
+        } else {
+            1
+        };
+        let models = prices
+            .into_iter()
+            .map(|price| Entry {
+                info: info.remove(&price.model).unwrap_or_default(),
+                price,
+            })
+            .collect();
+        if !info.is_empty() {
+            return Err("some generated entries have no valid price".into());
+        }
+        let mut document = Self {
+            schema,
+            version: String::new(),
+            date,
+            models,
+        };
+        document.version = document.content_version()?;
+        document.validate()?;
+        Ok(document)
+    }
+
+    /// Replaces matching model IDs, adds missing ones, and versions the resulting catalog.
+    ///
+    /// # Errors
+    /// Fails if the resulting catalog is invalid.
+    pub fn with_replacements(
+        mut self,
+        replacements: Vec<Entry>,
+        date: String,
+    ) -> Result<Self, String> {
+        for entry in replacements {
+            match self
+                .models
+                .binary_search_by(|old| old.price.model.cmp(&entry.price.model))
+            {
+                Ok(index) => self.models[index] = entry,
+                Err(index) => self.models.insert(index, entry),
+            }
+        }
+        self.date = date;
+        self.version = self.content_version()?;
+        self.validate()?;
+        Ok(self)
+    }
+
+    fn content_version(&self) -> Result<String, String> {
+        let json = serde_json::to_vec(&self.models).map_err(|e| e.to_string())?;
+        Ok(hex::encode(Sha256::digest(json)))
+    }
+
+    /// Builds a feed for v2 readers, which cannot bill image token tariffs.
+    ///
+    /// # Errors
+    /// Fails if the compatible catalog is empty or cannot be validated.
+    pub fn legacy_v2(&self) -> Result<Self, String> {
+        let mut legacy = Self {
+            schema: 2,
+            version: String::new(),
+            date: self.date.clone(),
+            models: self
+                .models
+                .iter()
+                .filter(|entry| !entry.price.has_image_rates())
+                .cloned()
+                .collect(),
+        };
+        legacy.version = legacy.content_version()?;
+        legacy.validate()?;
+        Ok(legacy)
+    }
+
+    /// Validates a complete publication before it can be previewed or stored.
+    ///
+    /// # Errors
+    /// Fails on an unsupported schema or invalid catalog contents.
+    pub fn validate(&self) -> Result<(), String> {
+        if !matches!(self.schema, 1..=3) || self.models.is_empty() {
+            return Err("unsupported or empty price catalog".into());
+        }
+        let date = chrono::NaiveDate::parse_from_str(&self.date, "%Y-%m-%d")
+            .map_err(|_| "invalid price catalog date")?;
+        if self.date.len() != 10 || date.to_string() != self.date {
+            return Err("invalid price catalog date".into());
+        }
+        for entry in &self.models {
+            let model = &entry.price.model;
+            if model.len() > 255 || model.trim() != model || model.chars().any(char::is_control) {
+                return Err(format!("invalid model ID in price catalog: {model:?}"));
+            }
+            if let Some(why) = entry.price.invalid() {
+                return Err(why);
+            }
+            if let Some(quote) = &entry.info.cny_quote
+                && (quote.cny_per_usd_micros == 0
+                    || quote.rates.model != *model
+                    || quote.rates.invalid().is_some()
+                    || chrono::NaiveDate::parse_from_str(&quote.rate_date, "%Y-%m-%d").is_err()
+                    || !quote.rate_source.starts_with("https://")
+                    || !quote.price_source.starts_with("https://"))
+            {
+                return Err(format!("invalid CNY quote for `{model}`"));
+            }
+            if entry.price.has_image_rates() && self.schema < 3 {
+                return Err(format!("unsupported image tariff for `{model}`"));
+            }
+            if entry.price.off_peak.is_some()
+                && (self.schema < 2
+                    || !supports_deepseek_schedule(entry.info.price_setter.as_deref(), model))
+            {
+                return Err(format!("unsupported off-peak tariff for `{model}`"));
+            }
+            if let Some(tools) = &entry.info.tool_prices
+                && (self.schema < 2
+                    || entry.info.price_setter.as_deref() != Some("deepseek")
+                    || tools.search < 0
+                    || tools.fetch < 0)
+            {
+                return Err(format!("invalid standalone tool rates for `{model}`"));
+            }
+            if !entry.info.batch_rates.is_empty()
+                && (self.schema < 2 || !batch::valid_batch_rates(&entry.info.batch_rates))
+            {
+                return Err(format!("invalid Batch reference rates for `{model}`"));
+            }
+            if let Some(evidence) = &entry.info.price_evidence
+                && (self.schema < 2
+                    || evidence.litellm_model.is_empty()
+                    || evidence.models_dev.as_ref().is_some_and(|check| {
+                        check.provider.is_empty()
+                            || check.model.is_empty()
+                            || check.rates.is_empty()
+                            || check
+                                .rates
+                                .values()
+                                .chain(check.primary_rates.values())
+                                .any(|&n| n < 0)
+                    }))
+            {
+                return Err(format!("invalid price source evidence for `{model}`"));
+            }
+        }
+        if self
+            .models
+            .windows(2)
+            .any(|pair| pair[0].price.model >= pair[1].price.model)
+        {
+            return Err("price catalog model IDs must be unique and sorted".into());
+        }
+        if self.version != self.content_version()? {
+            return Err("price catalog content does not match its version".into());
+        }
+        Ok(())
+    }
 }
 
-/// Chat models from litellm's price file. Its prices are USD per token as
+/// Whether the supplier publishes DeepSeek's Beijing peak-hour schedule.
+#[must_use]
+pub fn supports_deepseek_schedule(provider: Option<&str>, model: &str) -> bool {
+    provider == Some("deepseek") || (provider == Some("minimax") && model == "DeepSeek-Flash")
+}
+
+fn deepseek_off_peak(rates: &serde_json::Value) -> Option<OffPeakPrice> {
+    // State Council holiday periods, in Beijing dates (inclusive).
+    // https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html
+    // https://chinajob.mohrss.gov.cn/h5/c/2026-11-09/635850.shtml
+    let holidays = vec![
+        [20260101, 20260103],
+        [20260215, 20260223],
+        [20260404, 20260406],
+        [20260501, 20260505],
+        [20260619, 20260621],
+        [20260925, 20260927],
+        [20261001, 20261007],
+        [20270101, 20270103],
+        [20270205, 20270213],
+        [20270403, 20270405],
+        [20270501, 20270505],
+        [20270609, 20270609],
+        [20270915, 20270915],
+        [20271001, 20271007],
+    ];
+    Some(OffPeakPrice {
+        input: token_rate(rates, LITELLM_INPUT)?,
+        output: token_rate(rates, LITELLM_OUTPUT)?,
+        cache_read: token_rate(rates, LITELLM_CACHE_READ)?,
+        peak_hours: [[9, 12], [14, 18]],
+        holidays,
+    })
+}
+
+/// Models from litellm's price file that the gateway can meter and bill.
+/// Selection and base-price validation are separate so the publisher can
+/// normalize tiered quotes before parsing them.
+#[must_use]
+pub fn supports_litellm_billing(model: &str, v: &serde_json::Value) -> bool {
+    let mode = v.get("mode").and_then(serde_json::Value::as_str);
+    if matches!(mode, Some("chat" | "responses")) {
+        return true;
+    }
+    if v.get("litellm_provider")
+        .and_then(serde_json::Value::as_str)
+        != Some("gemini")
+    {
+        return false;
+    }
+    let name = model.rsplit('/').next().unwrap_or(model);
+    match mode {
+        // Native generateContent includes image token counts in usageMetadata.
+        Some("image_generation") => {
+            (name.starts_with("gemini-") || name.starts_with("nano-banana-"))
+                && token_rate(v, LITELLM_OUTPUT_IMAGE).is_some()
+        }
+        // Native generateContent reports audio tokens in usageMetadata.
+        Some("audio_speech") => {
+            name.starts_with("gemini-") && token_rate(v, LITELLM_OUTPUT_AUDIO).is_some()
+        }
+        Some("audio_transcription") => {
+            matches!(name, "gemini-3.5-transcribe" | "gemini-transcribe-1")
+                && token_rate(v, LITELLM_INPUT_AUDIO).is_some()
+        }
+        // This model takes only text and has no paid output tokens.
+        Some("embedding") => {
+            name == "gemini-embedding-001"
+                && v.get(LITELLM_OUTPUT).and_then(serde_json::Value::as_f64) == Some(0.0)
+        }
+        _ => false,
+    }
+}
+
+/// Supported models from litellm's price file. Its prices are USD per token as
 /// floats; they are converted once here to integer micro-USD per million
-/// tokens (USD/token x 10^12), rounded to the nearest. Entries that are not
-/// chat models, or have no price, are skipped.
+/// tokens (USD/token x 10^12), rounded to the nearest. Unsupported models
+/// and entries with no price are skipped.
 ///
 /// Read: the four base prices, the long cache write price (`_above_1hr`
 /// for Anthropic, `_above_12hr` for OpenAI; no model has both), and the
@@ -148,10 +406,7 @@ pub fn parse(text: &str, prefix: Option<&str>) -> Result<Vec<Price>, serde_json:
         if model == "sample_spec" || prefix.is_some_and(|p| !model.starts_with(p)) {
             continue;
         }
-        if !matches!(
-            v.get("mode").and_then(|m| m.as_str()),
-            Some("chat" | "responses")
-        ) {
+        if !supports_litellm_billing(model, v) {
             continue;
         }
         let Some(price) = litellm_price(model, v) else {
@@ -174,6 +429,9 @@ const LITELLM_INPUT_AUDIO: &str = "input_cost_per_audio_token";
 const LITELLM_OUTPUT_AUDIO: &str = "output_cost_per_audio_token";
 const LITELLM_CACHE_READ_AUDIO: &str = "cache_read_input_audio_token_cost";
 const LITELLM_REASONING: &str = "output_cost_per_reasoning_token";
+const LITELLM_INPUT_IMAGE: &str = "input_cost_per_image_token";
+const LITELLM_OUTPUT_IMAGE: &str = "output_cost_per_image_token";
+const LITELLM_CACHE_READ_IMAGE: &str = "cache_read_input_image_token_cost";
 /// litellm's suffixes for the service tiers we price.
 const LITELLM_SERVICE_TIERS: [(&str, ServiceTier); 3] = [
     ("flex", ServiceTier::Flex),
@@ -220,15 +478,18 @@ impl Row {
 ///   litellm reads the standard long-context price alone, which bills a
 ///   long priority request below a short one (gpt-5.4 output: $22.50/M
 ///   above 272k against $30/M below).
+fn token_rate(v: &serde_json::Value, key: &str) -> Option<i64> {
+    let usd_per_token = v.get(key)?.as_f64()?;
+    (usd_per_token.is_finite() && usd_per_token >= 0.0).then(|| {
+        #[allow(clippy::cast_possible_truncation)]
+        let micro = (usd_per_token * 1e12).round() as i64;
+        micro
+    })
+}
+
 fn litellm_price(model: &str, v: &serde_json::Value) -> Option<crate::pricing::Price> {
-    let per_m = |key: &str| -> Option<i64> {
-        let usd_per_token = v.get(key)?.as_f64()?;
-        (usd_per_token.is_finite() && usd_per_token >= 0.0).then(|| {
-            #[allow(clippy::cast_possible_truncation)]
-            let micro = (usd_per_token * 1e12).round() as i64;
-            micro
-        })
-    };
+    let per_m = |key: &str| token_rate(v, key);
+    let image = v.get("mode").and_then(serde_json::Value::as_str) == Some("image_generation");
     let long_key = LITELLM_CACHE_WRITE_LONG
         .into_iter()
         .find(|k| per_m(k).is_some());
@@ -257,6 +518,21 @@ fn litellm_price(model: &str, v: &serde_json::Value) -> Option<crate::pricing::P
                 output_audio: get(LITELLM_OUTPUT_AUDIO),
                 cache_read_audio: get(LITELLM_CACHE_READ_AUDIO),
                 reasoning: get(LITELLM_REASONING),
+                input_image: if image {
+                    get(LITELLM_INPUT_IMAGE)
+                } else {
+                    None
+                },
+                output_image: if image {
+                    get(LITELLM_OUTPUT_IMAGE)
+                } else {
+                    None
+                },
+                cache_read_image: if image {
+                    get(LITELLM_CACHE_READ_IMAGE)
+                } else {
+                    None
+                },
             },
         })
     };
@@ -269,6 +545,9 @@ fn litellm_price(model: &str, v: &serde_json::Value) -> Option<crate::pricing::P
         LITELLM_OUTPUT_AUDIO => r.extras.output_audio,
         LITELLM_CACHE_READ_AUDIO => r.extras.cache_read_audio,
         LITELLM_REASONING => r.extras.reasoning,
+        LITELLM_INPUT_IMAGE => r.extras.input_image,
+        LITELLM_OUTPUT_IMAGE => r.extras.output_image,
+        LITELLM_CACHE_READ_IMAGE => r.extras.cache_read_image,
         _ => r.cache_write_long,
     };
     // Thresholds of the long-context tiers priced for `tier`.
@@ -332,6 +611,7 @@ fn litellm_price(model: &str, v: &serde_json::Value) -> Option<crate::pricing::P
             .and_then(|p| p.as_str())
             .is_some_and(|p| p == "gemini" || p.starts_with("vertex_ai-language"))
             && v.get("web_search_billing_unit").and_then(|u| u.as_str()) != Some("per_query"),
+        off_peak: None,
     };
     for (name, tier) in LITELLM_SERVICE_TIERS {
         // A tier is offered when its base input price is listed.
@@ -399,39 +679,53 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_bundled_catalog_parses() {
-        let b = builtin();
-        assert!(b.len() > 500, "{}", b.len());
-        for m in [
-            "gpt-4o",
-            "claude-sonnet-4-5",
-            "gemini-2.5-pro",
-            "deepseek-chat",
-            "qwen-max",
-        ] {
-            assert!(b.contains_key(m), "{m}");
-        }
-        assert_eq!(SOURCE_DATE.trim().len(), 10);
-        assert_eq!(price_setter("gpt-4o"), Some("openai"));
-        assert_eq!(price_setter("gemini-2.5-pro"), Some("google"));
+    fn release_dates_prefer_the_exact_model_id() {
+        let dates = HashMap::from([
+            ("m".into(), "2026-12-01".into()),
+            ("vendor/m".into(), "2026-12-02".into()),
+        ]);
+        assert_eq!(release_date_of(&dates, "vendor/m"), Some("2026-12-02"));
+        assert_eq!(release_date_of(&dates, "other/m"), Some("2026-12-01"));
+        assert_eq!(release_date_of(&dates, "missing"), None);
+    }
+
+    #[test]
+    fn publishes_off_peak_and_standalone_tool_rates_separately() {
+        let text = r#"{
+            "deepseek-flash": {
+                "mode":"chat",
+                "litellm_provider":"deepseek",
+                "price_setter":"deepseek",
+                "input_cost_per_token":0.0000003,
+                "output_cost_per_token":0.0000012,
+                "cache_read_input_token_cost":0.000000006,
+                "off_peak_pricing":{
+                    "input_cost_per_token":0.00000015,
+                    "output_cost_per_token":0.0000006,
+                    "cache_read_input_token_cost":0.000000003
+                },
+                "tool_prices":{"search":750000,"fetch":750000}
+            }
+        }"#;
+        let doc = Document::from_litellm(text, "2026-12-21".into()).unwrap();
+        assert_eq!(doc.schema, 2);
+        let decoded: Document = serde_json::from_slice(&serde_json::to_vec(&doc).unwrap()).unwrap();
+        decoded.validate().unwrap();
+        let row = &decoded.models[0];
+        let rates = row.price.off_peak.as_ref().unwrap();
         assert_eq!(
-            price_setter("us.anthropic.claude-sonnet-4-5-20250929-v1:0"),
-            Some("bedrock")
+            (rates.input, rates.output, rates.cache_read),
+            (150_000, 600_000, 3_000)
         );
-        assert_eq!(price_setter("no-such-model"), None);
-        assert_eq!(release_date("gpt-4o"), Some("2024-05-13"));
-        assert_eq!(release_date_of("openai/gpt-4o"), Some("2024-05-13"));
-        assert_eq!(release_date_of("no/such-model"), None);
+        assert!(rates.holidays.contains(&[20270205, 20270213]));
         assert_eq!(
-            release_date("claude-sonnet-4-5-20250929"),
-            Some("2025-09-29")
+            row.info.tool_prices,
+            Some(DeepSeekToolPrices {
+                search: 750_000,
+                fetch: 750_000
+            })
         );
-        assert_eq!(
-            capabilities("gpt-4o"),
-            ["vision", "tools", "json", "cache", "pdf"]
-        );
-        assert_eq!(token_limits("gpt-4o"), (Some(128_000), Some(16_384)));
-        assert!(capabilities("no-such-model").is_empty());
+        assert_eq!((row.price.web_search, row.price.per_request), (None, 0));
     }
 
     #[test]

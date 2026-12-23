@@ -33,6 +33,7 @@ mod members;
 mod orgs;
 mod payment_operations;
 mod portal;
+pub(crate) mod price_catalog;
 mod prices;
 mod projects;
 mod reports;
@@ -190,7 +191,12 @@ pub(crate) fn router(st: Arc<AppState>) -> Router<Arc<AppState>> {
         )
         .route("/users/{id}/usage", get(logs::account_usage))
         .route("/prices", get(prices::list_prices).put(prices::put_price))
-        .route("/price-catalog", get(prices::price_catalog))
+        .route("/price-catalog", get(price_catalog::current))
+        .route("/price-catalog/suppliers", get(price_catalog::suppliers))
+        .route("/price-catalog/sources", get(price_catalog::sources))
+        .route("/price-catalog/check", post(price_catalog::check))
+        .route("/price-catalog/apply", post(price_catalog::apply))
+        .route("/price-catalog/rollback", post(price_catalog::rollback))
         .route(
             "/prices/{*model}",
             axum::routing::delete(prices::delete_price),

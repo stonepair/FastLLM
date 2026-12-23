@@ -55,6 +55,7 @@ pub(crate) enum ProviderName {
     Azure,
     Bedrock,
     Vertex,
+    Tokenspeed,
 }
 
 impl From<ProviderName> for Provider {
@@ -66,6 +67,7 @@ impl From<ProviderName> for Provider {
             ProviderName::Azure => Self::Azure,
             ProviderName::Bedrock => Self::Bedrock,
             ProviderName::Vertex => Self::Vertex,
+            ProviderName::Tokenspeed => Self::TokenSpeed,
         }
     }
 }
@@ -79,6 +81,7 @@ impl From<Provider> for ProviderName {
             Provider::Azure => Self::Azure,
             Provider::Bedrock => Self::Bedrock,
             Provider::Vertex => Self::Vertex,
+            Provider::TokenSpeed => Self::Tokenspeed,
         }
     }
 }
@@ -142,6 +145,8 @@ pub(crate) struct UpstreamRuntime {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub(crate) struct UpstreamUsage {
     pub(super) requests: u64,
+    /// Hour start in Unix milliseconds and request count, oldest first.
+    pub(super) hourly: Vec<(i64, u64)>,
     pub(super) failed: u64,
     /// Mean milliseconds to the first byte.
     pub(super) avg_first_byte_ms: Option<u32>,

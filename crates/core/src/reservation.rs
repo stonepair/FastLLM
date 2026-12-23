@@ -95,6 +95,21 @@ pub fn estimate(
         web_searches: u64::from(web_search),
         ..Usage::default()
     };
+    if price.has_image_rates() {
+        // The input/output split is known only after inference. Reserve at
+        // the higher rate for each direction, then settle from real usage.
+        return [usage.input, 0]
+            .into_iter()
+            .flat_map(|image_input| {
+                [usage.output, 0].map(move |image_output| Usage {
+                    image_input,
+                    image_output,
+                    ..usage
+                })
+            })
+            .filter_map(|usage| cost(price, &usage, billed, ratio_ppm))
+            .max();
+    }
     cost(price, &usage, billed, ratio_ppm)
 }
 
@@ -263,6 +278,7 @@ mod tests {
             extras: crate::pricing::Extras::default(),
             web_search: Some(10_000),
             web_search_per_request: false,
+            off_peak: None,
         };
         let std = Billed::Tier(fastllm_protocol::relay::ServiceTier::Standard);
         let l = ReservationLimits::default();
@@ -280,6 +296,18 @@ mod tests {
         assert_eq!(
             estimate(&p, std, 1_000_000, &l, 0, Some(10_000_000), true),
             Some(1_280_000 + 10_000)
+        );
+        let image = Price {
+            extras: crate::pricing::Extras {
+                input_image: Some(1_000_000),
+                output_image: Some(60_000_000),
+                ..Default::default()
+            },
+            ..p
+        };
+        assert_eq!(
+            estimate(&image, std, 1_000_000, &l, 4000, Some(1000), false),
+            Some(2_000 + 60_000)
         );
     }
 }

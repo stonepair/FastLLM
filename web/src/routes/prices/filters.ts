@@ -5,7 +5,7 @@
  */
 
 import type { ModelPrice } from "@/api/types"
-import { vendorOfModel } from "@/lib/vendors"
+import { vendorById, vendorOfModel } from "@/lib/vendors"
 
 /** What a model can do, as the bundled catalog lists it, in its order. */
 export const CAPABILITIES = [
@@ -18,6 +18,8 @@ export const CAPABILITIES = [
   "pdf",
   "audio",
   "video",
+  "imageGeneration",
+  "embedding",
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -41,11 +43,10 @@ export type Source = "custom" | "builtin" | "cloud"
 
 export type PriceFilters = {
   q?: string
-  /** Official prices: the maker's own (vendor ids, or `other`). */
   maker?: string[]
-  /** Suppliers' prices: a cloud reselling another maker's model. The
-   * two combine with "or": both are who sells it. */
   provider?: string[]
+  /** Vendor selection in links created before the two seller groups. */
+  vendor?: string[]
   /** What the model can do; a model passes with any of them. */
   capability?: Capability[]
   sort?: Sort
@@ -55,6 +56,7 @@ export type PriceFilters = {
 
 export const FILTER_KEYS = ["maker", "provider", "capability"] as const
 export type FilterKey = (typeof FILTER_KEYS)[number]
+export type SellerKey = Extract<FilterKey, "maker" | "provider">
 
 const list = (v: unknown): string[] | undefined => {
   const items = (Array.isArray(v) ? v : typeof v === "string" ? [v] : [])
@@ -80,6 +82,7 @@ export function parsePriceFilters(
     q: typeof search.q === "string" && search.q ? search.q : undefined,
     maker: list(search.maker),
     provider: list(search.provider),
+    vendor: list(search.vendor),
     capability: only(search.capability, CAPABILITIES),
     view: search.view === "model" ? "model" : undefined,
     sort:
@@ -90,7 +93,10 @@ export function parsePriceFilters(
 }
 
 export function activeCount(f: PriceFilters): number {
-  return FILTER_KEYS.reduce((n, k) => n + (f[k]?.length ?? 0), 0)
+  return FILTER_KEYS.reduce(
+    (n, k) => n + (f[k]?.length ?? 0),
+    f.vendor?.length ?? 0
+  )
 }
 
 /** The vendor before a Bedrock model id, `anthropic.` in
@@ -152,7 +158,7 @@ export function vendorKey(model: string): string {
 
 /**
  * The vendor whose price `p` is: for a bundled price, whose price list it
- * came from (the maker's own API, or Bedrock reselling it); for one of
+ * came from (the maker's own API or a cloud reseller); for one of
  * the administrator's, the model's maker. `other` when not recognised.
  */
 export function priceVendor(p: ModelPrice): string {
@@ -172,90 +178,127 @@ export function sourceOf(p: ModelPrice): "custom" | "builtin" {
  */
 const SETTER_VENDOR: Record<string, string> = {
   google: "gemini",
-  dashscope: "qwen",
   zai: "zhipu",
   volcengine: "doubao",
 }
 
-/** The vendor whose price list a bundled price is from: the maker's own
- * API, or the cloud that resells the model (Bedrock). */
+/** The vendor whose price list a bundled price is from. */
 export function setterOf(p: ModelPrice): string | undefined {
   const s = p.price_setter
+  if (s === "dashscope" && vendorKey(p.model) === "qwen") return "qwen"
   return s ? (SETTER_VENDOR[s] ?? s) : undefined
-}
-
-/** Whose model `p` is: for an official price, whose price list it is
- * (the maker's own); else the maker its name says. `other` when none
- * is known. The `maker` filter's value. */
-export function makerOf(p: ModelPrice): string {
-  return sourceKind(p) === "builtin"
-    ? (setterOf(p) ?? vendorKey(p.model))
-    : vendorKey(p.model)
-}
-
-/** Who resells `p`'s model when its price is a cloud's, not the
- * maker's own: the `provider` filter's value. */
-export function providerOf(p: ModelPrice): string | undefined {
-  return sourceKind(p) === "cloud" ? priceVendor(p) : undefined
 }
 
 /** Where `p` comes from, for ordering and labels. */
 export function sourceKind(p: ModelPrice): Source {
   if (sourceOf(p) === "custom") return "custom"
-  return p.price_setter === "bedrock" ? "cloud" : "builtin"
+  const seller = setterOf(p)
+  return seller === "bedrock" || seller === "dashscope" ? "cloud" : "builtin"
 }
 
 /** Whether `p` is the administrator's in place of a bundled price. */
 export const overrides = (p: ModelPrice) => p.source === "override"
 
-/** Whether `p` passes every filter, optionally ignoring one of them. */
-export function matches(
-  p: ModelPrice,
-  f: PriceFilters,
+export type PriceFilterFields = {
+  vendor: string
+  seller: SellerKey
+  capabilities: readonly string[]
+  search: readonly string[]
+}
+
+export function priceFilterFields(p: ModelPrice): PriceFilterFields {
+  return {
+    vendor: priceVendor(p),
+    seller: sourceKind(p) === "cloud" ? "provider" : "maker",
+    capabilities: capabilitiesOf(p),
+    search: [p.model, vendorById.get(priceVendor(p))?.name ?? ""],
+  }
+}
+
+export function matchesPriceFields(
+  row: PriceFilterFields,
+  filters: PriceFilters,
   except?: FilterKey
-): boolean {
-  const on = (k: FilterKey) => k !== except && (f[k]?.length ?? 0) > 0
-  // Who sells it: an official price, or a supplier's. Counting either
-  // leaves both out, so each shows what choosing it would add.
-  const seller = except === "maker" || except === "provider"
-  if (!seller && (on("maker") || on("provider"))) {
-    const v = providerOf(p)
-    const hit = v
-      ? (f.provider ?? []).includes(v)
-      : (f.maker ?? []).includes(makerOf(p))
-    if (!hit) return false
+) {
+  if (except !== "maker" && except !== "provider") {
+    const hasSelection =
+      filters.maker?.length ||
+      filters.provider?.length ||
+      filters.vendor?.length
+    if (
+      hasSelection
+        ? !filters[row.seller]?.includes(row.vendor) &&
+          !filters.vendor?.includes(row.vendor)
+        : row.seller !== "maker"
+    )
+      return false
   }
-  if (on("capability")) {
-    const mine = capabilitiesOf(p)
-    if (!f.capability!.some((x) => mine.includes(x))) return false
+  if (
+    except !== "capability" &&
+    filters.capability?.length &&
+    !filters.capability.some((capability) =>
+      row.capabilities.includes(capability)
+    )
+  ) {
+    return false
   }
-  const q = f.q?.trim().toLowerCase()
-  return !q || p.model.toLowerCase().includes(q)
+  const query = filters.q?.trim().toLowerCase()
+  return (
+    !query || row.search.some((value) => value.toLowerCase().includes(query))
+  )
+}
+
+export function matches(price: ModelPrice, filters: PriceFilters) {
+  const fields = priceFilterFields(price)
+  const sellerFilter =
+    filters.maker?.length || filters.provider?.length || filters.vendor?.length
+  return matchesPriceFields(
+    { ...fields, search: [price.model] },
+    filters,
+    sellerFilter ? undefined : "maker"
+  )
+}
+
+/** Newest first, followed by undated models in name order. */
+export function compareRelease(
+  a: { model: string; release_date?: string | null },
+  b: { model: string; release_date?: string | null }
+) {
+  return (
+    (b.release_date ?? "").localeCompare(a.release_date ?? "") ||
+    a.model.localeCompare(b.model)
+  )
+}
+
+type SortablePrice = {
+  model: string
+  release_date?: string | null
+  input: number | null
+  output: number | null
+  usageModel?: string | null
 }
 
 /** Orders prices as `sort` asks; ties by name. */
 export function compare(
   sort: Sort,
   requests: Map<string, number>
-): (a: ModelPrice, b: ModelPrice) => number {
-  const byName = (a: ModelPrice, b: ModelPrice) =>
+): (a: SortablePrice, b: SortablePrice) => number {
+  const byName = (a: SortablePrice, b: SortablePrice) =>
     a.model.localeCompare(b.model)
-  // Newest first; models with no known date after every dated one.
-  const byDate = (a: ModelPrice, b: ModelPrice) =>
-    (b.release_date ?? "").localeCompare(a.release_date ?? "")
+  const requestCount = (price: SortablePrice) =>
+    price.usageModel === null
+      ? -1
+      : (requests.get(price.usageModel ?? price.model) ?? 0)
   switch (sort) {
     case "newest":
-      return (a, b) => byDate(a, b) || byName(a, b)
+      return compareRelease
     case "input":
-      return (a, b) => b.input - a.input || byName(a, b)
+      return (a, b) => (b.input ?? -1) - (a.input ?? -1) || byName(a, b)
     case "output":
-      return (a, b) => b.output - a.output || byName(a, b)
+      return (a, b) => (b.output ?? -1) - (a.output ?? -1) || byName(a, b)
     case "name":
       return byName
     case "usage":
-      return (a, b) =>
-        (requests.get(b.model) ?? 0) - (requests.get(a.model) ?? 0) ||
-        byDate(a, b) ||
-        byName(a, b)
+      return (a, b) => requestCount(b) - requestCount(a) || compareRelease(a, b)
   }
 }

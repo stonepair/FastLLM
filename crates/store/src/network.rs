@@ -265,6 +265,15 @@ impl NetworkStore {
                     .migrator()?
                     .run(&mut connection)
                     .await?;
+                sqlx::query("SELECT pg_advisory_lock(661540073729)")
+                    .execute(&mut connection)
+                    .await?;
+                let result =
+                    crate::migrations::upgrade_postgres_log_segments(&mut connection).await;
+                sqlx::query("SELECT pg_advisory_unlock(661540073729)")
+                    .execute(&mut connection)
+                    .await?;
+                result?;
             }
             NetworkOptions::Mysql(options) => {
                 let mut connection = options.connect().await?;
@@ -272,6 +281,20 @@ impl NetworkStore {
                     .migrator()?
                     .run(&mut connection)
                     .await?;
+                let locked: Option<i64> =
+                    sqlx::query_scalar("SELECT GET_LOCK(CONCAT('fastllm_fetch_', DATABASE()), 60)")
+                        .fetch_one(&mut connection)
+                        .await?;
+                if locked != Some(1) {
+                    return Err(StoreError::Invalid(
+                        "could not lock log segment upgrade".into(),
+                    ));
+                }
+                let result = crate::migrations::upgrade_mysql_log_segments(&mut connection).await;
+                sqlx::query("SELECT RELEASE_LOCK(CONCAT('fastllm_fetch_', DATABASE()))")
+                    .execute(&mut connection)
+                    .await?;
+                result?;
             }
         }
         Ok(())

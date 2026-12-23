@@ -9,15 +9,6 @@ import { Layers } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import type { ModelPrice, ModelPriceTier } from "@/api/types"
-import { Badge } from "@/components/ui/badge"
-import {
-  Popover,
-  PopoverContent,
-  PopoverDescription,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover"
 import {
   Table,
   TableBody,
@@ -26,13 +17,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { usd } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { PriceDetails } from "./price-details"
+import { SPECIAL_TOKEN_RATE_FIELDS } from "./token-rate-fields"
+import { TokenPrice } from "./token-price"
 
 /** One row of token prices. */
 type Prices = Pick<
   ModelPriceTier,
-  "input" | "output" | "cache_read" | "cache_write" | "cache_write_long"
+  | "input"
+  | "output"
+  | "cache_read"
+  | "cache_write"
+  | "cache_write_long"
+  | (typeof SPECIAL_TOKEN_RATE_FIELDS)[number][0]
 >
 
 type Row = {
@@ -68,82 +66,69 @@ function tokens(n: number): string {
   return n.toLocaleString()
 }
 
-/**
- * The badge in the price list ("2 long-context tiers · Priority"), and the
- * grid it opens.
- */
-export function PriceTiers({ price: p }: { price: ModelPrice }) {
+/** Service tiers, context bands, and the fast-mode multiplier. */
+export function PriceTiers({
+  price: p,
+  currency,
+}: {
+  price: ModelPrice
+  currency?: "USD" | "CNY"
+}) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
-  const long = p.tiers?.length ?? 0
-  const service = (p.service_tiers ?? []).map((s) =>
-    t(`prices.tier.${s.tier as "flex"}`)
-  )
-  const summary = [
-    long > 0 && t("prices.extra.longContext", { count: long }),
-    ...service,
-  ]
-    .filter(Boolean)
-    .join(" · ")
-
+  const tiered = hasTiers(p)
+  const showTable = tiered || p.cache_write_long != null
   const all = rows(p)
   const showLong = all.some((r) => r.prices.cache_write_long != null)
+  const specialColumns = SPECIAL_TOKEN_RATE_FIELDS.filter(([field]) =>
+    all.some(({ prices }) => prices[field] != null)
+  )
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          onClick={(e) => e.stopPropagation()}
-          className="rounded-md focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-        >
-          <Badge
-            variant="secondary"
-            className="cursor-pointer gap-1 font-normal hover:bg-secondary/80"
-          >
-            <Layers />
-            {summary}
-          </Badge>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-auto max-w-[min(42rem,calc(100vw-2rem))] gap-3"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <PopoverHeader>
-          <PopoverTitle className="font-mono text-sm">{p.model}</PopoverTitle>
-          <PopoverDescription className="text-xs">
-            {t("prices.tiers.description")}
-          </PopoverDescription>
-        </PopoverHeader>
+    <PriceDetails
+      label={t("prices.extra.tierRates")}
+      icon={Layers}
+      description={
+        tiered
+          ? t("prices.tiers.description")
+          : showTable
+            ? t("prices.extra.perMillion")
+            : undefined
+      }
+      className="w-auto max-w-[min(62rem,calc(100vw-2rem))] gap-3"
+    >
+      {showTable && (
         <div className="rounded-md border bg-card">
           <Table className="text-xs">
             <TableHeader>
               <TableRow>
                 <TableHead>{t("prices.tiers.tier")}</TableHead>
                 <TableHead>{t("prices.tiers.context")}</TableHead>
-                <TableHead className="text-right">
-                  {t("prices.col.input")}
-                </TableHead>
-                <TableHead className="text-right">
-                  {t("prices.col.output")}
-                </TableHead>
-                <TableHead className="text-right">
-                  {t("prices.col.cacheRead")}
-                </TableHead>
-                <TableHead className="text-right">
-                  {t("prices.col.cacheWrite")}
-                </TableHead>
+                <TableHead>{t("prices.col.input")}</TableHead>
+                <TableHead>{t("prices.col.output")}</TableHead>
+                <TableHead>{t("prices.col.cacheRead")}</TableHead>
+                <TableHead>{t("prices.col.cacheWrite")}</TableHead>
                 {showLong && (
-                  <TableHead className="text-right">
-                    {t("prices.form.cacheWriteLong")}
-                  </TableHead>
+                  <TableHead>{t("prices.form.cacheWriteLong")}</TableHead>
                 )}
+                {specialColumns.map(([field, label]) => (
+                  <TableHead key={field}>
+                    {t(`prices.catalog.rate.${label}`)}
+                  </TableHead>
+                ))}
               </TableRow>
             </TableHeader>
             <TableBody className="tabular-nums">
               {all.map((r, i) => {
                 const first = i === 0 || all[i - 1].tier !== r.tier
+                const fallback = {
+                  input_audio: r.prices.input,
+                  output_audio: r.prices.output,
+                  cache_read_audio: r.prices.cache_read ?? r.prices.input,
+                  input_image: r.prices.input,
+                  output_image: r.prices.output,
+                  cache_read_image: r.prices.cache_read ?? r.prices.input,
+                  reasoning: r.prices.output,
+                }
                 return (
                   <TableRow
                     key={`${r.tier}:${r.above}`}
@@ -160,38 +145,73 @@ export function PriceTiers({ price: p }: { price: ModelPrice }) {
                         ? t("prices.tiers.base")
                         : t("prices.tiers.above", { tokens: tokens(r.above) })}
                     </TableCell>
-                    <TableCell className="text-right">
-                      {usd(r.prices.input, lang)}
+                    <TableCell>
+                      <TokenPrice
+                        amount={r.prices.input}
+                        lang={lang}
+                        currency={currency}
+                      />
                     </TableCell>
-                    <TableCell className="text-right">
-                      {usd(r.prices.output, lang)}
+                    <TableCell>
+                      <TokenPrice
+                        amount={r.prices.output}
+                        lang={lang}
+                        currency={currency}
+                      />
                     </TableCell>
-                    <TableCell className="text-right">
-                      {usd(r.prices.cache_read ?? r.prices.input, lang)}
+                    <TableCell>
+                      <TokenPrice
+                        amount={r.prices.cache_read ?? r.prices.input}
+                        lang={lang}
+                        currency={currency}
+                      />
                     </TableCell>
-                    <TableCell className="text-right">
-                      {usd(r.prices.cache_write ?? r.prices.input, lang)}
+                    <TableCell>
+                      <TokenPrice
+                        amount={r.prices.cache_write ?? r.prices.input}
+                        lang={lang}
+                        currency={currency}
+                      />
                     </TableCell>
                     {showLong && (
-                      <TableCell className="text-right">
-                        {usd(
-                          r.prices.cache_write_long ??
+                      <TableCell>
+                        <TokenPrice
+                          amount={
+                            r.prices.cache_write_long ??
                             r.prices.cache_write ??
-                            r.prices.input,
-                          lang
-                        )}
+                            r.prices.input
+                          }
+                          lang={lang}
+                          currency={currency}
+                        />
                       </TableCell>
                     )}
+                    {specialColumns.map(([field]) => (
+                      <TableCell key={field}>
+                        <TokenPrice
+                          amount={r.prices[field] ?? fallback[field]}
+                          lang={lang}
+                          currency={currency}
+                        />
+                      </TableCell>
+                    ))}
                   </TableRow>
                 )
               })}
             </TableBody>
           </Table>
         </div>
+      )}
+      {tiered && (
         <p className="text-xs text-muted-foreground">
           {t("prices.tiers.rule")}
         </p>
-      </PopoverContent>
-    </Popover>
+      )}
+      {p.fast_ratio != null && (
+        <p className="text-xs">
+          {t("prices.extra.fast", { ratio: p.fast_ratio / 1_000_000 })}
+        </p>
+      )}
+    </PriceDetails>
   )
 }

@@ -83,6 +83,63 @@ pub(crate) struct Upstream {
 }
 
 impl Upstream {
+    pub(crate) fn deepseek_native_conversation(&self) -> bool {
+        self.provider == Provider::DeepSeek
+            && fastllm_providers::upstream::deepseek_official_base(&self.base_url)
+            && matches!(
+                self.protocol,
+                Protocol::OpenAiChat | Protocol::OpenAiResponses | Protocol::Anthropic
+            )
+    }
+
+    fn moonshot_native_conversation(&self) -> bool {
+        self.provider == Provider::Generic
+            && fastllm_providers::upstream::moonshot_official_root(&self.base_url).is_some()
+            && matches!(
+                self.protocol,
+                Protocol::OpenAiChat | Protocol::OpenAiResponses | Protocol::Anthropic
+            )
+    }
+
+    pub(crate) fn moonshot_search(&self, model: &str) -> bool {
+        self.allow_conversion
+            && self.moonshot_native_conversation()
+            && matches!(
+                self.upstream_model(model),
+                "kimi-k3" | "kimi-k3.1-pro" | "kimi-k3.1-pro-highspeed"
+            )
+    }
+
+    pub(crate) fn official_conversation(
+        &self,
+    ) -> Option<fastllm_providers::upstream::OfficialConversation<'_>> {
+        if self.provider != Provider::Generic
+            || !matches!(
+                self.protocol,
+                Protocol::OpenAiChat | Protocol::OpenAiResponses | Protocol::Anthropic
+            )
+        {
+            return None;
+        }
+        fastllm_providers::upstream::official_conversation(&self.base_url)
+    }
+
+    pub(crate) fn wire_for(&self, client: Protocol, configured: Protocol) -> Protocol {
+        let native = (self.moonshot_native_conversation() || self.deepseek_native_conversation())
+            && matches!(
+                client,
+                Protocol::OpenAiChat | Protocol::OpenAiResponses | Protocol::Anthropic
+            );
+        let official = self
+            .official_conversation()
+            .is_some_and(|site| site.supports(client));
+        if self.allow_conversion && (native || official) {
+            client
+        } else {
+            configured
+        }
+    }
+
     /// The upstream `rec` describes, or `None` when it cannot serve: it has
     /// no key, or one its provider cannot use (logged).
     fn new(
@@ -674,6 +731,188 @@ mod tests {
 
     fn settings() -> Settings {
         Settings::from_lookup(|_| None).unwrap()
+    }
+
+    #[test]
+    fn deepseek_official_endpoints_use_the_client_protocol() {
+        let mut record = rec("deepseek", 1, 1, true, true);
+        record.0.provider = Provider::DeepSeek;
+        record.0.base_url = "https://api.deepseek.com/".into();
+        let table = routes(vec![record], &[]);
+        let view = table.view(&Access::All);
+        for (client, expected) in [
+            (Protocol::Anthropic, Protocol::Anthropic),
+            (Protocol::OpenAiChat, Protocol::OpenAiChat),
+            (Protocol::OpenAiResponses, Protocol::OpenAiResponses),
+        ] {
+            let targets = view.targets(client, "m", 0, &|_| Load::IDLE);
+            assert_eq!(targets.len(), 1);
+            assert_eq!(targets[0].0.wire_for(client, targets[0].1), expected);
+        }
+        let mut custom = rec("proxy", 1, 1, true, true);
+        custom.0.provider = Provider::DeepSeek;
+        let routes = routes(vec![custom], &[]);
+        let targets = routes
+            .view(&Access::All)
+            .targets(Protocol::Anthropic, "m", 0, &|_| Load::IDLE);
+        assert_eq!(
+            targets[0].0.wire_for(Protocol::Anthropic, targets[0].1),
+            Protocol::OpenAiChat
+        );
+    }
+
+    #[test]
+    fn official_conversation_routes_use_native_wires_only_when_enabled() {
+        for (base, configured, client, conversion, expected) in [
+            (
+                "https://open.bigmodel.cn/api/coding/paas/v4",
+                Protocol::OpenAiChat,
+                Protocol::OpenAiResponses,
+                true,
+                Protocol::OpenAiResponses,
+            ),
+            (
+                "https://open.bigmodel.cn/api/v1",
+                Protocol::OpenAiResponses,
+                Protocol::OpenAiChat,
+                true,
+                Protocol::OpenAiResponses,
+            ),
+            (
+                "https://api.minimax.cn/anthropic",
+                Protocol::Anthropic,
+                Protocol::OpenAiResponses,
+                true,
+                Protocol::OpenAiResponses,
+            ),
+            (
+                "https://api.minimax.cn/anthropic",
+                Protocol::Anthropic,
+                Protocol::OpenAiResponses,
+                false,
+                Protocol::Anthropic,
+            ),
+        ] {
+            let mut record = rec("official", 1, 1, true, true);
+            record.0.base_url = base.into();
+            record.0.protocol = configured;
+            record
+                .0
+                .settings
+                .insert("allow_conversion".into(), conversion.into());
+            let table = routes(vec![record], &[]);
+            let targets = table
+                .view(&Access::All)
+                .targets(configured, "m", 0, &|_| Load::IDLE);
+            assert_eq!(targets[0].0.wire_for(client, configured), expected);
+        }
+    }
+
+    #[test]
+    fn moonshot_search_checks_mapped_model_official_host_and_conversion_setting() {
+        for (base, conversion, expected) in [
+            ("https://api.moonshot.cn/anthropic", true, true),
+            ("https://api.moonshot.ai/v1", true, true),
+            ("https://api.moonshot.cn/anthropic", false, false),
+            ("https://api.moonshot.cn.proxy.example", true, false),
+        ] {
+            let mut record = rec("moonshot", 1, 1, true, true);
+            record.0.base_url = base.into();
+            record.0.protocol = Protocol::Anthropic;
+            record.0.models[0].upstream_model = Some("kimi-k3".into());
+            record
+                .0
+                .settings
+                .insert("allow_conversion".into(), conversion.into());
+            let table = routes(vec![record], &[]);
+            let targets = table
+                .view(&Access::All)
+                .targets(Protocol::Anthropic, "m", 0, &|_| Load::IDLE);
+            let (upstream, configured) = &targets[0];
+            assert_eq!(upstream.moonshot_search("m"), expected);
+            assert!(!upstream.moonshot_search("kimi-k2.5"));
+            assert_eq!(
+                upstream.wire_for(Protocol::Anthropic, *configured),
+                Protocol::Anthropic
+            );
+        }
+    }
+
+    #[test]
+    fn moonshot_official_routes_each_conversation_protocol_natively() {
+        for base in [
+            "https://api.moonshot.cn",
+            "https://api.moonshot.ai/anthropic",
+        ] {
+            for configured in [
+                Protocol::OpenAiChat,
+                Protocol::OpenAiResponses,
+                Protocol::Anthropic,
+            ] {
+                let mut record = rec("moonshot", 1, 1, true, true);
+                record.0.base_url = base.into();
+                record.0.protocol = configured;
+                let table = routes(vec![record], &[]);
+                let view = table.view(&Access::All);
+                for client in [
+                    Protocol::OpenAiChat,
+                    Protocol::OpenAiResponses,
+                    Protocol::Anthropic,
+                ] {
+                    let targets = view.targets(client, "m", 0, &|_| Load::IDLE);
+                    assert_eq!(targets.len(), 1);
+                    let (upstream, configured_wire) = &targets[0];
+                    let wire = upstream.wire_for(client, *configured_wire);
+                    assert_eq!(wire, client);
+                    let root = fastllm_providers::upstream::moonshot_official_root(base).unwrap();
+                    let path = match client {
+                        Protocol::OpenAiChat => "/v1/chat/completions",
+                        Protocol::OpenAiResponses => "/v1/responses",
+                        Protocol::Anthropic => "/anthropic/v1/messages",
+                        _ => unreachable!(),
+                    };
+                    assert_eq!(
+                        upstream.url(wire, "m", true, &upstream.key).unwrap(),
+                        format!("{root}{path}")
+                    );
+                    let fastllm_providers::upstream::Auth::Headers(headers) = upstream
+                        .provider
+                        .auth(&upstream.base_url, wire, &upstream.key.cred)
+                        .unwrap()
+                    else {
+                        panic!("expected headers")
+                    };
+                    assert!(headers.contains(&("authorization", "Bearer moonshot-key".into())));
+                }
+                assert!(
+                    view.targets(Protocol::OpenAiEmbeddings, "m", 0, &|_| Load::IDLE)
+                        .is_empty()
+                );
+            }
+        }
+        let mut disabled = rec("moonshot", 1, 1, true, true);
+        disabled.0.base_url = "https://api.moonshot.cn".into();
+        disabled
+            .0
+            .settings
+            .insert("allow_conversion".into(), false.into());
+        let table = routes(vec![disabled], &[]);
+        assert!(
+            table
+                .view(&Access::All)
+                .targets(Protocol::Anthropic, "m", 0, &|_| Load::IDLE)
+                .is_empty()
+        );
+        let mut proxy = rec("proxy", 1, 1, true, true);
+        proxy.0.base_url = "https://api.moonshot.cn.proxy.example".into();
+        let table = routes(vec![proxy], &[]);
+        let targets = table
+            .view(&Access::All)
+            .targets(Protocol::Anthropic, "m", 0, &|_| Load::IDLE);
+        assert_eq!(
+            targets[0].0.wire_for(Protocol::Anthropic, targets[0].1),
+            Protocol::OpenAiChat
+        );
     }
 
     fn groups(g: &[i64]) -> Access {

@@ -13,6 +13,9 @@
 
 use fastllm_protocol::relay::{ServiceTier, SpeedTier, Usage};
 
+mod off_peak;
+pub use off_peak::OffPeakPrice;
+
 /// One micro-USD per unit: 1 USD is this many.
 pub const MICRO_USD: i64 = 1_000_000;
 
@@ -21,7 +24,8 @@ pub const MICRO_USD: i64 = 1_000_000;
 const BYTES_PER_TOKEN: u64 = 4;
 
 /// A model's price. Token prices are micro-USD per million tokens.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Price {
     pub model: String,
     pub input: i64,
@@ -50,25 +54,42 @@ pub struct Price {
     /// Gemini 2.x: one charge per grounded request, however many queries
     /// it ran.
     pub web_search_per_request: bool,
+    /// The catalog's alternative rates during DeepSeek's off-peak hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_peak: Option<Box<OffPeakPrice>>,
 }
 
 /// Prices some models set apart from text, on every row of token prices.
 /// `None`: the row's text price (input, cache read, output).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Extras {
     pub input_audio: Option<i64>,
     pub output_audio: Option<i64>,
     pub cache_read_audio: Option<i64>,
     pub reasoning: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_image: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_image: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_read_image: Option<i64>,
 }
 
 impl Extras {
+    pub(crate) fn has_image_rates(self) -> bool {
+        self.input_image.is_some() || self.output_image.is_some() || self.cache_read_image.is_some()
+    }
+
     pub(crate) fn values(self) -> impl Iterator<Item = i64> {
         [
             self.input_audio,
             self.output_audio,
             self.cache_read_audio,
             self.reasoning,
+            self.input_image,
+            self.output_image,
+            self.cache_read_image,
         ]
         .into_iter()
         .flatten()
@@ -77,7 +98,8 @@ impl Extras {
 
 /// A model's prices at one non-standard service tier: a full set, like
 /// the standard prices, with long-context tiers of its own.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ServiceTierPrice {
     pub tier: ServiceTier,
     pub input: i64,
@@ -92,7 +114,8 @@ pub struct ServiceTierPrice {
 /// Prices for requests whose input is above `above_tokens`. They replace
 /// every token price of the base [`Price`]; missing cache prices fall back
 /// within the tier, as in the base price.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PriceTier {
     pub above_tokens: i64,
     pub input: i64,
@@ -132,6 +155,32 @@ fn invalid_tiers(model: &str, tiers: &[PriceTier]) -> Option<String> {
 }
 
 impl Price {
+    pub(crate) fn has_image_rates(&self) -> bool {
+        self.extras.has_image_rates()
+            || self.tiers.iter().any(|tier| tier.extras.has_image_rates())
+            || self.service_tiers.iter().any(|service| {
+                service.extras.has_image_rates()
+                    || service
+                        .tiers
+                        .iter()
+                        .any(|tier| tier.extras.has_image_rates())
+            })
+    }
+
+    /// Resolves the token rates once, at the time a request is admitted.
+    #[must_use]
+    pub fn effective_at(&self, at: chrono::DateTime<chrono::Utc>) -> std::borrow::Cow<'_, Self> {
+        let Some(off_peak) = self.off_peak.as_ref().filter(|rates| rates.applies(at)) else {
+            return std::borrow::Cow::Borrowed(self);
+        };
+        let mut effective = self.clone();
+        effective.input = off_peak.input;
+        effective.output = off_peak.output;
+        effective.cache_read = Some(off_peak.cache_read);
+        effective.off_peak = None;
+        std::borrow::Cow::Owned(effective)
+    }
+
     /// Why this price is not valid, if it is not: a negative price, a
     /// non-positive fast ratio or tier threshold, a duplicate tier, or a
     /// service tier named `standard`.
@@ -163,6 +212,13 @@ impl Price {
         }
         if self.fast_ratio.is_some_and(|r| r <= 0) {
             return Some(format!("fast ratio for `{model}` must be positive"));
+        }
+        if self
+            .off_peak
+            .as_ref()
+            .is_some_and(|rates| !rates.valid_for(self))
+        {
+            return Some(format!("invalid off-peak rates or calendar for `{model}`"));
         }
         let mut seen = std::collections::HashSet::new();
         for t in &self.service_tiers {
@@ -231,6 +287,9 @@ struct Rates {
     output_audio: i64,
     cache_read_audio: i64,
     reasoning: i64,
+    input_image: i64,
+    output_image: i64,
+    cache_read_image: i64,
 }
 
 /// One set of token prices as stored: the standard prices, or one service
@@ -306,6 +365,9 @@ impl Rates {
             output_audio: r.extras.output_audio.unwrap_or(r.output),
             cache_read_audio: r.extras.cache_read_audio.unwrap_or(cache_read),
             reasoning: r.extras.reasoning.unwrap_or(r.output),
+            input_image: r.extras.input_image.unwrap_or(r.input),
+            output_image: r.extras.output_image.unwrap_or(r.output),
+            cache_read_image: r.extras.cache_read_image.unwrap_or(cache_read),
         })
     }
 }
@@ -330,6 +392,16 @@ pub fn prices_tier(price: &Price, billed: Billed) -> bool {
 /// requests are refused before they are sent (the server's ledger checks).
 #[must_use]
 pub fn cost(price: &Price, usage: &Usage, billed: Billed, ratio_ppm: i64) -> Option<i64> {
+    cost_with_fx(price, usage, billed, ratio_ppm, None)
+}
+
+pub(crate) fn cost_with_fx(
+    price: &Price,
+    usage: &Usage,
+    billed: Billed,
+    ratio_ppm: i64,
+    cny_per_usd_micros: Option<std::num::NonZeroU32>,
+) -> Option<i64> {
     let ppm = |v: i64| u128::try_from(v).unwrap_or(0);
     let per_m = |tokens: u64, price_per_m: i64| u128::from(tokens) * ppm(price_per_m);
     let (tier, fast_ppm) = match billed {
@@ -343,15 +415,21 @@ pub fn cost(price: &Price, usage: &Usage, billed: Billed, ratio_ppm: i64) -> Opt
     let audio_in = usage.audio_input.min(usage.input);
     let audio_cached = usage.audio_cache_read.min(usage.cache_read);
     let audio_out = usage.audio_output.min(usage.output);
+    let image_in = usage.image_input.min(usage.input - audio_in);
+    let image_cached = usage.image_cache_read.min(usage.cache_read - audio_cached);
+    let image_out = usage.image_output.min(usage.output - audio_out);
     // micro-USD per million tokens, times tokens: divide by 1e6 once.
-    let token_cost = per_m(usage.input - audio_in, r.input)
+    let token_cost = per_m(usage.input - audio_in - image_in, r.input)
         + per_m(audio_in, r.input_audio)
-        + per_m(usage.cache_read - audio_cached, r.cache_read)
+        + per_m(image_in, r.input_image)
+        + per_m(usage.cache_read - audio_cached - image_cached, r.cache_read)
         + per_m(audio_cached, r.cache_read_audio)
+        + per_m(image_cached, r.cache_read_image)
         + per_m(usage.cache_write - long, r.cache_write)
         + per_m(long, r.cache_write_long)
-        + per_m(usage.output - audio_out, r.output)
+        + per_m(usage.output - audio_out - image_out, r.output)
         + per_m(audio_out, r.output_audio)
+        + per_m(image_out, r.output_image)
         + per_m(usage.reasoning, r.reasoning);
     // Fast mode scales the token cost only: the flat per-request price and
     // search fees are not token prices.
@@ -363,6 +441,16 @@ pub fn cost(price: &Price, usage: &Usage, billed: Billed, ratio_ppm: i64) -> Opt
             u128::from(n) * ppm(each)
         }
     };
+    if let Some(fx) = cny_per_usd_micros {
+        let original = token_cost
+            .saturating_mul(ppm(fast_ppm))
+            .saturating_add((ppm(price.per_request) + searches).saturating_mul(1_000_000_000_000));
+        let Some(scaled) = original.checked_mul(ppm(ratio_ppm)) else {
+            return Some(i64::MAX);
+        };
+        let usd = scaled.div_ceil(1_000_000_000_000 * u128::from(fx.get()));
+        return Some(i64::try_from(usd).unwrap_or(i64::MAX));
+    }
     let base = tokens + ppm(price.per_request) + searches;
     let scaled = base.saturating_mul(ppm(ratio_ppm)).div_ceil(1_000_000);
     Some(i64::try_from(scaled).unwrap_or(i64::MAX))
@@ -383,6 +471,51 @@ pub fn estimate(request_bytes: usize, response_bytes: u64) -> Usage {
 mod tests {
     use super::*;
 
+    #[test]
+    fn gemini_bills_image_text_and_cached_image_tokens_in_separate_buckets() {
+        let price = Price {
+            input: 500_000,
+            output: 3_000_000,
+            cache_read: Some(50_000),
+            extras: Extras {
+                input_image: Some(750_000),
+                output_image: Some(60_000_000),
+                cache_read_image: Some(250_000),
+                ..Extras::default()
+            },
+            ..price()
+        };
+        let body = br#"{"usageMetadata":{
+          "promptTokenCount":200,"cachedContentTokenCount":30,
+          "candidatesTokenCount":1140,"thoughtsTokenCount":5,
+          "promptTokensDetails":[{"modality":"IMAGE","tokenCount":100}],
+          "cacheTokensDetails":[{"modality":"IMAGE","tokenCount":20}],
+          "candidatesTokensDetails":[{"modality":"IMAGE","tokenCount":1120}]
+        }}"#;
+        let usage = fastllm_protocol::relay::response_usage(
+            fastllm_protocol::relay::Protocol::Gemini,
+            body,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                usage.image_input,
+                usage.image_cache_read,
+                usage.image_output
+            ),
+            (80, 20, 1120)
+        );
+        assert_eq!(
+            cost(
+                &price,
+                &usage,
+                Billed::Tier(ServiceTier::Standard),
+                1_000_000
+            ),
+            Some(67_386)
+        );
+    }
+
     fn price() -> Price {
         Price {
             model: "m".into(),
@@ -398,6 +531,7 @@ mod tests {
             extras: Extras::default(),
             web_search: None,
             web_search_per_request: false,
+            off_peak: None,
         }
     }
 
@@ -430,6 +564,7 @@ mod tests {
             extras: Extras::default(),
             web_search: None,
             web_search_per_request: false,
+            off_peak: None,
         }
     }
 
@@ -473,6 +608,7 @@ mod tests {
             extras: Extras::default(),
             web_search: None,
             web_search_per_request: false,
+            off_peak: None,
         }
     }
 
@@ -785,6 +921,7 @@ mod tests {
         let gemini = Price {
             web_search: Some(35_000),
             web_search_per_request: true,
+            off_peak: None,
             ..price()
         };
         assert_eq!(cost(&gemini, &search, STD, 1_000_000), Some(35_000));

@@ -33,10 +33,18 @@ pub struct Usage {
     pub audio_cache_read: u64,
     /// The part of `output` that is audio.
     pub audio_output: u64,
+    /// The image portions of input, cached input, and output.
+    pub image_input: u64,
+    pub image_cache_read: u64,
+    pub image_output: u64,
     /// Web searches the upstream ran (Anthropic `web_search_requests`,
     /// OpenAI Responses `web_search_call` items, Gemini
     /// `webSearchQueries`).
     pub web_searches: u64,
+    /// Server-hosted fetches reported by the provider.
+    pub web_fetches: u64,
+    /// WebFetch tool calls issued to the client, not proof of success.
+    pub client_web_fetches: u64,
     /// Processing the upstream reports having used.
     pub speed_tier: SpeedTier,
 }
@@ -73,7 +81,12 @@ impl Usage {
         self.audio_input = pick(self.audio_input, later.audio_input);
         self.audio_cache_read = pick(self.audio_cache_read, later.audio_cache_read);
         self.audio_output = pick(self.audio_output, later.audio_output);
+        self.image_input = pick(self.image_input, later.image_input);
+        self.image_cache_read = pick(self.image_cache_read, later.image_cache_read);
+        self.image_output = pick(self.image_output, later.image_output);
         self.web_searches = pick(self.web_searches, later.web_searches);
+        self.web_fetches = pick(self.web_fetches, later.web_fetches);
+        self.client_web_fetches = pick(self.client_web_fetches, later.client_web_fetches);
     }
 }
 
@@ -188,6 +201,7 @@ impl OpenAiUsage {
             audio_output: out_d.audio_tokens.unwrap_or(0).min(output),
             web_searches: 0,
             speed_tier: SpeedTier::default(),
+            ..Usage::default()
         }
     }
 }
@@ -242,6 +256,8 @@ struct AnthropicUsage {
 struct AnthropicServerTools {
     #[serde(default)]
     web_search_requests: Option<u64>,
+    #[serde(default)]
+    web_fetch_requests: Option<u64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -264,6 +280,15 @@ impl AnthropicUsage {
             .and_then(|d| d.thinking_tokens)
             .unwrap_or(0);
         let cache_write = self.cache_creation_input_tokens.unwrap_or(0);
+        let (web_searches, web_fetches) = self
+            .server_tool_use
+            .map(|t| {
+                (
+                    t.web_search_requests.unwrap_or(0),
+                    t.web_fetch_requests.unwrap_or(0),
+                )
+            })
+            .unwrap_or_default();
         Usage {
             input: self.input_tokens.unwrap_or(0),
             cache_read: self.cache_read_input_tokens.unwrap_or(0),
@@ -279,10 +304,8 @@ impl AnthropicUsage {
             },
             output: self.output_tokens.unwrap_or(0).saturating_sub(reasoning),
             reasoning,
-            web_searches: self
-                .server_tool_use
-                .and_then(|t| t.web_search_requests)
-                .unwrap_or(0),
+            web_searches,
+            web_fetches,
             ..Usage::default()
         }
     }
@@ -320,11 +343,11 @@ struct GeminiModalityCount {
     token_count: u64,
 }
 
-fn audio_count(details: Option<&Vec<GeminiModalityCount>>) -> u64 {
+fn modality_count(details: Option<&[GeminiModalityCount]>, modality: &str) -> u64 {
     details
         .into_iter()
         .flatten()
-        .filter(|d| d.modality == "AUDIO")
+        .filter(|d| d.modality == modality)
         .map(|d| d.token_count)
         .sum()
 }
@@ -362,7 +385,11 @@ impl GeminiUsage {
             self.prompt_token_count.unwrap_or(0) + self.tool_use_prompt_token_count.unwrap_or(0);
         let input = prompt.saturating_sub(cache_read);
         let output = self.candidates_token_count.unwrap_or(0);
-        let audio_cache_read = audio_count(self.cache_tokens_details.as_ref()).min(cache_read);
+        let cached = self.cache_tokens_details.as_deref();
+        let prompt = self.prompt_tokens_details.as_deref();
+        let candidates = self.candidates_tokens_details.as_deref();
+        let audio_cache_read = modality_count(cached, "AUDIO").min(cache_read);
+        let image_cache_read = modality_count(cached, "IMAGE").min(cache_read);
         Usage {
             input,
             cache_read,
@@ -370,11 +397,16 @@ impl GeminiUsage {
             cache_write_long: 0,
             output,
             reasoning: self.thoughts_token_count.unwrap_or(0),
-            audio_input: audio_count(self.prompt_tokens_details.as_ref())
+            audio_input: modality_count(prompt, "AUDIO")
                 .saturating_sub(audio_cache_read)
                 .min(input),
             audio_cache_read,
-            audio_output: audio_count(self.candidates_tokens_details.as_ref()).min(output),
+            audio_output: modality_count(candidates, "AUDIO").min(output),
+            image_input: modality_count(prompt, "IMAGE")
+                .saturating_sub(image_cache_read)
+                .min(input),
+            image_cache_read,
+            image_output: modality_count(candidates, "IMAGE").min(output),
             web_searches: 0,
             speed_tier: SpeedTier {
                 service_tier: self
@@ -383,6 +415,7 @@ impl GeminiUsage {
                     .and_then(ServiceTier::from_wire),
                 fast: None,
             },
+            ..Usage::default()
         }
     }
 }
@@ -429,11 +462,14 @@ pub fn response_usage(protocol: Protocol, body: &[u8]) -> Option<Usage> {
             #[derive(Deserialize)]
             struct R {
                 usage: Option<AnthropicUsage>,
+                #[serde(default)]
+                content: Vec<serde_json::Value>,
             }
-            serde_json::from_slice::<R>(body)
-                .ok()?
-                .usage
-                .map(AnthropicUsage::normalize)
+            let r = serde_json::from_slice::<R>(body).ok()?;
+            let mut usage = r.usage?.normalize();
+            usage.client_web_fetches =
+                r.content.iter().filter(|v| is_client_fetch(v)).count() as u64;
+            Some(usage)
         }
         Protocol::Gemini => {
             #[derive(Deserialize)]
@@ -450,6 +486,32 @@ pub fn response_usage(protocol: Protocol, body: &[u8]) -> Option<Usage> {
             })
         }
     }
+}
+
+fn is_client_fetch(block: &serde_json::Value) -> bool {
+    block.get("type").and_then(|v| v.as_str()) == Some("tool_use")
+        && block
+            .get("name")
+            .and_then(|v| v.as_str())
+            .is_some_and(|name| {
+                name.eq_ignore_ascii_case("webfetch") || name.eq_ignore_ascii_case("web_fetch")
+            })
+}
+
+/// Counts a client WebFetch call announced in an Anthropic stream event.
+pub fn stream_client_web_fetch(protocol: Protocol, data: &[u8]) -> u64 {
+    if protocol != Protocol::Anthropic
+        || memchr::memmem::find(data, b"content_block_start").is_none()
+    {
+        return 0;
+    }
+    let Ok(event) = serde_json::from_slice::<serde_json::Value>(data) else {
+        return 0;
+    };
+    u64::from(
+        event.get("type").and_then(|v| v.as_str()) == Some("content_block_start")
+            && event.get("content_block").is_some_and(is_client_fetch),
+    )
 }
 
 /// Usage carried by one SSE `data:` payload, if any.

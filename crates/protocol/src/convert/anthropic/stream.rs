@@ -304,6 +304,41 @@ impl StreamEncoder {
         out
     }
 
+    /// Emits a complete hosted-tool block from a provider-specific adapter.
+    pub fn complete_block(&mut self, mut content_block: a::ContentBlock) -> Vec<a::StreamEvent> {
+        let mut out = Vec::new();
+        self.start("stream", &mut out);
+        self.close(&mut out);
+        let index = self.next;
+        self.next += 1;
+        let arguments = match &mut content_block {
+            a::ContentBlock::ServerToolUse(tool) => Some(std::mem::replace(
+                &mut tool.input,
+                Value::Object(Map::new()),
+            )),
+            _ => None,
+        };
+        out.push(a::StreamEvent::ContentBlockStart {
+            index,
+            content_block,
+            extra: Map::new(),
+        });
+        if let Some(arguments) = arguments {
+            out.push(delta(
+                index,
+                a::BlockDelta::InputJsonDelta {
+                    partial_json: arguments.to_string(),
+                    extra: Map::new(),
+                },
+            ));
+        }
+        out.push(a::StreamEvent::ContentBlockStop {
+            index,
+            extra: Map::new(),
+        });
+        out
+    }
+
     /// Emits the closing events. Call once after the upstream stream ends.
     pub fn finish(&mut self) -> Vec<a::StreamEvent> {
         let mut out = Vec::new();
@@ -334,6 +369,7 @@ impl StreamEncoder {
                 } else {
                     Nullable::Absent
                 },
+                server_tool_use: super::response::server_tool_usage(&self.usage),
                 ..a::DeltaUsage::default()
             }),
             extra: Map::new(),

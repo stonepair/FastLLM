@@ -41,9 +41,8 @@ export type FilterOption = {
   icon?: ReactNode
   /** Shown on hover, e.g. what a status code means. */
   hint?: string
-  /** What choosing it would show, given the other filters. Not shown;
-   * at 0 the chip is left out. */
-  count: number
+  /** When known, how many matching entries remain. Empty options are hidden. */
+  count?: number
 }
 
 export type FilterSection = {
@@ -160,7 +159,9 @@ export function FilterPanel({ sections }: { sections: FilterSection[] }) {
 export function available(s: FilterSection): FilterSection {
   return {
     ...s,
-    options: s.options.filter((o) => o.count > 0 || s.selected.has(o.value)),
+    options: s.options.filter(
+      (o) => o.count === undefined || o.count > 0 || s.selected.has(o.value)
+    ),
   }
 }
 

@@ -579,6 +579,9 @@ export function RecentRequests({
                   </TableHead>
                   <TableHead>{t("prices.col.model")}</TableHead>
                   <TableHead>{t("logs.col.status")}</TableHead>
+                  <TableHead className={showFrom("lg")}>
+                    {t("logs.col.client")}
+                  </TableHead>
                   {showUpstream && (
                     <TableHead className={showFrom("xl")}>
                       {t("logs.col.upstream")}

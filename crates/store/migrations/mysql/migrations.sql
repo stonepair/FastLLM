@@ -1629,3 +1629,51 @@ CREATE INDEX payment_orders_operations ON payment_orders (created_at, id);
 CREATE INDEX payment_orders_confirmed ON payment_orders (confirmed_at);
 CREATE INDEX wallet_refunds_resolved ON wallet_refunds (resolved_at);
 CREATE INDEX wallet_subscription_invoices_paid ON wallet_subscription_invoices (paid_at);
+
+-- fastllm-migration: 0027_price_catalog.sql
+CREATE TABLE price_catalog_versions (
+    version VARCHAR(64) PRIMARY KEY,
+    source_date VARCHAR(10) NOT NULL,
+    etag VARCHAR(512)
+);
+CREATE TABLE price_catalog_models (
+    version VARCHAR(64) NOT NULL,
+    model VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    entry MEDIUMTEXT NOT NULL,
+    PRIMARY KEY (version, model),
+    FOREIGN KEY (version) REFERENCES price_catalog_versions(version) ON DELETE CASCADE
+);
+CREATE TABLE price_catalog_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    generation INTEGER NOT NULL DEFAULT 0,
+    active_version VARCHAR(64),
+    previous_version VARCHAR(64),
+    FOREIGN KEY (active_version) REFERENCES price_catalog_versions(version),
+    FOREIGN KEY (previous_version) REFERENCES price_catalog_versions(version)
+);
+INSERT INTO price_catalog_state (id) VALUES (1);
+
+-- fastllm-migration: 0028_image_token_prices.sql
+ALTER TABLE model_prices ADD COLUMN input_image BIGINT CHECK (input_image >= 0);
+ALTER TABLE model_prices ADD COLUMN output_image BIGINT CHECK (output_image >= 0);
+ALTER TABLE model_prices ADD COLUMN cache_read_image BIGINT CHECK (cache_read_image >= 0);
+ALTER TABLE model_price_tiers ADD COLUMN input_image BIGINT CHECK (input_image >= 0);
+ALTER TABLE model_price_tiers ADD COLUMN output_image BIGINT CHECK (output_image >= 0);
+ALTER TABLE model_price_tiers ADD COLUMN cache_read_image BIGINT CHECK (cache_read_image >= 0);
+ALTER TABLE model_service_tiers ADD COLUMN input_image BIGINT CHECK (input_image >= 0);
+ALTER TABLE model_service_tiers ADD COLUMN output_image BIGINT CHECK (output_image >= 0);
+ALTER TABLE model_service_tiers ADD COLUMN cache_read_image BIGINT CHECK (cache_read_image >= 0);
+
+-- fastllm-migration: 0029_price_catalog_sync.sql
+ALTER TABLE price_catalog_state ADD COLUMN synced_generation BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE price_catalog_state ADD COLUMN synced_at BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE price_catalog_state ADD COLUMN synced_etag VARCHAR(512);
+ALTER TABLE price_catalog_state ADD COLUMN synced_publication MEDIUMTEXT;
+
+-- fastllm-migration: 0030_web_fetch_logs.sql
+ALTER TABLE request_logs ADD COLUMN web_fetches BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE request_logs ADD COLUMN client_web_fetches BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE request_logs ADD COLUMN client_agent TEXT;
+
+-- fastllm-migration: 0031_request_log_currency.sql
+ALTER TABLE request_logs ADD COLUMN original_charge TEXT;

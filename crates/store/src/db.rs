@@ -92,6 +92,19 @@ impl Store {
             .migrator()?
             .run(&pool)
             .await?;
+        {
+            let mut connection = pool.acquire().await?;
+            sqlx::query("BEGIN IMMEDIATE")
+                .execute(&mut *connection)
+                .await?;
+            if let Err(error) =
+                crate::migrations::upgrade_sqlite_log_segments(&mut connection).await
+            {
+                let _ = sqlx::query("ROLLBACK").execute(&mut *connection).await;
+                return Err(error);
+            }
+            sqlx::query("COMMIT").execute(&mut *connection).await?;
+        }
         let store = Self {
             pool,
             key,

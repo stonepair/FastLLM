@@ -9,9 +9,17 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+chrono.workspace = true
+fastllm-core.workspace = true
 fastllm-server = { workspace = true, features = ["ts"] }
+hex.workspace = true
+html5ever = "0.40.1"
+markup5ever_rcdom = "0.40.1"
 proc-macro2.workspace = true
+reqwest = { workspace = true, features = ["blocking", "rustls"] }
+serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 syn = { workspace = true, features = ["full", "parsing", "printing", "clone-impls"] }
 
 [lints]

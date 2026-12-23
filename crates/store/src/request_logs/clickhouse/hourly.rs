@@ -280,6 +280,15 @@ impl ClickHouseLogs {
     }
 
     pub(super) fn hourly_query(&self, since: i64, select: &str) -> Option<String> {
+        self.hourly_query_with_buckets(since, select, false)
+    }
+
+    pub(super) fn hourly_query_with_buckets(
+        &self,
+        since: i64,
+        select: &str,
+        include_buckets: bool,
+    ) -> Option<String> {
         if !self.hourly_ready.load(Ordering::Acquire) {
             return None;
         }
@@ -303,17 +312,25 @@ impl ClickHouseLogs {
                 ),
             )
         };
+        let (snapshot_bucket, live_bucket) = if include_buckets {
+            (
+                "bucket, ",
+                "intDiv(created_at, 3600000) * 3600000 AS bucket, ",
+            )
+        } else {
+            ("", "")
+        };
         Some(format!(
             "WITH {catalog}, stats AS (
-                 SELECT {DIMS}, {VALUES}
+                 SELECT {snapshot_bucket}{DIMS}, {VALUES}
                  FROM {SNAPSHOTS}
                  WHERE NOT marker AND anchor_hour IN (SELECT anchor_hour FROM ready) AND bucket >= {first_whole}
                  UNION ALL
-                 SELECT {DIMS}, {TOTALS}
+                 SELECT {live_bucket}{DIMS}, {TOTALS}
                  FROM {SOURCE}
                  PREWHERE ({ANCHOR} NOT IN (SELECT anchor_hour FROM ready){edge_anchor})
                  WHERE {visible} AND created_at >= {since}{edge_time}
-                 GROUP BY {DIMS}
+                 GROUP BY {snapshot_bucket}{DIMS}
              )
              {select} SETTINGS enable_shared_storage_snapshot_in_query = 1"
         ))
@@ -355,6 +372,9 @@ mod tests {
         let since = hour + 2;
         let detail = logs.usage_by_model(since, None).await.unwrap();
         let upstream = logs.usage_by_upstream(since).await.unwrap();
+        let mut activity = logs.upstream_hourly_requests(since).await.unwrap();
+        activity.sort_unstable();
+        assert_eq!(activity, [(1, hour, 1), (1, floor_hour(now), 1)]);
         let mut by_model = logs.usage_by_upstream_model(since).await.unwrap();
         by_model.sort_by(|a, b| a.model.cmp(&b.model));
         let mut combined = logs.upstream_usage_report(since).await.unwrap();
@@ -364,6 +384,9 @@ mod tests {
         logs.refresh_hourly(now).await.unwrap();
         assert_eq!(logs.usage_by_model(since, None).await.unwrap(), detail);
         assert_eq!(logs.usage_by_upstream(since).await.unwrap(), upstream);
+        let mut rolled_activity = logs.upstream_hourly_requests(since).await.unwrap();
+        rolled_activity.sort_unstable();
+        assert_eq!(rolled_activity, activity);
         let mut rolled = logs.usage_by_upstream_model(since).await.unwrap();
         rolled.sort_by(|a, b| a.model.cmp(&b.model));
         assert_eq!(rolled, by_model);

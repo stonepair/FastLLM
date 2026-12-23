@@ -59,6 +59,7 @@ pub use billing::{
     PriceTier, Pricing, Quota, RedeemCode, RelayBilling, Role, ServiceTier, ServiceTierPrice,
     Settlement, UserRecord,
 };
+pub use billing::{CatalogState, CatalogVersion, OfficialCatalogState};
 pub use billing::{
     CheckoutChannel, PaymentOrder, PaymentProvider, PaymentSelection, PaymentState, PaymentUpdate,
     RefundState, TopUpPackage, TopUpPackageInput, WalletRefund, valid_payment_amount,

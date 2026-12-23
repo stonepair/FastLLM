@@ -151,7 +151,9 @@ pub(crate) struct PortalModelPrice {
     /// serves, the lowest, and `ratio_max` the highest.
     pub(crate) ratio: i64,
     pub(crate) ratio_max: i64,
-    /// Micro-USD per million input and output tokens after the ratio;
+    #[cfg_attr(feature = "ts", ts(type = "\"USD\" | \"CNY\""))]
+    pub(crate) currency: &'static str,
+    /// Millionths of the quoted currency per million tokens after the ratio;
     /// `null` when the model has no price.
     pub(crate) input: Option<i64>,
     pub(crate) output: Option<i64>,

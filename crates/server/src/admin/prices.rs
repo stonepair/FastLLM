@@ -1,5 +1,4 @@
-//! `/api/admin/prices` and `/api/admin/price-catalog`: what each model
-//! costs.
+//! `/api/admin/prices`: the effective rates and administrator overrides.
 //!
 //! Token prices are integer micro-USD per million tokens on the wire, the
 //! same as in the database. Every change reloads the billing snapshot
@@ -10,7 +9,9 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::IntoResponse;
+use fastllm_core::catalog::{self, Info};
 use fastllm_core::pricing::{Extras, Price, PriceTier, ServiceTierPrice};
 use fastllm_protocol::relay::ServiceTier;
 use serde::{Deserialize, Serialize};
@@ -73,6 +74,15 @@ pub(crate) struct ModelPrice {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     reasoning: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    input_image: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    output_image: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_read_image: Option<i64>,
     /// micro-USD per web search. `null`: requests that turn web search on
     /// are refused.
     #[serde(default)]
@@ -82,6 +92,26 @@ pub(crate) struct ModelPrice {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(optional))]
     web_search_per_request: Option<bool>,
+    /// DeepSeek's off-peak rates from the official catalog. Ignored on `PUT`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    off_peak: Option<ModelOffPeakPrice>,
+    /// Standalone DeepSeek endpoint prices, for reference. Ignored on `PUT`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    tool_prices: Option<ModelToolPrices>,
+    /// Supplier Batch API reference rates. Ignored on `PUT`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    batch_rates: Option<Vec<ModelBatchRate>>,
+    /// Data-source comparison for the catalog rate. Ignored on `PUT`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    price_evidence: Option<ModelPriceEvidence>,
+    /// Original CNY rates for display. USD fields continue to represent the ledger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    cny_rates: Option<Box<ModelPrice>>,
     /// Where the price comes from. Ignored on `PUT`: a saved price is
     /// always the administrator's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -116,6 +146,77 @@ pub(crate) struct ModelPrice {
     max_output_tokens: Option<u64>,
 }
 
+/// Off-peak token prices in micro-USD per million tokens.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) struct ModelOffPeakPrice {
+    input: i64,
+    output: i64,
+    cache_read: i64,
+    peak_hours: [[u8; 2]; 2],
+}
+
+/// Standalone tool prices in micro-USD per thousand successful requests.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) struct ModelToolPrices {
+    search: i64,
+    fetch: i64,
+}
+
+/// A Batch reference band in micro-USD per million tokens.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) struct ModelBatchRate {
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    above_tokens: Option<u64>,
+    rates: std::collections::BTreeMap<String, i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) struct ModelPriceEvidence {
+    litellm_model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    models_dev: Option<ModelPriceComparison>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) struct ModelPriceComparison {
+    provider: String,
+    model: String,
+    #[cfg_attr(
+        feature = "ts",
+        ts(type = "\"match\" | \"conflict\" | \"off_peak\" | \"incomplete\"")
+    )]
+    result: catalog::ComparisonResult,
+    primary_rates: std::collections::BTreeMap<String, i64>,
+    rates: std::collections::BTreeMap<String, i64>,
+    differences: Vec<String>,
+    supplemented: Vec<String>,
+}
+
+impl From<&catalog::PriceEvidence> for ModelPriceEvidence {
+    fn from(evidence: &catalog::PriceEvidence) -> Self {
+        Self {
+            litellm_model: evidence.litellm_model.clone(),
+            models_dev: evidence
+                .models_dev
+                .as_ref()
+                .map(|check| ModelPriceComparison {
+                    provider: check.provider.clone(),
+                    model: check.model.clone(),
+                    result: check.result,
+                    primary_rates: check.primary_rates.clone(),
+                    rates: check.rates.clone(),
+                    differences: check.differences.clone(),
+                    supplemented: check.supplemented.clone(),
+                }),
+        }
+    }
+}
 /// Where a model's price comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -128,19 +229,6 @@ pub(crate) enum PriceSource {
     Override,
     /// The bundled official price, used while the model has no custom one.
     Builtin,
-}
-
-/// `GET /api/admin/price-catalog`: about the bundled prices.
-#[derive(Debug, Serialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-pub(crate) struct PriceCatalog {
-    /// Whether models without a custom price are billed at the bundled
-    /// ones (the `builtin_prices` setting).
-    enabled: bool,
-    /// Models it prices.
-    models: u32,
-    /// When the prices were taken from litellm (YYYY-MM-DD).
-    date: String,
 }
 
 /// Prices for a request whose input (uncached + cache read + cache write)
@@ -177,6 +265,15 @@ pub(crate) struct ModelPriceTier {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     reasoning: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    input_image: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    output_image: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_read_image: Option<i64>,
 }
 
 /// A model's prices at one non-standard service tier.
@@ -212,6 +309,15 @@ pub(crate) struct ModelServiceTierPrice {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     reasoning: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    input_image: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    output_image: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    cache_read_image: Option<i64>,
     /// This tier's long-context tiers.
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -231,6 +337,9 @@ impl From<PriceTier> for ModelPriceTier {
             output_audio: t.extras.output_audio,
             cache_read_audio: t.extras.cache_read_audio,
             reasoning: t.extras.reasoning,
+            input_image: t.extras.input_image,
+            output_image: t.extras.output_image,
+            cache_read_image: t.extras.cache_read_image,
         }
     }
 }
@@ -249,20 +358,44 @@ impl From<ModelPriceTier> for PriceTier {
                 output_audio: t.output_audio,
                 cache_read_audio: t.cache_read_audio,
                 reasoning: t.reasoning,
+                input_image: t.input_image,
+                output_image: t.output_image,
+                cache_read_image: t.cache_read_image,
             },
         }
     }
 }
 
 impl ModelPrice {
-    fn with_source(mut self, source: PriceSource) -> Self {
-        use fastllm_core::catalog;
-        self.release_date = catalog::release_date(&self.model).map(str::to_owned);
-        let caps = catalog::capabilities(&self.model);
-        self.capabilities = (!caps.is_empty()).then(|| caps.to_vec());
-        (self.max_input_tokens, self.max_output_tokens) = catalog::token_limits(&self.model);
-        if source != PriceSource::Custom {
-            self.price_setter = catalog::price_setter(&self.model).map(str::to_owned);
+    pub(super) fn with_source(mut self, source: PriceSource, info: Option<&Info>) -> Self {
+        if let Some(info) = info {
+            self.release_date.clone_from(&info.release_date);
+            self.capabilities = (!info.capabilities.is_empty()).then(|| info.capabilities.clone());
+            (self.max_input_tokens, self.max_output_tokens) =
+                (info.max_input_tokens, info.max_output_tokens);
+            if source != PriceSource::Custom {
+                self.price_setter.clone_from(&info.price_setter);
+            }
+            if source == PriceSource::Builtin {
+                self.price_evidence = info.price_evidence.as_ref().map(Into::into);
+                self.cny_rates = info
+                    .cny_quote
+                    .as_ref()
+                    .map(|quote| Box::new(quote.rates.clone().into()));
+            }
+            self.tool_prices = info.tool_prices.as_ref().map(|rates| ModelToolPrices {
+                search: rates.search,
+                fetch: rates.fetch,
+            });
+            self.batch_rates = (!info.batch_rates.is_empty()).then(|| {
+                info.batch_rates
+                    .iter()
+                    .map(|band| ModelBatchRate {
+                        above_tokens: band.above_tokens,
+                        rates: band.rates.clone(),
+                    })
+                    .collect()
+            });
         }
         self.source = Some(source);
         self
@@ -294,6 +427,9 @@ impl From<Price> for ModelPrice {
                         output_audio: s.extras.output_audio,
                         cache_read_audio: s.extras.cache_read_audio,
                         reasoning: s.extras.reasoning,
+                        input_image: s.extras.input_image,
+                        output_image: s.extras.output_image,
+                        cache_read_image: s.extras.cache_read_image,
                         tiers: Some(s.tiers.into_iter().map(Into::into).collect()),
                     })
                     .collect(),
@@ -303,8 +439,21 @@ impl From<Price> for ModelPrice {
             output_audio: p.extras.output_audio,
             cache_read_audio: p.extras.cache_read_audio,
             reasoning: p.extras.reasoning,
+            input_image: p.extras.input_image,
+            output_image: p.extras.output_image,
+            cache_read_image: p.extras.cache_read_image,
             web_search: p.web_search,
             web_search_per_request: Some(p.web_search_per_request),
+            off_peak: p.off_peak.map(|rates| ModelOffPeakPrice {
+                input: rates.input,
+                output: rates.output,
+                cache_read: rates.cache_read,
+                peak_hours: rates.peak_hours,
+            }),
+            tool_prices: None,
+            batch_rates: None,
+            price_evidence: None,
+            cny_rates: None,
             source: None,
             price_setter: None,
             release_date: None,
@@ -344,6 +493,9 @@ impl TryFrom<ModelPrice> for Price {
                         output_audio: s.output_audio,
                         cache_read_audio: s.cache_read_audio,
                         reasoning: s.reasoning,
+                        input_image: s.input_image,
+                        output_image: s.output_image,
+                        cache_read_image: s.cache_read_image,
                     },
                     tiers: s
                         .tiers
@@ -375,9 +527,13 @@ impl TryFrom<ModelPrice> for Price {
                 output_audio: p.output_audio,
                 cache_read_audio: p.cache_read_audio,
                 reasoning: p.reasoning,
+                input_image: p.input_image,
+                output_image: p.output_image,
+                cache_read_image: p.cache_read_image,
             },
             web_search: p.web_search,
             web_search_per_request: p.web_search_per_request.unwrap_or(false),
+            off_peak: None,
         })
     }
 }
@@ -387,39 +543,39 @@ impl TryFrom<ModelPrice> for Price {
 pub(super) async fn list_prices(
     _: Admin,
     State(st): State<Arc<AppState>>,
-) -> Result<Json<Vec<ModelPrice>>, AdminError> {
+) -> Result<impl IntoResponse, AdminError> {
     let custom = st.store().pricing().prices().await.map_err(store_error)?;
+    let (_, installed) = st.store().pricing().catalog().await.map_err(store_error)?;
     let mut out: Vec<ModelPrice> = Vec::with_capacity(custom.len());
     let mut seen = std::collections::HashSet::new();
     let on = st.builtin_prices();
-    let catalog = fastllm_core::catalog::builtin();
+    let catalog: std::collections::HashMap<_, _> = installed
+        .iter()
+        .flatten()
+        .map(|e| (e.price.model.as_str(), (&e.price, Some(&e.info))))
+        .collect();
     for p in custom {
         seen.insert(p.model.clone());
-        let source = if on && catalog.contains_key(&p.model) {
+        let source = if on && catalog.contains_key(p.model.as_str()) {
             PriceSource::Override
         } else {
             PriceSource::Custom
         };
-        out.push(ModelPrice::from(p).with_source(source));
+        let info = catalog.get(p.model.as_str()).and_then(|(_, info)| *info);
+        out.push(ModelPrice::from(p).with_source(source, info));
     }
     if on {
         out.extend(
             catalog
                 .values()
-                .filter(|p| !seen.contains(&p.model))
-                .map(|p| ModelPrice::from(p.clone()).with_source(PriceSource::Builtin)),
+                .filter(|(p, _)| !seen.contains(&p.model))
+                .map(|(p, info)| {
+                    ModelPrice::from((*p).clone()).with_source(PriceSource::Builtin, *info)
+                }),
         );
     }
     out.sort_by(|a, b| a.model.cmp(&b.model));
-    Ok(Json(out))
-}
-
-pub(super) async fn price_catalog(_: Admin, State(st): State<Arc<AppState>>) -> Json<PriceCatalog> {
-    Json(PriceCatalog {
-        enabled: st.builtin_prices(),
-        models: u32::try_from(fastllm_core::catalog::builtin().len()).unwrap_or(u32::MAX),
-        date: fastllm_core::catalog::SOURCE_DATE.trim().to_owned(),
-    })
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(out)))
 }
 
 /// `PUT /api/admin/prices`: creates or replaces one model's price.

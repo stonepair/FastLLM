@@ -6,6 +6,7 @@ import { api } from "./client"
 import { changes, keys } from "./keys"
 import type {
   DailyUsageReport,
+  CatalogUpdate,
   ModelPrice,
   ModelUsageView,
   PriceCatalog,
@@ -16,12 +17,32 @@ export const pricesQuery = queryOptions({
   queryFn: ({ signal }) => api<ModelPrice[]>("/prices", { signal }),
 })
 
-/** About the bundled official prices. */
+/** The current official catalog and its previous revision. */
 export const priceCatalogQuery = queryOptions({
   queryKey: [...keys.prices, "catalog"],
   queryFn: ({ signal }) => api<PriceCatalog>("/price-catalog", { signal }),
-  staleTime: Infinity,
 })
+
+export const checkPriceCatalog = () =>
+  api<CatalogUpdate | null>("/price-catalog/check", { method: "POST" })
+
+export const applyPriceCatalog = ({ generation, version }: CatalogUpdate) =>
+  changes(
+    api<void>("/price-catalog/apply", {
+      method: "POST",
+      body: { generation, version },
+    }),
+    keys.prices
+  )
+
+export const rollbackPriceCatalog = (generation: number) =>
+  changes(
+    api<void>("/price-catalog/rollback", {
+      method: "POST",
+      body: { generation },
+    }),
+    keys.prices
+  )
 
 /** Creates or replaces one model's price. */
 export const putPrice = (body: ModelPrice) =>

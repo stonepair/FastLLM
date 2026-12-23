@@ -30,6 +30,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { errorText } from "@/i18n/errors"
+import { copyTextToClipboard } from "@/lib/clipboard"
 import { SecretDialog } from "./secret-dialog"
 
 const ICON =
@@ -56,14 +57,17 @@ export function CopySecret({
   const [fresh, setFresh] = useState<string | null>(null)
 
   const copy = useMutation({
-    mutationFn: fetch,
-    onSuccess: async ({ secret }) => {
+    mutationFn: () => fetch(),
+    onSuccess: async ({ secret }, trigger: HTMLButtonElement) => {
       if (secret === null) {
         // Kept no key after all (the list was stale): offer a new one.
         setConfirming(true)
         return
       }
-      await navigator.clipboard.writeText(secret)
+      if (!(await copyTextToClipboard(secret, trigger))) {
+        toast.error(t("common.copyFailed"))
+        return
+      }
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
       toast.success(t("apiKeys.copied", { name }))
@@ -91,7 +95,7 @@ export function CopySecret({
             disabled={copy.isPending || renew.isPending}
             onClick={(e) => {
               e.stopPropagation()
-              if (copyable) copy.mutate()
+              if (copyable) copy.mutate(e.currentTarget)
               else setConfirming(true)
             }}
             className={ICON}

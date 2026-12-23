@@ -29,11 +29,13 @@ use serde_json::value::RawValue;
 use crate::Provider;
 
 mod bedrock;
+mod conversation;
 mod credential;
 mod vertex;
 
 pub use bedrock::sign_aws;
 use bedrock::{bedrock, check_region};
+pub use conversation::{OfficialConversation, official_conversation};
 use credential::service_account;
 pub use credential::{AwsKey, Credential, ServiceAccount, parse_token_response, split_keys};
 use vertex::vertex_url;
@@ -41,6 +43,35 @@ use vertex::vertex_url;
 /// Vertex AI wants this in the body of a Claude request, instead of
 /// `model` (the model is in the URL).
 const VERTEX_ANTHROPIC_VERSION: &str = "vertex-2023-10-16";
+
+/// A Moonshot Open Platform root, only for documented official base URLs.
+/// Restricting this to exact HTTPS URLs keeps custom relays on their configured protocol.
+#[must_use]
+pub fn moonshot_official_root(base_url: &str) -> Option<&'static str> {
+    match base_url.trim_end_matches('/') {
+        "https://api.moonshot.cn"
+        | "https://api.moonshot.cn/v1"
+        | "https://api.moonshot.cn/anthropic"
+        | "https://api.moonshot.cn/anthropic/v1" => Some("https://api.moonshot.cn"),
+        "https://api.moonshot.ai"
+        | "https://api.moonshot.ai/v1"
+        | "https://api.moonshot.ai/anthropic"
+        | "https://api.moonshot.ai/anthropic/v1" => Some("https://api.moonshot.ai"),
+        _ => None,
+    }
+}
+
+/// Whether the base is one of DeepSeek's official conversation endpoints.
+#[must_use]
+pub fn deepseek_official_base(base_url: &str) -> bool {
+    matches!(
+        base_url.trim_end_matches('/'),
+        "https://api.deepseek.com"
+            | "https://api.deepseek.com/v1"
+            | "https://api.deepseek.com/anthropic"
+            | "https://api.deepseek.com/anthropic/v1"
+    )
+}
 
 /// Why an upstream's configuration or key cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -132,8 +163,27 @@ impl Provider {
         cred: &Credential,
     ) -> Result<String, SetupError> {
         let base = base_url.trim_end_matches('/');
+        let official_root = match self {
+            Self::Generic => moonshot_official_root(base),
+            Self::DeepSeek if deepseek_official_base(base) => Some("https://api.deepseek.com"),
+            _ => None,
+        };
+        if let Some(root) = official_root {
+            return Ok(match protocol {
+                Protocol::Anthropic => format!("{root}/anthropic/v1/messages"),
+                Protocol::OpenAiChat => format!("{root}/v1/chat/completions"),
+                Protocol::OpenAiResponses => format!("{root}/v1/responses"),
+                _ => standard_url(base, protocol, model, stream),
+            });
+        }
+        if self == Self::Generic
+            && let Some(conversation) = official_conversation(base)
+            && let Some(wire_base) = conversation.base_for(protocol)
+        {
+            return Ok(standard_url(&wire_base, protocol, model, stream));
+        }
         match self {
-            Self::Generic | Self::DeepSeek | Self::Fastllm => {
+            Self::Generic | Self::DeepSeek | Self::Fastllm | Self::TokenSpeed => {
                 Ok(standard_url(base, protocol, model, stream))
             }
             Self::Azure => {
@@ -166,8 +216,19 @@ impl Provider {
     #[must_use]
     pub fn models_url(self, base_url: &str, protocol: Protocol) -> Option<String> {
         let base = base_url.trim_end_matches('/');
+        if self == Self::Generic
+            && matches!(
+                protocol,
+                Protocol::OpenAiChat | Protocol::OpenAiResponses | Protocol::Anthropic
+            )
+            && let Some(root) = moonshot_official_root(base)
+        {
+            return Some(format!("{root}/v1/models"));
+        }
         match self {
-            Self::Generic | Self::DeepSeek => Some(standard_models_url(base, protocol)),
+            Self::Generic | Self::DeepSeek | Self::TokenSpeed => {
+                Some(standard_models_url(base, protocol))
+            }
             Self::Fastllm => {
                 let url = standard_models_url(base, protocol);
                 if protocol == Protocol::Gemini {
@@ -205,6 +266,15 @@ impl Provider {
         cred: &'a Credential,
     ) -> Result<Auth<'a>, SetupError> {
         match (self, cred) {
+            (Self::Generic, Credential::Key(k))
+                if protocol == Protocol::Anthropic
+                    && moonshot_official_root(base_url).is_some() =>
+            {
+                Ok(Auth::Headers(vec![
+                    ("authorization", format!("Bearer {k}")),
+                    ("anthropic-version", "2023-06-01".into()),
+                ]))
+            }
             (Self::Bedrock, Credential::Aws(key)) => {
                 let ep = bedrock(base_url.trim_end_matches('/'))?;
                 let region = match (&key.region, ep.region) {
@@ -241,6 +311,12 @@ impl Provider {
                 ],
                 _ => vec![("api-key", k.clone())],
             })),
+            (Self::TokenSpeed, Credential::Key(k)) if protocol == Protocol::Anthropic => {
+                Ok(Auth::Headers(vec![
+                    ("authorization", format!("Bearer {k}")),
+                    ("anthropic-version", "2023-06-01".into()),
+                ]))
+            }
             (_, Credential::Key(k)) => Ok(Auth::Headers(standard_headers(protocol, k))),
             (_, Credential::Aws(_) | Credential::Google(_)) => Err(SetupError::new(format!(
                 "provider `{}` takes a plain API key",
@@ -404,6 +480,141 @@ mod tests {
     }
 
     #[test]
+    fn moonshot_official_endpoints_and_bearer_auth_follow_wire_protocol() {
+        for root in ["https://api.moonshot.cn", "https://api.moonshot.ai"] {
+            for suffix in ["", "/", "/v1", "/anthropic", "/anthropic/v1"] {
+                let base = format!("{root}{suffix}");
+                for (protocol, path) in [
+                    (Protocol::OpenAiChat, "/v1/chat/completions"),
+                    (Protocol::OpenAiResponses, "/v1/responses"),
+                    (Protocol::Anthropic, "/anthropic/v1/messages"),
+                ] {
+                    assert_eq!(
+                        Provider::Generic
+                            .url(&base, protocol, "m", false, &key("k"))
+                            .unwrap(),
+                        format!("{root}{path}")
+                    );
+                    assert_eq!(
+                        Provider::Generic.models_url(&base, protocol),
+                        Some(format!("{root}/v1/models"))
+                    );
+                    let Auth::Headers(headers) =
+                        Provider::Generic.auth(&base, protocol, &key("k")).unwrap()
+                    else {
+                        panic!("expected headers")
+                    };
+                    assert!(headers.contains(&("authorization", "Bearer k".into())));
+                    assert!(!headers.iter().any(|(name, _)| *name == "x-api-key"));
+                }
+            }
+        }
+        for other in [
+            "https://api.moonshot.cn.example.com",
+            "http://api.moonshot.cn",
+            "https://api.moonshot.cn/proxy",
+        ] {
+            assert_eq!(moonshot_official_root(other), None);
+            let Auth::Headers(headers) = Provider::Generic
+                .auth(other, Protocol::Anthropic, &key("k"))
+                .unwrap()
+            else {
+                panic!("expected headers")
+            };
+            assert!(headers.contains(&("x-api-key", "k".into())));
+        }
+    }
+
+    #[test]
+    fn official_zhipu_and_minimax_urls_keep_site_and_key_family() {
+        for (base, protocol, expected) in [
+            (
+                "https://open.bigmodel.cn/api/paas/v4",
+                Protocol::OpenAiResponses,
+                "https://open.bigmodel.cn/api/v1/responses",
+            ),
+            (
+                "https://api.z.ai/api/coding/paas/v4/",
+                Protocol::Anthropic,
+                "https://api.z.ai/api/anthropic/v1/messages",
+            ),
+            (
+                "https://api.z.ai/api/coding/paas/v4",
+                Protocol::OpenAiChat,
+                "https://api.z.ai/api/coding/paas/v4/chat/completions",
+            ),
+            (
+                "https://api.minimax.cn/anthropic/v1",
+                Protocol::OpenAiResponses,
+                "https://api.minimax.cn/v1/responses",
+            ),
+            (
+                "https://api-us.minimax.io/v1",
+                Protocol::Anthropic,
+                "https://api-us.minimax.io/anthropic/v1/messages",
+            ),
+            (
+                "https://api.minimax.cn.proxy.example/anthropic",
+                Protocol::OpenAiResponses,
+                "https://api.minimax.cn.proxy.example/anthropic/v1/responses",
+            ),
+        ] {
+            assert_eq!(
+                Provider::Generic
+                    .url(base, protocol, "model", true, &key("k"))
+                    .unwrap(),
+                expected
+            );
+        }
+        let shared = official_conversation("https://open.bigmodel.cn/api/v1").unwrap();
+        assert!(!shared.supports(Protocol::OpenAiChat));
+        assert!(!shared.supports_web_search(Protocol::Anthropic));
+        let minimax = official_conversation("https://api.minimax.io/v1").unwrap();
+        assert!(minimax.supports_web_search(Protocol::Anthropic));
+        assert!(!minimax.supports_web_search(Protocol::OpenAiChat));
+    }
+
+    #[test]
+    fn deepseek_official_urls_follow_the_requested_protocol() {
+        for base in [
+            "https://api.deepseek.com",
+            "https://api.deepseek.com/v1/",
+            "https://api.deepseek.com/anthropic",
+            "https://api.deepseek.com/anthropic/v1",
+        ] {
+            let url = |protocol| {
+                Provider::DeepSeek
+                    .url(base, protocol, "m", false, &key("k"))
+                    .unwrap()
+            };
+            assert_eq!(
+                url(Protocol::Anthropic),
+                "https://api.deepseek.com/anthropic/v1/messages"
+            );
+            assert_eq!(
+                url(Protocol::OpenAiChat),
+                "https://api.deepseek.com/v1/chat/completions"
+            );
+            assert_eq!(
+                url(Protocol::OpenAiResponses),
+                "https://api.deepseek.com/v1/responses"
+            );
+        }
+        assert_eq!(
+            Provider::DeepSeek
+                .url(
+                    "https://proxy.example",
+                    Protocol::Anthropic,
+                    "m",
+                    false,
+                    &key("k")
+                )
+                .unwrap(),
+            "https://proxy.example/v1/messages"
+        );
+    }
+
+    #[test]
     fn generic_urls_add_the_version_unless_the_base_has_one() {
         let url = |base, p| {
             Provider::Generic
@@ -452,6 +663,36 @@ mod tests {
                 .models_url("https://open.bigmodel.cn/api/paas/v4", Protocol::OpenAiChat)
                 .unwrap(),
             "https://open.bigmodel.cn/api/paas/v4/models"
+        );
+    }
+
+    #[test]
+    fn tokenspeed_uses_bearer_auth_for_messages_and_model_listing() {
+        let base = "http://localhost:8000";
+        let provider = Provider::TokenSpeed;
+        let credential = key("test-key");
+        assert_eq!(
+            provider
+                .url(base, Protocol::Anthropic, "m", false, &credential)
+                .unwrap(),
+            "http://localhost:8000/v1/messages"
+        );
+        assert_eq!(
+            provider.models_url(base, Protocol::Anthropic).as_deref(),
+            Some("http://localhost:8000/v1/models")
+        );
+        let Auth::Headers(headers) = provider
+            .auth(base, Protocol::Anthropic, &credential)
+            .unwrap()
+        else {
+            panic!("expected headers for a TokenSpeed API key");
+        };
+        assert_eq!(
+            headers,
+            vec![
+                ("authorization", "Bearer test-key".into()),
+                ("anthropic-version", "2023-06-01".into()),
+            ]
         );
     }
 

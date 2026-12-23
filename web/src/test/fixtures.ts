@@ -100,6 +100,7 @@ export function upstream(over: Partial<Upstream> = {}): Upstream {
     usage: {
       requests: 0,
       failed: 0,
+      hourly: [],
       avg_first_byte_ms: null,
       last_used_at: null,
     },

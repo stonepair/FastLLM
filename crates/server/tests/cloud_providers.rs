@@ -1,6 +1,5 @@
-//! Cloud providers end to end: Azure, Bedrock and Vertex AI upstreams in
-//! front of a fake upstream, checking the URL, authentication and body
-//! each one is sent, and the Google token exchange of a service account.
+//! Provider adapters end to end. A fake upstream records the URL,
+//! authentication and body, and handles the Google token exchange.
 
 #![allow(clippy::unwrap_used)]
 
@@ -140,6 +139,27 @@ async fn azure_takes_its_key_in_api_key_on_the_v1_paths() {
     assert_eq!(path, "/anthropic/v1/messages");
     assert_eq!(h["x-api-key"], "az-key");
     assert_eq!(h["anthropic-version"], "2023-06-01");
+}
+
+#[tokio::test]
+async fn tokenspeed_authenticates_messages_with_the_upstream_bearer_key() {
+    let (up, seen, _) = mock().await;
+    let gw = gateway(vec![upstream(
+        Provider::TokenSpeed,
+        Protocol::Anthropic,
+        format!("http://{up}"),
+        "tokenspeed-key",
+    )])
+    .await;
+
+    assert_eq!(messages(gw).await.status(), 200);
+    let reqs = seen.lock().unwrap();
+    assert_eq!(reqs.len(), 1);
+    let (path, headers, _) = &reqs[0];
+    assert_eq!(path, "/v1/messages");
+    assert_eq!(headers["authorization"], "Bearer tokenspeed-key");
+    assert_eq!(headers["anthropic-version"], "2023-06-01");
+    assert!(headers.get("x-api-key").is_none());
 }
 
 #[tokio::test]

@@ -23,6 +23,7 @@ pub(crate) struct RequestLog {
     /// Upstream protocol; differs from `protocol` when converted.
     upstream_protocol: Protocol,
     model: String,
+    client_agent: Option<String>,
     api_key_id: Option<i64>,
     stream: bool,
     /// Hop count sent upstream (see [`super::HOPS_HEADER`]).
@@ -48,6 +49,7 @@ pub(crate) struct RequestLog {
     groups: Box<[i64]>,
     /// Released when this attempt is charged, or when the log is dropped.
     pub(super) reservation: Option<crate::billing::Reservation>,
+    pricing: Option<Arc<fastllm_core::ledger::RequestPricing>>,
     /// Priced processing the client asked for.
     speed_tier: fastllm_protocol::relay::SpeedTier,
     /// Size of the client's request body, for estimating usage when the
@@ -139,6 +141,9 @@ impl RequestLog {
             audio_input_tokens: 0,
             audio_output_tokens: 0,
             web_searches: 0,
+            web_fetches: 0,
+            client_web_fetches: 0,
+            client_agent: self.client_agent.clone(),
             user_id: self.billing.as_ref().map(|(p, _)| p.user),
             member_id: self.billing.as_ref().and_then(|(p, _)| p.member),
             project_id: self.billing.as_ref().and_then(|(p, _)| p.project),
@@ -146,6 +151,7 @@ impl RequestLog {
             cost,
             upstream_cost: None,
             upstream_cost_ratio_ppm: None,
+            original_charge: None,
             service_tier: None,
             usage_estimated: false,
             request_id: Some(self.request_id.as_str().to_owned()),
@@ -177,6 +183,7 @@ impl RequestLog {
             protocol: req.protocol,
             upstream_protocol: attempt.wire,
             model: req.model.clone(),
+            client_agent: super::client_agent::identify(req.headers),
             api_key_id: req.api_key_id,
             stream: req.stream,
             hops: req.hops,
@@ -189,6 +196,7 @@ impl RequestLog {
             sink: req.sink.clone(),
             logged: req.logged.clone(),
             billing: req.billing.clone(),
+            pricing: req.pricing.clone(),
             groups: fastllm_core::ledger::billing_groups(
                 req.api_key_groups.as_deref(),
                 attempt.upstream.groups(),
@@ -271,26 +279,15 @@ impl RequestLog {
         });
         let (cost, billed, upstream_cost) = match &self.billing {
             Some((payer, st)) if succeeded => {
-                let pricing = match &self.reservation {
-                    Some(crate::billing::Reservation::Shared(hold)) => {
-                        st.ledger.price_with_snapshot(
-                            (&hold.snapshot, &self.model),
-                            payer.user,
-                            &self.groups,
-                            &priced_usage,
-                            self.speed_tier,
-                            self.upstream_cost_ratio_ppm,
-                        )
-                    }
-                    _ => st.ledger.price_with_upstream_cost(
-                        &self.model,
+                let pricing = self.pricing.as_ref().and_then(|pricing| {
+                    pricing.settle(
                         payer.user,
                         &self.groups,
                         &priced_usage,
                         self.speed_tier,
                         self.upstream_cost_ratio_ppm,
-                    ),
-                };
+                    )
+                });
                 let (cost, billed, upstream_cost) = pricing
                     .map_or((0, None, None), |(c, b, upstream)| {
                         (c, Some(b), self.upstream_id.map(|_| upstream))
@@ -312,6 +309,17 @@ impl RequestLog {
             Some(_) => (Some(0), None, None),
             None => (None, None, None),
         };
+        let original_charge = billed.and_then(|tier| {
+            let (payer, _) = self.billing.as_ref()?;
+            let (amount, cny_per_usd_micros, fx_rate_date) =
+                self.pricing
+                    .as_ref()?
+                    .cny_charge(payer.user, &self.groups, &priced_usage, tier)?;
+            Some(
+                serde_json::json!({ "currency": "CNY", "amount_micros": amount, "units_per_usd_micros": cny_per_usd_micros, "fx_rate_date": fx_rate_date })
+                    .to_string(),
+            )
+        });
         tracing::info!(
             request_id = self.request_id.as_str(),
             upstream = %self.upstream,
@@ -330,6 +338,9 @@ impl RequestLog {
             reasoning = usage.reasoning,
             audio_input = usage.audio_input + usage.audio_cache_read,
             audio_output = usage.audio_output,
+            image_input = usage.image_input,
+            image_cache_read = usage.image_cache_read,
+            image_output = usage.image_output,
             web_searches = usage.web_searches,
             service_tier = billed.map(crate::billing::Billed::as_str),
             end = ?end,
@@ -400,6 +411,9 @@ impl RequestLog {
             audio_input_tokens: usage.audio_input + usage.audio_cache_read,
             audio_output_tokens: usage.audio_output,
             web_searches: usage.web_searches,
+            web_fetches: usage.web_fetches,
+            client_web_fetches: usage.client_web_fetches,
+            client_agent: self.client_agent.clone(),
             user_id: self.billing.as_ref().map(|(p, _)| p.user),
             member_id: self.billing.as_ref().and_then(|(p, _)| p.member),
             project_id: self.billing.as_ref().and_then(|(p, _)| p.project),
@@ -407,6 +421,7 @@ impl RequestLog {
             cost,
             upstream_cost,
             upstream_cost_ratio_ppm: upstream_cost.map(|_| self.upstream_cost_ratio_ppm),
+            original_charge,
             service_tier: billed.map(|b| b.as_str().to_owned()),
             usage_estimated: estimated,
             request_id: Some(self.request_id.as_str().to_owned()),
@@ -447,6 +462,9 @@ fn estimate_missing(
         return (
             Usage {
                 speed_tier: usage.speed_tier,
+                web_searches: usage.web_searches,
+                web_fetches: usage.web_fetches,
+                client_web_fetches: usage.client_web_fetches,
                 ..guess
             },
             true,
@@ -468,11 +486,12 @@ fn estimate_missing(
 /// upstream unreachable, busy, ...): the database row is the only record
 /// of it, since no upstream response exists to time or count.
 /// When and as what a request arrived.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct Arrival<'a> {
     pub(crate) started: Instant,
     pub(crate) received_at_ms: i64,
     pub(crate) id: &'a RequestId,
+    pub(crate) client_agent: Option<String>,
 }
 
 pub(crate) async fn log_gateway_error(
@@ -490,6 +509,7 @@ pub(crate) async fn log_gateway_error(
         started,
         received_at_ms,
         id,
+        client_agent,
     } = at;
     let Some(sink) = sink else { return };
     let task = sink.record(fastllm_store::RequestLogRecord {
@@ -518,6 +538,9 @@ pub(crate) async fn log_gateway_error(
         audio_input_tokens: 0,
         audio_output_tokens: 0,
         web_searches: 0,
+        web_fetches: 0,
+        client_web_fetches: 0,
+        client_agent,
         user_id: payer.map(|p| p.user),
         member_id: payer.and_then(|p| p.member),
         project_id: payer.and_then(|p| p.project),
@@ -525,6 +548,7 @@ pub(crate) async fn log_gateway_error(
         cost: payer.map(|_| 0),
         upstream_cost: None,
         upstream_cost_ratio_ppm: None,
+        original_charge: None,
         service_tier: None,
         usage_estimated: false,
         request_id: Some(id.as_str().to_owned()),
@@ -554,6 +578,26 @@ mod tests {
         let (u, est) = estimate_missing(Usage::default(), StreamEnd::Complete, 400, 800, true);
         assert!(est);
         assert_eq!((u.input, u.output), (100, 200));
+    }
+
+    #[test]
+    fn estimating_missing_tokens_preserves_observed_tool_counts() {
+        let usage = Usage {
+            web_searches: 1,
+            web_fetches: 2,
+            client_web_fetches: 3,
+            ..Usage::default()
+        };
+        let (result, estimated) = estimate_missing(usage, StreamEnd::ClientGone, 400, 800, true);
+        assert!(estimated);
+        assert_eq!(
+            (
+                result.web_searches,
+                result.web_fetches,
+                result.client_web_fetches
+            ),
+            (1, 2, 3)
+        );
     }
 
     #[test]

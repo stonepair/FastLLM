@@ -68,13 +68,23 @@ export function money(micro: number, lang: string): string {
   }).format(micro / 1_000_000)
 }
 
+export function exactCny(micro: number, lang: string): string {
+  return new Intl.NumberFormat(lang, {
+    style: "currency",
+    currency: "CNY",
+    currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: micro % 1_000_000 === 0 ? 0 : 2,
+    maximumFractionDigits: 6,
+  }).format(micro / 1_000_000)
+}
+
 /** USD with up to six decimal places, for exact balance adjustments. */
-export function exactUsd(micro: number, lang: string): string {
+export function exactUsd(micro: number, lang: string, minDigits = 2): string {
   return new Intl.NumberFormat(lang, {
     style: "currency",
     currency: "USD",
     currencyDisplay: "narrowSymbol",
-    minimumFractionDigits: 2,
+    minimumFractionDigits: minDigits,
     maximumFractionDigits: 6,
   }).format(micro / 1_000_000)
 }

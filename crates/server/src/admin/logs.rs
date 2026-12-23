@@ -51,6 +51,13 @@ pub(crate) struct RequestLog {
     reasoning_tokens: u64,
     /// The part of `cache_write_tokens` written with long retention.
     cache_write_long_tokens: u64,
+    /// Search calls reported by the upstream for this request.
+    web_searches: u64,
+    /// Server fetches and client WebFetch calls reported for this request.
+    web_fetches: u64,
+    client_web_fetches: u64,
+    /// Recognized agent and its reported version.
+    client_agent: Option<String>,
     /// The account billed. `null` only for the gateway's own probe of a
     /// key, and a request refused before any API key was recognised.
     user_id: Option<i64>,
@@ -67,6 +74,9 @@ pub(crate) struct RequestLog {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     upstream_cost_ratio_ppm: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    original_charge: Option<RequestOriginalCharge>,
     /// Tier billed: `standard`, `flex`, `priority`, `ultrafast` or `fast`;
     /// `null` when nothing was charged.
     service_tier: Option<String>,
@@ -79,6 +89,15 @@ pub(crate) struct RequestLog {
     /// or `probe` (the gateway checking a key whose cooldown ended).
     #[cfg_attr(feature = "ts", ts(type = "\"client\" | \"test\" | \"probe\""))]
     origin: &'static str,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) struct RequestOriginalCharge {
+    currency: String,
+    amount_micros: i64,
+    units_per_usd_micros: u32,
+    fx_rate_date: String,
 }
 
 impl From<RequestLogRecord> for RequestLog {
@@ -106,11 +125,19 @@ impl From<RequestLogRecord> for RequestLog {
             output_tokens: r.output_tokens,
             reasoning_tokens: r.reasoning_tokens,
             cache_write_long_tokens: r.cache_write_long_tokens,
+            web_searches: r.web_searches,
+            web_fetches: r.web_fetches,
+            client_web_fetches: r.client_web_fetches,
+            client_agent: r.client_agent,
             user_id: r.user_id,
             member_id: r.member_id,
             cost: r.cost,
             upstream_cost: None,
             upstream_cost_ratio_ppm: None,
+            original_charge: r
+                .original_charge
+                .as_deref()
+                .and_then(|value| serde_json::from_str(value).ok()),
             service_tier: r.service_tier,
             usage_estimated: r.usage_estimated,
             request_id: r.request_id,

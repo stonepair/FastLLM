@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router"
 import { Boxes, Search, TriangleAlert } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { modelUsageQuery, pricesQuery } from "@/api/prices"
+import { pricesQuery } from "@/api/prices"
 import type { Upstream, Group, ModelPrice } from "@/api/types"
 import { useCanWrite } from "@/app/can"
 import { Pager, usePages } from "@/components/pager"
@@ -37,12 +37,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
-import { cn } from "@/lib/utils"
-import {
   DEFAULT_SORT,
   SORTS,
   type Sort,
@@ -51,6 +45,8 @@ import {
   matches,
   type ModelGroup,
 } from "@/routes/prices/filters"
+import { matchesChannelPrice } from "@/routes/prices/channel-prices"
+import { ChannelVendors } from "@/routes/prices/channel-vendors"
 import { PriceRow } from "@/routes/prices/price-row"
 import {
   ModelPriceTableHead,
@@ -69,9 +65,7 @@ const noop = () => {}
 /**
  * The group's models tab: every model its upstreams serve, at what an API
  * key bound to it pays per million tokens (the price times the group's
- * multiplier), as the prices page lists them, with how many of its
- * upstreams serve each now and, for those who may change groups, a way
- * to withhold it. Prices are set on the prices page, the multiplier on
+ * multiplier), with an option to withhold models for users who can change groups. Prices are set on the prices page, the multiplier on
  * the group. Models with no price are listed after the priced ones.
  */
 export function GroupModelTable({
@@ -97,7 +91,6 @@ export function GroupModelTable({
     [served]
   )
   const prices = useQuery(pricesQuery)
-  const usage = useQuery(modelUsageQuery(24))
   const [q, setQ] = useState("")
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT)
   const [byModel, setByModel] = useState(false)
@@ -107,29 +100,32 @@ export function GroupModelTable({
     () => [...new Set(upstreams.flatMap((c) => c.models.map((m) => m.model)))],
     [upstreams]
   )
-  const { priced, unpriced } = useMemo(
-    () => groupPrices(models, prices.data ?? [], g.price_ratio),
-    [models, prices.data, g.price_ratio]
-  )
-  const used = useMemo(
-    () => new Map((usage.data ?? []).map((u) => [u.model, u])),
-    [usage.data]
-  )
-  const requests = useMemo(
-    () => new Map((usage.data ?? []).map((u) => [u.model, u.requests])),
-    [usage.data]
-  )
+  const { priced, unpriced, unmatched } = useMemo(() => {
+    const pricesForGroup = groupPrices(models, prices.data ?? [], g.price_ratio)
+    const unmatched = new Set<string>()
+    const priced = pricesForGroup.priced.filter((price) => {
+      const channels = byName
+        .get(price.model)
+        ?.upstreams.map(({ upstream }) => upstream)
+      if (matchesChannelPrice(price, channels)) return true
+      unmatched.add(price.model)
+      return false
+    })
+    return { priced, unpriced: pricesForGroup.unpriced, unmatched }
+  }, [models, prices.data, g.price_ratio, byName])
   const shown = useMemo(
     () =>
       priced
         .filter((p) => matches(p, { q: q || undefined }))
-        .sort(compare(sort, requests)),
-    [priced, q, sort, requests]
+        .sort(compare(sort, new Map())),
+    [priced, q, sort]
   )
   const shownUnpriced = useMemo(() => {
     const f = q.trim().toLowerCase()
-    return f ? unpriced.filter((m) => m.toLowerCase().includes(f)) : unpriced
-  }, [unpriced, q])
+    return [...unpriced, ...unmatched]
+      .sort()
+      .filter((m) => m.toLowerCase().includes(f))
+  }, [unpriced, unmatched, q])
   const items = useMemo<Item[]>(
     () => [
       ...(byModel
@@ -143,12 +139,7 @@ export function GroupModelTable({
     ],
     [byModel, shown, shownUnpriced]
   )
-  const page = usePages(
-    items,
-    "group-models",
-    undefined,
-    byModel ? `model:${[...open].join("|")}` : "price"
-  )
+  const page = usePages(items, "group-models")
   const toggle = (key: string) =>
     setOpen((o) => {
       const next = new Set(o)
@@ -183,12 +174,12 @@ export function GroupModelTable({
       </Empty>
     )
 
-  const end = (model: string) => (
-    <span className="flex items-center justify-end gap-1">
-      <Serving model={byName.get(model)} />
-      {canEdit && <WithholdButton group={g} model={model} />}
-    </span>
-  )
+  const end = (model: string) =>
+    canEdit ? (
+      <span className="flex justify-end">
+        <WithholdButton group={g} model={model} />
+      </span>
+    ) : undefined
   const row = (
     p: ModelPrice,
     extra: Partial<Parameters<typeof PriceRow>[0]>
@@ -196,7 +187,13 @@ export function GroupModelTable({
     <PriceRow
       key={p.model}
       price={p}
-      usage={used.get(p.model)}
+      vendorCell={
+        <ChannelVendors
+          upstreams={byName
+            .get(p.model)
+            ?.upstreams.map(({ upstream }) => upstream)}
+        />
+      }
       canWrite={false}
       onEdit={noop}
       onDelete={noop}
@@ -215,7 +212,6 @@ export function GroupModelTable({
           <TitleHelp label={t("groupModels.help")}>
             <ul className="flex list-disc flex-col gap-1 pl-4">
               <li>{t("groupModels.helpPrice")}</li>
-              <li>{t("groupModels.helpServe")}</li>
               {canEdit && <li>{t("groups.modelsRuleWithhold")}</li>}
             </ul>
           </TitleHelp>
@@ -256,7 +252,7 @@ export function GroupModelTable({
           </SelectTrigger>
           <SelectContent align="end">
             <SelectGroup>
-              {SORTS.map((s) => (
+              {SORTS.filter((s) => s !== "usage").map((s) => (
                 <SelectItem key={s} value={s}>
                   {t(`prices.sort.${s}`)}
                 </SelectItem>
@@ -265,14 +261,17 @@ export function GroupModelTable({
           </SelectContent>
         </Select>
       </div>
-      <div className="rounded-md border bg-card" {...page.frame}>
+      <div className="rounded-md border bg-card">
         <Table>
-          <ModelPriceTableHead end={t("groupModels.col.serving")} />
+          <ModelPriceTableHead
+            vendorLabel={t("groupModels.col.channelVendor")}
+            end={canEdit ? t("upstreams.actions") : undefined}
+          />
           <TableBody>
             {items.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={10}
+                  colSpan={canEdit ? 9 : 8}
                   className="h-24 text-center text-muted-foreground"
                 >
                   {t("prices.noMatch")}
@@ -289,7 +288,7 @@ export function GroupModelTable({
                         open: open.has(r.group.key),
                         onToggle: () => toggle(r.group.key),
                       },
-                      end: null,
+                      end: canEdit ? null : undefined,
                     })}
                     {open.has(r.group.key) &&
                       r.group.prices.map((p) => row(p, { nested: true }))}
@@ -298,6 +297,14 @@ export function GroupModelTable({
                   <UnpricedModelRow
                     key={`u:${r.model}`}
                     model={r.model}
+                    unmatched={unmatched.has(r.model)}
+                    vendorCell={
+                      <ChannelVendors
+                        upstreams={byName
+                          .get(r.model)
+                          ?.upstreams.map(({ upstream }) => upstream)}
+                      />
+                    }
                     withheld={withheld.has(r.model)}
                     end={end(r.model)}
                   />
@@ -311,34 +318,6 @@ export function GroupModelTable({
       </div>
       <Pager pages={page} />
     </div>
-  )
-}
-
-/** How many of the group's upstreams serve `model` now, naming them on
- * hover; red when none can. */
-function Serving({ model }: { model?: GroupModel }) {
-  const { t } = useTranslation()
-  if (!model) return null
-  const ok = model.upstreams.filter((x) => x.ok).length
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          className={cn(
-            "text-xs whitespace-nowrap tabular-nums",
-            ok === 0 ? "text-destructive" : "text-muted-foreground"
-          )}
-        >
-          {ok === 0 ? t("groups.modelDown") : `${ok}/${model.upstreams.length}`}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-72">
-        {t("groups.modelUpstreams", { ok, total: model.upstreams.length })}
-        <span className="block opacity-70">
-          {model.upstreams.map((x) => x.upstream.name).join(", ")}
-        </span>
-      </TooltipContent>
-    </Tooltip>
   )
 }
 

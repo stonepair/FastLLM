@@ -78,6 +78,9 @@ pub struct AppState {
     shared_routing: Option<SharedRouting>,
     /// Billing snapshot and pending charges.
     pub(crate) ledger: crate::billing::Ledger,
+    /// Serializes catalog activation with local admission. A failed reload
+    /// leaves the flag set so the next admission must refresh before pricing.
+    pub(crate) catalog_refresh_pending: tokio::sync::RwLock<bool>,
     pub(crate) shared_settler: Option<crate::billing::SharedSettler>,
     /// Which upstream and key each session was last served by.
     affinity: Box<dyn fastllm_core::affinity::Affinities>,
@@ -201,6 +204,7 @@ impl AppState {
             routes: ArcSwap::from_pointee(routes),
             draining: AtomicBool::new(false),
             runtime_reload: tokio::sync::Mutex::new(()),
+            catalog_refresh_pending: tokio::sync::RwLock::new(false),
             route_watcher: std::sync::Once::new(),
             auth_version: AtomicI64::new(auth_version),
             subscription_routes_version: AtomicI64::new(subscription_routes_version),
@@ -713,16 +717,42 @@ impl AppState {
         &self,
         payer: crate::billing::Payer,
         ask: crate::billing::Ask<'_>,
-    ) -> Result<Option<crate::billing::Reservation>, RelayError> {
+    ) -> Result<
+        (
+            Arc<fastllm_core::ledger::RequestPricing>,
+            Option<crate::billing::Reservation>,
+        ),
+        RelayError,
+    > {
         use crate::billing::{Reservation, SharedReservation};
         if let Some(settler) = &self.shared_settler {
             let hold = SharedReservation::admit(settler, &self.ledger, payer, ask).await?;
-            return Ok(Some(Reservation::Shared(Box::new(hold))));
+            return Ok((
+                hold.pricing.clone(),
+                Some(Reservation::Shared(Box::new(hold))),
+            ));
         }
+        let _catalog = self.ready_local_catalog().await?;
         self.ledger
-            .check(payer, ask)
-            .map(|hold| hold.map(Reservation::Local))
+            .admit(payer, ask)
+            .map(|(pricing, hold)| (Arc::new(pricing), hold.map(Reservation::Local)))
             .map_err(RelayError::PaymentRequired)
+    }
+
+    pub(crate) async fn ready_local_catalog(
+        &self,
+    ) -> Result<tokio::sync::RwLockReadGuard<'_, bool>, RelayError> {
+        let current = self.catalog_refresh_pending.read().await;
+        if !*current {
+            return Ok(current);
+        }
+        drop(current);
+        let mut pending = self.catalog_refresh_pending.write().await;
+        if *pending {
+            self.reload_billing().await.map_err(RelayError::internal)?;
+            *pending = false;
+        }
+        Ok(tokio::sync::RwLockWriteGuard::downgrade(pending))
     }
 
     pub(crate) fn uses_shared_billing(&self) -> bool {
@@ -786,6 +816,26 @@ impl AppState {
     /// Reloads users, prices and group ratios after an admin change.
     pub(crate) async fn reload_billing(&self) -> Result<()> {
         Ok(self.ledger.reload().await?)
+    }
+
+    /// Installs the official price catalog if the database has no active revision.
+    ///
+    /// # Errors
+    /// Fails if the official publication cannot be loaded or stored.
+    pub async fn initialize_price_catalog(&self) -> Result<()> {
+        crate::admin::price_catalog::initialize(self).await
+    }
+
+    /// Synchronizes the official price publication when due and returns the delay until the next check.
+    ///
+    /// # Errors
+    /// Fails if the official publication cannot be fetched, validated or stored.
+    pub async fn sync_price_catalog(&self) -> Result<Duration> {
+        crate::admin::price_catalog::sync(self).await
+    }
+
+    pub(crate) fn model_release_date(&self, model: &str) -> Option<String> {
+        self.ledger.model_release_date(model)
     }
 
     /// Upstream group storage.
@@ -959,6 +1009,7 @@ impl AppState {
         model: &str,
         access: &Access,
         session: Option<&fastllm_core::affinity::SessionKey>,
+        web_search: bool,
     ) -> Result<Plan, RelayError> {
         // Gemini paths carry the `models/` prefix only in some SDKs.
         let model = model.strip_prefix("models/").unwrap_or(model);
@@ -966,7 +1017,37 @@ impl AppState {
         let view = routes.view(access);
         let roll = self.next_pick.fetch_add(1, Ordering::Relaxed) as u64;
         let load = |ch: &Upstream| self.load(ch);
+        let native_routes = |targets: Vec<(std::sync::Arc<Upstream>, Protocol)>| {
+            targets
+                .into_iter()
+                .filter_map(|(ch, wire)| {
+                    let wire = if web_search
+                        && protocol == Protocol::Anthropic
+                        && ch.moonshot_search(model)
+                    {
+                        Protocol::OpenAiResponses
+                    } else {
+                        ch.wire_for(protocol, wire)
+                    };
+                    if web_search
+                        && ch
+                            .official_conversation()
+                            .is_some_and(|site| wire != protocol || !site.supports_web_search(wire))
+                    {
+                        return None;
+                    }
+                    Some((ch, wire))
+                })
+                .collect::<Vec<_>>()
+        };
         let targets = view.targets(protocol, model, roll, &load);
+        let had_candidates = !targets.is_empty();
+        let targets = native_routes(targets);
+        if had_candidates && targets.is_empty() {
+            return Err(RelayError::BadRequest(
+                "web search is not available on the selected upstream protocol; use Responses or a compatible Messages channel".into(),
+            ));
+        }
         if targets.is_empty() {
             // Every upstream the caller could use for it has seen its
             // upstream stop listing the model: say so, rather than that
@@ -989,14 +1070,14 @@ impl AppState {
                 .view(session, Some(model), &targets)
                 .await
                 .map_err(RelayError::internal)?;
-            let targets = view.targets(protocol, model, roll, &|ch| {
+            let targets = native_routes(view.targets(protocol, model, roll, &|ch| {
                 let (slots, sessions) = snapshot.load.get(&ch.id).copied().unwrap_or_default();
                 Load::of(
                     slots,
                     ch.max_concurrency,
                     ch.max_sessions.is_some_and(|max| sessions >= max),
                 )
-            });
+            }));
             let mut plan = Plan::for_model(targets, &snapshot, Some(model));
             if let Some(bound) = snapshot.binding {
                 plan.stick(bound, &snapshot);
@@ -1132,7 +1213,7 @@ impl AppState {
     }
 
     /// Models an API key limited to group `id` can ask for, in any
-    /// protocol, each once: the newest releases first (as the bundled
+    /// protocol, each once: the newest releases first (as the installed
     /// catalog dates them), then the undated ones by name.
     pub(crate) fn group_models(&self, id: i64) -> Vec<String> {
         let access = Access::Groups(std::sync::Arc::from([id]));
@@ -1140,7 +1221,7 @@ impl AppState {
         let mut all: Vec<String> = Protocol::ALL.iter().flat_map(|p| view.models(*p)).collect();
         all.sort();
         all.dedup();
-        let date = |m: &str| fastllm_core::catalog::release_date_of(m);
+        let date = |m: &str| self.model_release_date(m);
         all.sort_by(|a, b| date(b).cmp(&date(a)).then_with(|| a.cmp(b)));
         all
     }
@@ -1191,7 +1272,7 @@ impl AppState {
                         )
                     })
                     .collect();
-                let price = ledger.model_price(&model);
+                let price = ledger.display_model_price(&model);
                 let scaled = |micro: i64, r: i64| {
                     i64::try_from(i128::from(micro) * i128::from(r) / 1_000_000).unwrap_or(i64::MAX)
                 };
@@ -1202,13 +1283,18 @@ impl AppState {
                 crate::admin::PortalModelPrice {
                     ratio: lo,
                     ratio_max: hi,
-                    input: price.as_ref().map(|p| scaled(p.input, lo)),
-                    output: price.as_ref().map(|p| scaled(p.output, lo)),
+                    currency: if price.as_ref().is_some_and(|(_, cny)| *cny) {
+                        "CNY"
+                    } else {
+                        "USD"
+                    },
+                    input: price.as_ref().map(|(p, _)| scaled(p.input, lo)),
+                    output: price.as_ref().map(|(p, _)| scaled(p.output, lo)),
                     model,
                 }
             })
             .collect();
-        let date = |m: &str| fastllm_core::catalog::release_date_of(m);
+        let date = |m: &str| self.model_release_date(m);
         out.sort_by(|a, b| {
             date(&b.model)
                 .cmp(&date(&a.model))
@@ -1338,7 +1424,7 @@ impl AppState {
         self.settings.metrics_token.as_deref()
     }
 
-    /// Whether unpriced models are billed at the bundled prices.
+    /// Whether unpriced models use the official catalog.
     pub(crate) fn builtin_prices(&self) -> bool {
         self.platform.load().builtin_prices
     }
