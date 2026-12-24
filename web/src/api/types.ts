@@ -2595,9 +2595,14 @@ export type RequestLog = {
   web_fetches: number
   client_web_fetches: number
   /**
-   * Recognized agent and its reported version.
+   * Legacy client label; `claudeApproval` marks a gateway tool-approval
+   * call. Client classification is in `client`.
    */
   client_agent: string | null
+  /**
+   * The request's client, classified from its User-Agent when read.
+   */
+  client: ClientView | null
   /**
    * The account billed. `null` only for the gateway's own probe of a
    * key, and a request refused before any API key was recognised.
@@ -2644,6 +2649,55 @@ export type RequestLog = {
    * Gateway tool approval details, when recorded for this request.
    */
   approval?: ApprovalSummary
+  /**
+   * Candidate decisions recorded by the gateway, visible on platform logs.
+   */
+  route?: RouteDecision
+}
+
+export type RouteDecision = { steps: Array<RouteStep>; omitted: number }
+
+/**
+ * One candidate considered by the retry loop. No upstream error bodies or credentials.
+ */
+export type RouteStep = {
+  upstream_id: number | null
+  upstream_name: string
+  reason: RouteReason
+  status: number | null
+  elapsed_ms: number | null
+  sticky: boolean
+}
+
+export type RouteReason =
+  | "key_unavailable"
+  | "busy"
+  | "missing_model"
+  | "out_of_credit"
+  | "retry_status"
+  | "response"
+  | "stream_error"
+  | "stream_closed"
+  | "stream_timeout"
+  | "connect"
+  | "timeout"
+  | "read"
+  | "invalid_response"
+  | "auth"
+  | "config"
+  | "other"
+
+/**
+ * A client classified from its User-Agent (see `fastllm_core::client`).
+ */
+export type ClientView = {
+  /**
+   * `client`, `sdk`, `raw`, `unknown` or `empty`.
+   */
+  kind: string
+  name: string
+  version: string
+  entrypoint: string
 }
 
 export type RequestOriginalCharge = {

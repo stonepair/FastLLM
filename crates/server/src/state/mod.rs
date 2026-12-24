@@ -8,7 +8,7 @@ mod upstream;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use arc_swap::ArcSwap;
@@ -36,6 +36,23 @@ fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// How long a replica trusts its last check of the shared database's
+/// authentication version before checking again. Remote changes normally
+/// arrive sooner through Redis Pub/Sub (see [`AppState::watch_routes`]);
+/// this bounds the fallback delay when a notification is lost.
+const AUTH_CHECK_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Outcome of the last shared authentication version check.
+#[derive(Debug, Clone, Copy)]
+struct AuthCheck {
+    /// When the check finished; `None` before the first one.
+    at: Option<Instant>,
+    /// Whether that check succeeded. A failed check is remembered for the
+    /// interval too, so a database outage costs one attempt per replica per
+    /// second rather than one per request.
+    ok: bool,
+}
+
 /// The platform settings stored in `store`, defaults for the rest.
 async fn load_platform(store: &GatewayStore) -> Result<PlatformSettings> {
     let v = store
@@ -52,6 +69,10 @@ pub struct AppState {
     routes: ArcSwap<Routes>,
     draining: AtomicBool,
     runtime_reload: tokio::sync::Mutex<()>,
+    /// Last shared authentication check and its outcome.
+    auth_check: std::sync::Mutex<AuthCheck>,
+    /// Serializes shared authentication checks within this process.
+    auth_check_gate: tokio::sync::Mutex<()>,
     route_watcher: std::sync::Once,
     auth_version: AtomicI64,
     subscription_routes_version: AtomicI64,
@@ -204,6 +225,11 @@ impl AppState {
             routes: ArcSwap::from_pointee(routes),
             draining: AtomicBool::new(false),
             runtime_reload: tokio::sync::Mutex::new(()),
+            auth_check: std::sync::Mutex::new(AuthCheck {
+                at: Some(Instant::now()),
+                ok: true,
+            }),
+            auth_check_gate: tokio::sync::Mutex::new(()),
             catalog_refresh_pending: tokio::sync::RwLock::new(false),
             route_watcher: std::sync::Once::new(),
             auth_version: AtomicI64::new(auth_version),
@@ -250,9 +276,8 @@ impl AppState {
         self.subscription_routes_version
             .store(routes, Ordering::Release);
         drop(reload);
-        if let Some(redis) = &self.redis {
-            redis.notify_routes().await;
-        }
+        self.mark_auth_checked();
+        self.notify_shared_change().await;
         Ok(count)
     }
 
@@ -277,10 +302,8 @@ impl AppState {
     pub(crate) async fn refresh_subscription_routes(&self) -> Result<()> {
         let before = self.subscription_routes_version.load(Ordering::Acquire);
         self.refresh_runtime(false).await?;
-        if self.subscription_routes_version.load(Ordering::Acquire) != before
-            && let Some(redis) = &self.redis
-        {
-            redis.notify_routes().await;
+        if self.subscription_routes_version.load(Ordering::Acquire) != before {
+            self.notify_shared_change().await;
         }
         Ok(())
     }
@@ -304,8 +327,8 @@ impl AppState {
                         Ok(()) = received.changed() => {}
                     }
                     let Some(state) = weak.upgrade() else { break };
-                    if let Err(error) = state.refresh_runtime(false).await {
-                        tracing::warn!(%error, "refreshing shared routes failed");
+                    if let Err(error) = state.refresh_auth_now().await {
+                        tracing::warn!(%error, "refreshing shared configuration failed");
                     }
                 }
             });
@@ -318,9 +341,90 @@ impl AppState {
 
     pub(crate) async fn refresh_shared_config(&self) -> Result<()> {
         if self.redis.is_some() {
-            self.refresh_runtime(true).await?;
+            self.refresh_auth_now().await?;
         }
         Ok(())
+    }
+
+    /// Records that this replica's authentication snapshot was just
+    /// verified against the shared database.
+    fn mark_auth_checked(&self) {
+        *lock(&self.auth_check) = AuthCheck {
+            at: Some(Instant::now()),
+            ok: true,
+        };
+    }
+
+    /// The result of a shared authentication check younger than
+    /// [`AUTH_CHECK_INTERVAL`], if there is one: `Ok(())` when it succeeded,
+    /// an error when it failed.
+    fn recent_auth_check(&self) -> Option<Result<()>> {
+        let check = *lock(&self.auth_check);
+        let at = check.at?;
+        if at.elapsed() >= AUTH_CHECK_INTERVAL {
+            return None;
+        }
+        Some(if check.ok {
+            Ok(())
+        } else {
+            Err(anyhow::anyhow!(
+                "the shared authentication snapshot could not be refreshed from the database"
+            ))
+        })
+    }
+
+    /// Checks the shared database's authentication version now and reloads
+    /// the snapshots when it changed. Holding the gate serializes this
+    /// replica's checks, so a burst of requests makes one database query.
+    async fn refresh_auth_now(&self) -> Result<()> {
+        let _gate = self.auth_check_gate.lock().await;
+        self.refresh_runtime(true).await?;
+        self.mark_auth_checked();
+        Ok(())
+    }
+
+    /// Refreshes authentication when this replica has not verified it
+    /// against the shared database within [`AUTH_CHECK_INTERVAL`].
+    ///
+    /// With Redis enabled, relay requests call this before authenticating
+    /// instead of querying the database on every request. Remote changes
+    /// are pushed sooner through Redis Pub/Sub and the route watcher; this
+    /// is the fallback when a notification is lost.
+    ///
+    /// # Errors
+    /// Fails when the check failed, leaving the previous snapshot in place.
+    pub(crate) async fn refresh_auth_if_stale(&self) -> Result<()> {
+        if self.settings.redis.is_none() {
+            return Ok(());
+        }
+        if let Some(result) = self.recent_auth_check() {
+            return result;
+        }
+        let _gate = self.auth_check_gate.lock().await;
+        if let Some(result) = self.recent_auth_check() {
+            return result;
+        }
+        match self.refresh_runtime(true).await {
+            Ok(()) => {
+                self.mark_auth_checked();
+                Ok(())
+            }
+            Err(error) => {
+                *lock(&self.auth_check) = AuthCheck {
+                    at: Some(Instant::now()),
+                    ok: false,
+                };
+                Err(error)
+            }
+        }
+    }
+
+    /// Tells other replicas to refresh shared runtime configuration
+    /// (routes, authentication or billing) from the database.
+    async fn notify_shared_change(&self) {
+        if let Some(redis) = &self.redis {
+            redis.notify_shared_change().await;
+        }
     }
 
     async fn refresh_runtime(&self, with_auth: bool) -> Result<()> {
@@ -724,7 +828,9 @@ impl AppState {
     /// depends on API key ownership), after an API key changed.
     pub(crate) async fn reload_api_keys(&self) -> Result<usize> {
         self.ledger.reload().await?;
-        Ok(self.client_auth.reload(self.store.auth_snapshot()).await?.0)
+        let n = self.client_auth.reload(self.store.auth_snapshot()).await?.0;
+        self.notify_shared_change().await;
+        Ok(n)
     }
 
     pub(crate) async fn reserve_billing(
@@ -819,6 +925,8 @@ impl AppState {
         let _reload = self.runtime_reload.lock().await;
         let p = load_platform(&self.store).await?;
         self.apply_platform(p);
+        drop(_reload);
+        self.notify_shared_change().await;
         Ok(())
     }
 
@@ -829,7 +937,9 @@ impl AppState {
 
     /// Reloads users, prices and group ratios after an admin change.
     pub(crate) async fn reload_billing(&self) -> Result<()> {
-        Ok(self.ledger.reload().await?)
+        self.ledger.reload().await?;
+        self.notify_shared_change().await;
+        Ok(())
     }
 
     /// Installs the official price catalog if the database has no active revision.
@@ -1503,11 +1613,9 @@ impl AppState {
         protocol: Protocol,
         headers: &HeaderMap,
     ) -> Result<Caller, RelayError> {
-        if self.settings.redis.is_some() {
-            self.refresh_runtime(true)
-                .await
-                .map_err(RelayError::internal)?;
-        }
+        self.refresh_auth_if_stale()
+            .await
+            .map_err(RelayError::internal)?;
         self.client_auth.authenticate(protocol, headers)
     }
 

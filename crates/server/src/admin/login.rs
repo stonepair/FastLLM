@@ -1,7 +1,7 @@
 //! Console sign-in: logging in, first-run setup, signing up, refreshing
 //! and ending a session, and the limit on sign-in attempts.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use axum::Json;
@@ -11,6 +11,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use fastllm_core::access::PlatformRole;
 use fastllm_store::Rotation;
+use redis::Script;
 use serde::{Deserialize, Serialize};
 
 use super::auth::{Admin, Peer, user_agent};
@@ -518,25 +519,7 @@ impl LoginLimiter {
             return memory.add(key, increment, limit).map_err(AdminError::from);
         };
         let digest = hex::encode(Sha256::digest(key.as_bytes()));
-        let script = redis::Script::new(
-            r"
-            local n = tonumber(ARGV[1])
-            local limit = tonumber(ARGV[2])
-            local count = tonumber(redis.call('GET', KEYS[1]) or 0)
-            if n > 0 and count < limit then
-                if count == 0 then
-                    redis.call('SET', KEYS[1], n, 'EX', ARGV[3])
-                else
-                    redis.call('INCRBY', KEYS[1], n)
-                end
-                return 0
-            end
-            if count >= limit then
-                return math.max(1, math.ceil(redis.call('PTTL', KEYS[1]) / 1000))
-            end
-            return 0
-        ",
-        );
+        let script = &*ADD_SCRIPT;
         let key = redis.key(format_args!("login:{scope}:{digest}"));
         let retry: u64 = script
             .key(key)
@@ -553,6 +536,29 @@ impl LoginLimiter {
         }
     }
 }
+
+/// Fixed-window login attempt counter, shared across replicas.
+static ADD_SCRIPT: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+            local n = tonumber(ARGV[1])
+            local limit = tonumber(ARGV[2])
+            local count = tonumber(redis.call('GET', KEYS[1]) or 0)
+            if n > 0 and count < limit then
+                if count == 0 then
+                    redis.call('SET', KEYS[1], n, 'EX', ARGV[3])
+                else
+                    redis.call('INCRBY', KEYS[1], n)
+                end
+                return 0
+            end
+            if count >= limit then
+                return math.max(1, math.ceil(redis.call('PTTL', KEYS[1]) / 1000))
+            end
+            return 0
+        ",
+    )
+});
 
 /// Usernames match without regard to case, as they do at sign-in.
 fn name_key(username: &str) -> String {

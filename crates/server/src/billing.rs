@@ -207,7 +207,14 @@ impl SharedReservation {
             })
             .await
             .map_err(RelayError::internal)?
-            .map_err(RelayError::PaymentRequired)?;
+            // The admission re-checks the API key in the shared database. It
+            // reports a key disabled, expired or reassigned since this
+            // replica's snapshot loaded as no account: the key itself is
+            // refused, as authentication would have refused it.
+            .map_err(|refusal| match refusal {
+                Refusal::NoAccount => RelayError::Unauthorized,
+                other => RelayError::PaymentRequired(other),
+            })?;
         let (sender, lease) = watch::channel(false);
         let renew_store = settler.store.clone();
         let renew_id = id.clone();

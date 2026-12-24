@@ -1,11 +1,13 @@
 //! Request rate limits with in-memory and Redis implementations.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use fastllm_core::{
     clock::unix_secs,
     limits::{self, Estimate, Limiter, Limits, Refused, Scope},
 };
+
+use redis::Script;
 
 use crate::{error::RelayError, redis_state::RedisState};
 
@@ -46,7 +48,7 @@ impl RateLimiter {
             .filter_map(|(_, l)| l.tpm)
             .min()
             .map_or(0, |tpm| estimate.tokens(tpm).min(safe));
-        let script = redis::Script::new(ADMIT);
+        let script = &*ADMIT_SCRIPT;
         let mut command = script.prepare_invoke();
         command.key(redis.key("rate")).arg(reserved).arg(safe);
         let mut held = Vec::new();
@@ -94,19 +96,7 @@ impl RateLimiter {
         if scopes.is_empty() {
             return Ok(Vec::new());
         }
-        let script = redis::Script::new(
-            r"
-            local minute = math.floor(tonumber(redis.call('TIME')[1]) / 60)
-            local key = KEYS[1] .. ':' .. minute
-            local result = {}
-            for i, field in ipairs(ARGV) do
-                local values = redis.call('HMGET', key, field .. ':r', field .. ':t')
-                result[i] = {values[1] or '0', values[2] or '0'}
-            end
-            return result
-        ",
-        );
-        let mut command = script.prepare_invoke();
+        let mut command = CURRENT.prepare_invoke();
         command.key(redis.key("rate"));
         for &scope in scopes {
             command.arg(field(scope, ""));
@@ -160,6 +150,25 @@ const ADMIT: &str = r"
     return {minute, 0, 0, 0}
 ";
 
+/// Scripts are immutable and cache their SHA1; creating them once avoids
+/// re-hashing the source on every request.
+static ADMIT_SCRIPT: LazyLock<Script> = LazyLock::new(|| Script::new(ADMIT));
+
+static CURRENT: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+        local minute = math.floor(tonumber(redis.call('TIME')[1]) / 60)
+        local key = KEYS[1] .. ':' .. minute
+        local result = {}
+        for i, field in ipairs(ARGV) do
+            local values = redis.call('HMGET', key, field .. ':r', field .. ':t')
+            result[i] = {values[1] or '0', values[2] or '0'}
+        end
+        return result
+    ",
+    )
+});
+
 #[derive(Debug)]
 pub(crate) enum Admission {
     Memory(limits::Admission),
@@ -203,28 +212,9 @@ impl RedisAdmission {
         // Streaming completion and cancellation both run through synchronous
         // callbacks. The short-lived window also clears reservations after a crash.
         Some(runtime.spawn(async move {
-            let script = redis::Script::new(
-                r"
-                local now = tonumber(redis.call('TIME')[1])
-                if math.floor(now / 60) ~= tonumber(ARGV[1]) then return 0 end
-                local reserved = tonumber(ARGV[2])
-                local used = tonumber(ARGV[3])
-                local max = tonumber(ARGV[4])
-                for i = 5, #ARGV do
-                    local field = ARGV[i] .. ':t'
-                    local tokens = tonumber(redis.call('HGET', KEYS[1], field) or 0)
-                    if tokens > 0 then
-                        local remaining = math.max(0, tokens - reserved)
-                        local next = remaining + math.min(used, max - remaining)
-                        redis.call('HSET', KEYS[1], field, string.format('%.0f', next))
-                    end
-                end
-                return 1
-            ",
-            );
             let safe = (1u64 << 53) - 1;
             let key = redis.key(format_args!("rate:{minute}"));
-            let result: redis::RedisResult<i32> = script
+            let result: redis::RedisResult<i32> = ADJUST
                 .key(key)
                 .arg(minute)
                 .arg(reserved)
@@ -239,6 +229,28 @@ impl RedisAdmission {
         }))
     }
 }
+
+static ADJUST: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+        local now = tonumber(redis.call('TIME')[1])
+        if math.floor(now / 60) ~= tonumber(ARGV[1]) then return 0 end
+        local reserved = tonumber(ARGV[2])
+        local used = tonumber(ARGV[3])
+        local max = tonumber(ARGV[4])
+        for i = 5, #ARGV do
+            local field = ARGV[i] .. ':t'
+            local tokens = tonumber(redis.call('HGET', KEYS[1], field) or 0)
+            if tokens > 0 then
+                local remaining = math.max(0, tokens - reserved)
+                local next = remaining + math.min(used, max - remaining)
+                redis.call('HSET', KEYS[1], field, string.format('%.0f', next))
+            end
+        end
+        return 1
+    ",
+    )
+});
 
 impl Drop for RedisAdmission {
     fn drop(&mut self) {

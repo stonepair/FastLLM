@@ -296,8 +296,13 @@ async fn web_search_counts_reach_log_api_for_sync_and_streaming_messages() {
     );
     let sync = rows.iter().find(|r| r["stream"] == false).unwrap();
     let stream = rows.iter().find(|r| r["stream"] == true).unwrap();
-    assert_eq!(sync["client_agent"], "claude/2.1.15");
-    assert_eq!(stream["client_agent"], "claude/2.1.15");
+    for row in [sync, stream] {
+        assert_eq!(row["client"]["kind"], "client");
+        assert_eq!(row["client"]["name"], "Claude Code");
+        assert_eq!(row["client"]["version"], "2.1.15");
+        assert_eq!(row["client"]["entrypoint"], "cli");
+        assert!(row["client_agent"].is_null());
+    }
     assert_eq!(
         (
             sync["web_fetches"].as_u64(),
@@ -311,6 +316,82 @@ async fn web_search_counts_reach_log_api_for_sync_and_streaming_messages() {
             stream["client_web_fetches"].as_u64()
         ),
         (Some(3), Some(2))
+    );
+}
+
+#[tokio::test]
+async fn clients_are_classified_at_read_time_from_user_agent_and_metadata() {
+    let (base, key, state) = gateway().await;
+    let c = reqwest::Client::new();
+    let chat = |request_id: &'static str, user_agent: &'static str| {
+        let c = c.clone();
+        let base = base.clone();
+        let key = key.clone();
+        async move {
+            let response = c
+                .post(format!("{base}/v1/chat/completions"))
+                .bearer_auth(key)
+                .header("x-request-id", request_id)
+                .header("user-agent", user_agent)
+                .json(&json!({"model": "gpt", "messages": [{"role": "user", "content": "x"}]}))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 200);
+            response.bytes().await.unwrap();
+        }
+    };
+    chat(
+        "cherry",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) CherryStudio/1.9.12 Chrome/146.0.0.0 Electron/41.2.1 Safari/537.36",
+    )
+    .await;
+    chat(
+        "sdk",
+        "claude-cli/2.1.263 (external, sdk-ts, agent-sdk/0.3.220)",
+    )
+    .await;
+    chat("raw", "Go-http-client/2.0").await;
+
+    // A generic User-Agent with Claude Code's metadata.user_id counts as
+    // Claude Code: Anthropic request converted to the chat upstream.
+    let legacy = "user_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2_account__session_123e4567-e89b-12d3-a456-426614174000";
+    let response = c
+        .post(format!("{base}/v1/messages"))
+        .header("x-api-key", &key)
+        .header("anthropic-version", "2023-06-01")
+        .header("x-request-id", "metadata")
+        .header("user-agent", "Go-http-client/2.0")
+        .json(&json!({
+            "model": "gpt",
+            "max_tokens": 16,
+            "messages": [{"role": "user", "content": "hi"}],
+            "metadata": {"user_id": legacy},
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    response.bytes().await.unwrap();
+
+    state.flush_request_log().await;
+    let rows = wait_for_rows(&base, 4).await;
+    let client = |id: &str| rows.iter().find(|r| r["request_id"] == id).unwrap()["client"].clone();
+    assert_eq!(
+        client("cherry"),
+        json!({"kind": "client", "name": "Cherry Studio", "version": "1.9.12", "entrypoint": ""})
+    );
+    assert_eq!(
+        client("sdk"),
+        json!({"kind": "sdk", "name": "Claude Agent SDK", "version": "2.1.263", "entrypoint": "sdk-ts"})
+    );
+    assert_eq!(
+        client("raw"),
+        json!({"kind": "raw", "name": "Go-http-client", "version": "2.0", "entrypoint": ""})
+    );
+    assert_eq!(
+        client("metadata"),
+        json!({"kind": "client", "name": "Claude Code", "version": "", "entrypoint": "metadata"})
     );
 }
 

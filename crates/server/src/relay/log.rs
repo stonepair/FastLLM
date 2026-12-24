@@ -13,6 +13,103 @@ use crate::state::{AppState, Attempt};
 
 const CLAUDE_REVIEW_AGENT: &str = "claudeApproval";
 
+/// One candidate considered by the retry loop. No upstream error bodies or credentials.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) struct RouteStep {
+    upstream_id: Option<i64>,
+    upstream_name: String,
+    reason: RouteReason,
+    status: Option<u16>,
+    elapsed_ms: Option<u32>,
+    sticky: bool,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) enum RouteReason {
+    KeyUnavailable,
+    Busy,
+    MissingModel,
+    OutOfCredit,
+    RetryStatus,
+    Response,
+    StreamError,
+    StreamClosed,
+    StreamTimeout,
+    Connect,
+    Timeout,
+    Read,
+    InvalidResponse,
+    Auth,
+    Config,
+    Other,
+}
+
+impl From<crate::error::UpstreamFailure> for RouteReason {
+    fn from(kind: crate::error::UpstreamFailure) -> Self {
+        use crate::error::UpstreamFailure as Failure;
+        match kind {
+            Failure::Connect => Self::Connect,
+            Failure::Timeout => Self::Timeout,
+            Failure::Read => Self::Read,
+            Failure::InvalidResponse => Self::InvalidResponse,
+            Failure::Auth => Self::Auth,
+            Failure::Config => Self::Config,
+            Failure::Other => Self::Other,
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct RouteTrace {
+    groups: std::collections::BTreeSet<i64>,
+    steps: Vec<RouteStep>,
+    omitted: u32,
+}
+
+impl RouteTrace {
+    pub(super) fn record(
+        &mut self,
+        req: &Incoming<'_>,
+        attempt: &Attempt,
+        reason: RouteReason,
+        status: Option<u16>,
+        sent: Option<Instant>,
+        sticky: bool,
+    ) {
+        if req.origin != fastllm_store::Origin::Client || req.claude_review_deadline.is_some() {
+            return;
+        }
+        self.groups.extend(fastllm_core::ledger::billing_groups(
+            req.api_key_groups.as_deref(),
+            attempt.upstream.groups(),
+        ));
+        // Keep the first decisions and room for every actual try even if
+        // the plan is large and most candidates are skipped.
+        if self.steps.len() >= 24 && sent.is_none() {
+            self.omitted = self.omitted.saturating_add(1);
+            return;
+        }
+        self.steps.push(RouteStep {
+            upstream_id: attempt.upstream.stored_id(),
+            upstream_name: attempt.upstream.name.to_string(),
+            reason,
+            status,
+            elapsed_ms: sent.map(|at| u32::try_from(millis(at.elapsed())).unwrap_or(u32::MAX)),
+            sticky,
+        });
+    }
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) struct RouteDecision {
+    steps: Vec<RouteStep>,
+    omitted: u32,
+}
+
 /// Per-request access log: one line in the tracing log and one row in
 /// the database (through [`crate::log_writer`]). Billing will hook in
 /// here. Finished exactly once, when the response is done.
@@ -25,7 +122,10 @@ pub(crate) struct RequestLog {
     /// Upstream protocol; differs from `protocol` when converted.
     upstream_protocol: Protocol,
     model: String,
+    /// The gateway's own approval-call marker; `None` for client requests.
     client_agent: Option<String>,
+    user_agent: String,
+    client_hint: Option<String>,
     api_key_id: Option<i64>,
     stream: bool,
     /// Hop count sent upstream (see [`super::HOPS_HEADER`]).
@@ -67,6 +167,8 @@ pub(crate) struct RequestLog {
     pub(super) admission: Option<crate::rate_limit::Admission>,
     request_id: RequestId,
     approval_id: Option<String>,
+    route_groups: Option<String>,
+    route_trace: Option<String>,
     metrics: Arc<crate::metrics::Metrics>,
     /// The model as a metrics label: the client's name when some upstream
     /// serves it (it was routed, so one does), bounded either way.
@@ -123,15 +225,16 @@ impl RequestLog {
         status: u16,
         cost: Option<i64>,
     ) -> fastllm_store::RequestLogRecord {
+        let tried = self.attempts > 0;
         fastllm_store::RequestLogRecord {
             id: 0,
             created_at: self.received_at_ms,
             api_key_id: self.api_key_id,
-            upstream_id: self.upstream_id,
-            upstream_name: Some(self.upstream.to_string()),
+            upstream_id: self.upstream_id.filter(|_| tried),
+            upstream_name: tried.then(|| self.upstream.to_string()),
             model: self.model.clone(),
             protocol: self.protocol.as_str().to_owned(),
-            upstream_protocol: Some(self.upstream_protocol.as_str().to_owned()),
+            upstream_protocol: tried.then(|| self.upstream_protocol.as_str().to_owned()),
             status,
             outcome: fastllm_store::Outcome::GatewayError,
             stream: self.stream,
@@ -152,6 +255,8 @@ impl RequestLog {
             web_fetches: 0,
             client_web_fetches: 0,
             client_agent: self.client_agent.clone(),
+            user_agent: Some(self.user_agent.clone()),
+            client_hint: self.client_hint.clone(),
             user_id: self.billing.as_ref().map(|(p, _)| p.user),
             member_id: self.billing.as_ref().and_then(|(p, _)| p.member),
             project_id: self.billing.as_ref().and_then(|(p, _)| p.project),
@@ -164,6 +269,8 @@ impl RequestLog {
             usage_estimated: false,
             request_id: Some(self.request_id.as_str().to_owned()),
             approval_id: self.approval_id.clone(),
+            route_groups: self.route_groups.clone(),
+            route_trace: self.route_trace.clone(),
             origin: self.origin,
         }
     }
@@ -192,11 +299,11 @@ impl RequestLog {
             protocol: req.protocol,
             upstream_protocol: attempt.wire,
             model: req.model.clone(),
-            client_agent: if req.claude_review_deadline.is_some() {
-                Some(CLAUDE_REVIEW_AGENT.into())
-            } else {
-                super::client_agent::identify(req.headers)
-            },
+            client_agent: req
+                .claude_review_deadline
+                .map(|_| CLAUDE_REVIEW_AGENT.to_owned()),
+            user_agent: req.user_agent.clone(),
+            client_hint: req.client_hint.clone(),
             api_key_id: req.api_key_id,
             stream: req.stream,
             hops: req.hops,
@@ -228,10 +335,29 @@ impl RequestLog {
             admission: None,
             request_id: req.id.clone(),
             approval_id: req.approval_id.clone(),
+            route_groups: None,
+            route_trace: None,
             metrics: req.metrics.clone(),
             metric_model: req.model.as_str().into(),
             origin: req.origin,
         }
+    }
+
+    pub(super) fn route(mut self, trace: RouteTrace) -> Self {
+        if !trace.steps.is_empty() {
+            let mut groups = String::from(",");
+            for group in trace.groups {
+                use std::fmt::Write;
+                let _ = write!(groups, "{group},");
+            }
+            self.route_groups = Some(groups);
+            self.route_trace = serde_json::to_string(&RouteDecision {
+                steps: trace.steps,
+                omitted: trace.omitted,
+            })
+            .ok();
+        }
+        self
     }
 
     /// Sets the gateway's own time before the upstream send.
@@ -439,6 +565,8 @@ impl RequestLog {
             web_fetches: usage.web_fetches,
             client_web_fetches: usage.client_web_fetches,
             client_agent: self.client_agent.clone(),
+            user_agent: Some(self.user_agent.clone()),
+            client_hint: self.client_hint.clone(),
             user_id: self.billing.as_ref().map(|(p, _)| p.user),
             member_id: self.billing.as_ref().and_then(|(p, _)| p.member),
             project_id: self.billing.as_ref().and_then(|(p, _)| p.project),
@@ -451,6 +579,8 @@ impl RequestLog {
             usage_estimated: estimated,
             request_id: Some(self.request_id.as_str().to_owned()),
             approval_id: self.approval_id.clone(),
+            route_groups: self.route_groups,
+            route_trace: self.route_trace,
             origin: self.origin,
         };
         if let Some(crate::billing::Reservation::Shared(hold)) = self.reservation.take() {
@@ -517,7 +647,7 @@ pub(crate) struct Arrival<'a> {
     pub(crate) started: Instant,
     pub(crate) received_at_ms: i64,
     pub(crate) id: &'a RequestId,
-    pub(crate) client_agent: Option<String>,
+    pub(crate) user_agent: String,
 }
 
 pub(crate) async fn log_gateway_error(
@@ -535,7 +665,7 @@ pub(crate) async fn log_gateway_error(
         started,
         received_at_ms,
         id,
-        client_agent,
+        user_agent,
     } = at;
     let Some(sink) = sink else { return };
     let task = sink.record(fastllm_store::RequestLogRecord {
@@ -566,7 +696,9 @@ pub(crate) async fn log_gateway_error(
         web_searches: 0,
         web_fetches: 0,
         client_web_fetches: 0,
-        client_agent,
+        client_agent: None,
+        user_agent: Some(user_agent),
+        client_hint: None,
         user_id: payer.map(|p| p.user),
         member_id: payer.and_then(|p| p.member),
         project_id: payer.and_then(|p| p.project),
@@ -579,6 +711,8 @@ pub(crate) async fn log_gateway_error(
         usage_estimated: false,
         request_id: Some(id.as_str().to_owned()),
         approval_id: None,
+        route_groups: None,
+        route_trace: None,
         origin: fastllm_store::Origin::Client,
     });
     let _ = super::sse::wait_for_finalization(task).await;

@@ -62,15 +62,21 @@ import { GroupModelsTag } from "@/routes/groups/group-models"
 
 function UpstreamActivity({ usage }: { usage: Upstream["usage"] }) {
   const { t, i18n } = useTranslation()
+  const requests = t("upstreams.requests", { count: usage.requests })
+  const label = `${t("upstreams.col.usage")} · ${requests}`
   if (usage.requests === 0) {
     return (
-      <span className="text-sm text-muted-foreground">
-        {t("upstreams.idle")}
-      </span>
+      <div
+        className="relative mx-auto h-7 w-28"
+        role="img"
+        aria-label={label}
+        title={requests}
+      >
+        <span className="absolute inset-x-0.5 bottom-[3px] h-px bg-muted-foreground/40" />
+      </div>
     )
   }
 
-  const requests = t("upstreams.requests", { count: usage.requests })
   const failureRate = t("upstreams.failRate", {
     rate: percent(usage.failed, usage.requests),
   })
@@ -89,7 +95,7 @@ function UpstreamActivity({ usage }: { usage: Upstream["usage"] }) {
 
   return (
     <div
-      className="w-fit"
+      className="mx-auto w-fit"
       title={[requests, failureRate, latency].filter(Boolean).join(" · ")}
     >
       <LineChart
@@ -97,7 +103,7 @@ function UpstreamActivity({ usage }: { usage: Upstream["usage"] }) {
         height={28}
         data={points}
         margin={{ top: 3, right: 2, bottom: 3, left: 2 }}
-        aria-label={`${t("upstreams.col.usage")} · ${requests}`}
+        aria-label={label}
       >
         <XAxis hide dataKey="hour" />
         <YAxis hide domain={[0, "dataMax"]} />
@@ -263,7 +269,7 @@ export function UpstreamRow({
         <GroupsCell upstream={c} groups={groups} />
       </TableCell>
       {showCostRatio && (
-        <TableCell className="text-center">
+        <TableCell className="px-3 text-center @4xl/main:px-4">
           {c.cost_ratio_ppm === undefined ? (
             <span className="text-sm text-muted-foreground">—</span>
           ) : (
@@ -278,12 +284,12 @@ export function UpstreamRow({
           <OrderCell order={order} share={share} muted={muted} />
         </TableCell>
       )}
-      <TableCell className={showFrom("lg")}>
+      <TableCell className={cn("w-0 px-4 text-center", showFrom("lg"))}>
         <UpstreamActivity usage={u} />
       </TableCell>
       <TableCell
         onClick={(e) => e.stopPropagation()}
-        className={showFrom("sm")}
+        className={cn("w-0 px-4 text-center", showFrom("sm"))}
       >
         <Switch
           checked={c.enabled}

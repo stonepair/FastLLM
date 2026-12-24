@@ -4,8 +4,10 @@
 //! `fastllm api-key create` or the admin API) wherever their SDK puts a key.
 //! API keys are checked against an in-memory snapshot keyed by the API key's
 //! SHA-256. The snapshot is rebuilt on local admin changes, on `SIGHUP`,
-//! and at startup. With Redis enabled, the gateway also checks a database
-//! revision before authentication so changes at another replica take effect.
+//! and at startup. With Redis enabled, replicas also refresh it when a
+//! database revision changes: changes made through the admin API are pushed
+//! to the other replicas over Redis Pub/Sub, and each replica checks the
+//! revision at most once per second before authenticating as a fallback.
 //!
 //! An API key is the only credential: every API key is billed to an
 //! account, so every request is. There are no fixed keys from the

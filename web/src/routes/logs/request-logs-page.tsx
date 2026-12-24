@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useState } from "react"
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query"
 import { Activity, RotateCw, Search, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { accountMembersQuery, usersQuery } from "@/api/accounts"
+import { groupsQuery } from "@/api/groups"
 import { upstreamsQuery } from "@/api/upstreams"
 import {
   type LogFilters,
@@ -124,6 +129,10 @@ export function RequestLogsPage({
   // What the filters can pick from.
   const users = useQuery({ ...usersQuery, enabled: !portal })
   const upstreams = useQuery({ ...upstreamsQuery, enabled: !portal })
+  const groups = useQuery({
+    ...groupsQuery,
+    enabled: !portal && scope.group !== undefined,
+  })
   // Key names for the "user" column; a deleted key shows as its id.
   const platformApiKeys = useQuery({ ...apiKeysQuery, enabled: !portal })
   const portalApiKeys = useQuery({
@@ -159,6 +168,7 @@ export function RequestLogsPage({
   if (!lookingUp) {
     if (scope.api_key !== undefined) filters.api_key = scope.api_key
     if (scope.upstream !== undefined) filters.upstream = scope.upstream
+    if (!portal && scope.group !== undefined) filters.group = scope.group
     if (scope.account !== undefined) filters.account = scope.account
     if (accounts.size > 0) filters.account = [...accounts].map(Number)
     if (who !== ALL) filters.member = Number(who)
@@ -174,13 +184,28 @@ export function RequestLogsPage({
     if (statuses.size > 0) filters.status = [...statuses].map(Number)
   }
 
-  const logs = useInfiniteQuery(requestLogsQuery(where, filters))
+  // Keep the last rows on screen while the new query runs, so changing
+  // a filter or refreshing updates the table in place instead of
+  // blanking it to a skeleton. See `frozen` below.
+  const logs = useInfiniteQuery({
+    ...requestLogsQuery(where, filters),
+    placeholderData: keepPreviousData,
+  })
   const rows = useMemo(() => logs.data?.pages.flat() ?? [], [logs.data])
   const page = usePages(rows, "logs-request-logs", {
     more: logs.hasNextPage,
     loading: logs.isFetchingNextPage,
     load: logs.fetchNextPage,
   })
+  // A query that replaces the rows freezes the table: the old rows stay
+  // visible, dimmed and unclickable, until the answer arrives. Loading
+  // the next page appends below the rows already shown, so it is not a
+  // replacement and leaves the table alone.
+  const refreshing = logs.isFetching && !logs.isFetchingNextPage
+  const frozen = cn(
+    "transition-opacity duration-150",
+    refreshing && "pointer-events-none opacity-60"
+  )
 
   // Where the serving upstream sat for this request's API key: among the
   // enabled upstreams serving the model in the key's groups, each at its
@@ -301,6 +326,15 @@ export function RequestLogsPage({
           `#${scope.upstream}`,
       }),
     })
+  if (scope.group !== undefined)
+    scoped.push({
+      key: "group",
+      label: t("routing.forGroup", {
+        name:
+          groups.data?.find((g) => g.id === scope.group)?.name ??
+          `#${scope.group}`,
+      }),
+    })
   if (scope.account !== undefined)
     scoped.push({
       key: "account",
@@ -337,22 +371,6 @@ export function RequestLogsPage({
       <PageHeader
         title={t(portal ? "nav.portalLogs" : "nav.logs")}
         description={description}
-        actions={
-          <Button
-            variant="outline"
-            onClick={() => {
-              setNow(Date.now())
-              void logs.refetch()
-            }}
-            disabled={logs.isFetching}
-          >
-            <RotateCw
-              data-icon="inline-start"
-              className={cn(logs.isFetching && "animate-spin")}
-            />
-            {t("logs.refresh")}
-          </Button>
-        }
       />
       <FilterRoot
         open={filtersOpen}
@@ -425,7 +443,6 @@ export function RequestLogsPage({
               </SelectContent>
             </Select>
           )}
-          {!lookingUp && <FilterButton sections={sections} />}
           {filtered && (
             <Button
               variant="ghost"
@@ -442,6 +459,21 @@ export function RequestLogsPage({
               {t("upstreams.filter.clearAll")}
             </Button>
           )}
+          {!lookingUp && <FilterButton sections={sections} />}
+          <Button
+            variant="outline"
+            onClick={() => {
+              setNow(Date.now())
+              void logs.refetch()
+            }}
+            disabled={logs.isFetching}
+          >
+            <RotateCw
+              data-icon="inline-start"
+              className={cn(logs.isFetching && "animate-spin")}
+            />
+            {t("logs.refresh")}
+          </Button>
         </div>
         {!lookingUp && <FilterPanel sections={sections} />}
       </FilterRoot>
@@ -450,7 +482,10 @@ export function RequestLogsPage({
       ) : logs.isPending ? (
         <Skeleton className="h-64 w-full" />
       ) : rows.length === 0 ? (
-        <Empty className="border">
+        <Empty
+          className={cn("border", frozen)}
+          aria-busy={refreshing || undefined}
+        >
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Activity />
@@ -463,7 +498,10 @@ export function RequestLogsPage({
         </Empty>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="rounded-md border bg-card">
+          <div
+            className={cn("rounded-md border bg-card", frozen)}
+            aria-busy={refreshing || undefined}
+          >
             <Table>
               <TableHeader>
                 <TableRow>

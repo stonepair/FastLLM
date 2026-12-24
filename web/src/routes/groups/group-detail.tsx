@@ -66,6 +66,7 @@ import {
 import { PlaceBadges } from "./place-popover"
 import { SubscriptionsCard } from "./subscriptions-card"
 import { SyncFromSupplierDialog } from "./sync-from-supplier-dialog"
+import { GroupRouting } from "./group-routing"
 import { GroupModelTable } from "./group-model-table"
 import { AccessTab, GroupSettingsDialog } from "./group-settings"
 import { OrderBar, PlaceLastButton } from "./order-bar"
@@ -146,7 +147,7 @@ export function GroupDetailPage({
 /** The group page's tabs: what it is and does, its models and what they
  * cost, and who may use it. Its name and multiplier are in a dialog, its
  * changes in a drawer, both from the header. */
-export const GROUP_TABS = ["overview", "models", "access"] as const
+export const GROUP_TABS = ["overview", "models", "routing", "access"] as const
 export type GroupTab = (typeof GROUP_TABS)[number]
 
 function Detail({
@@ -228,6 +229,7 @@ function Detail({
             {t("groupDetail.tabOverview")}
           </TabsTrigger>
           <TabsTrigger value="models">{t("groupDetail.tabModels")}</TabsTrigger>
+          <TabsTrigger value="routing">{t("routing.tab")}</TabsTrigger>
           <TabsTrigger value="access">{t("groupDetail.tabAccess")}</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="flex flex-col gap-6 pt-4">
@@ -282,6 +284,9 @@ function Detail({
         </TabsContent>
         <TabsContent value="models" className="pt-4">
           <GroupModelTable group={g} upstreams={upstreams} models={models} />
+        </TabsContent>
+        <TabsContent value="routing" className="pt-4">
+          <GroupRouting group={g} upstreams={upstreams} now={now} />
         </TabsContent>
         <TabsContent value="access" className="pt-4">
           <AccessTab group={g} />

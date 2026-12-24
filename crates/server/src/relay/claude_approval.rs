@@ -600,6 +600,8 @@ impl Run {
             claude_safeguards: false,
             claude_review_deadline: Some(deadline),
             approval_id: Some(self.review.log_id.as_str().to_owned()),
+            user_agent: super::client_user_agent(&headers),
+            client_hint: None,
         };
         let response = tokio::select! {
             biased;

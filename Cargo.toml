@@ -98,9 +98,10 @@ metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
 # Memory allocator
 mimalloc = "0.1.52"
 
-# Dev tooling (xtask)
+# Dev tooling (xtask, benchmarks)
 syn = { version = "2.0.119", default-features = false }
 proc-macro2 = "1.0.107"
+criterion = "0.8.2"
 
 # Official Claude client for gateway compatibility tests
 anthropic = { version = "0.2.0", default-features = false }

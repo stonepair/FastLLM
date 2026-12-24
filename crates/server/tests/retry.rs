@@ -43,6 +43,7 @@ impl Script {
 
 /// A scripted answer: 429 `insufficient_quota`.
 const OUT_OF_CREDIT: u16 = 1429;
+const ADMIN: &str = "fl-pat-test-retry";
 
 async fn mock(script: Script) -> SocketAddr {
     let app = Router::new().fallback(post(move |headers: HeaderMap| {
@@ -154,6 +155,7 @@ async fn gateway_state(upstreams: Vec<Vec<(NewUpstream, i64)>>) -> (String, Arc<
             .unwrap();
     }
     common::group_key(&store, &[all], &["m"]).await;
+    common::owner_with_token(&store, "owner", ADMIN).await;
     let settings =
         Settings::from_lookup(|k| (k == "FASTLLM_LISTEN").then(|| "127.0.0.1:0".to_owned()))
             .unwrap();
@@ -489,6 +491,85 @@ async fn a_stream_that_fails_before_content_fails_over() {
         assert_eq!(*calls.lock().unwrap(), 1);
         assert_eq!(s.seen(), ["g1"], "error_event={error_event}");
     }
+}
+
+#[tokio::test]
+async fn grouped_logs_record_actual_route_and_filter_by_the_historical_group() {
+    let primary = Script::default();
+    primary.fail("p", &[429]);
+    let (gw, state) = gateway_state(vec![
+        upstream("primary", mock(primary).await, 9, &["p"]),
+        upstream("backup", mock(Script::default()).await, 1, &["b"]),
+    ])
+    .await;
+    state.start_request_log();
+    assert_eq!(chat(&gw).await, (200, "b".into()));
+
+    let client = reqwest::Client::new();
+    let groups: Value = client
+        .get(format!("{gw}/api/admin/groups"))
+        .bearer_auth(ADMIN)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let group = groups[0]["id"].as_i64().unwrap();
+    // The request is still discoverable after removing its two channels.
+    client
+        .patch(format!("{gw}/api/admin/groups/{group}"))
+        .bearer_auth(ADMIN)
+        .json(&json!({ "upstreams": [] }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let mut found = None;
+    for _ in 0..30 {
+        let rows: Vec<Value> = client
+            .get(format!("{gw}/api/admin/logs?group={group}"))
+            .bearer_auth(ADMIN)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        if let Some(row) = rows.into_iter().next() {
+            found = Some(row);
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let log = found.expect("the completed request should be logged for its original group");
+    assert_eq!(log["upstream_name"], "backup");
+    let steps = log["route"]["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 2);
+    assert_eq!(steps[0]["upstream_name"], "primary");
+    assert_eq!(steps[0]["reason"], "retry_status");
+    assert_eq!(steps[0]["status"], 429);
+    assert_eq!(steps[1]["upstream_name"], "backup");
+    assert_eq!(steps[1]["reason"], "response");
+    assert_eq!(steps[1]["status"], 200);
+
+    let other: Vec<Value> = client
+        .get(format!("{gw}/api/admin/logs?group={group}1"))
+        .bearer_auth(ADMIN)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(other.is_empty(), "{other:?}");
 }
 
 #[tokio::test]

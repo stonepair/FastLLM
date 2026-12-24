@@ -145,6 +145,13 @@ impl Drop for Gateway {
 
 const MODEL: &str = "network-serve-model";
 
+/// Direct store writes send no Redis notification, so running replicas only
+/// notice them on their next throttled shared configuration check. Wait a bit
+/// longer than that check interval before asserting on another replica.
+async fn await_replica_refresh() {
+    tokio::time::sleep(Duration::from_millis(1_200)).await;
+}
+
 fn completion() -> Json<Value> {
     Json(json!({
         "id": "fixture", "object": "chat.completion", "created": 0, "model": MODEL,
@@ -319,12 +326,14 @@ async fn exercise(direct: &str, runtime: &str) {
         .set_enabled(&UpstreamRef::Id(upstream_id), false)
         .await
         .unwrap();
+    await_replica_refresh().await;
     assert_eq!(second.models(&client, &api_key).await["data"], json!([]));
     first.stop();
     upstreams
         .set_enabled(&UpstreamRef::Id(upstream_id), true)
         .await
         .unwrap();
+    await_replica_refresh().await;
     second
         .chat(&client, &api_key, "attempt-2")
         .await
@@ -351,6 +360,7 @@ async fn exercise(direct: &str, runtime: &str) {
         .unwrap()
         .unwrap();
     pricing.delete_price(MODEL).await.unwrap();
+    await_replica_refresh().await;
     second
         .chat(&client, &api_key, "official-price")
         .await
@@ -365,6 +375,7 @@ async fn exercise(direct: &str, runtime: &str) {
         .unwrap()
         .unwrap();
     assert_eq!(restored.active.unwrap().version, baseline.version);
+    await_replica_refresh().await;
     second
         .chat(&client, &api_key, "restored-price")
         .await

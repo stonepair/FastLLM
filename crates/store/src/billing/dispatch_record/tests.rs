@@ -292,12 +292,12 @@ async fn sqlite_recovers_legacy_and_versioned_dispatch_records() {
     let store = Store::in_memory(SecretKey::generate().unwrap().0)
         .await
         .unwrap();
-    check_recovery(
+    Box::pin(check_recovery(
         store.repository_pool(),
         store.relay_billing(),
         store.request_logs(),
         store.accounts(),
-    )
+    ))
     .await
     .unwrap();
 }
@@ -305,12 +305,12 @@ async fn sqlite_recovers_legacy_and_versioned_dispatch_records() {
 async fn check_network_recovery(direct: &str, runtime: &str) {
     NetworkStore::migrate(direct).await.unwrap();
     let store = NetworkStore::open(runtime).await.unwrap();
-    check_recovery(
+    Box::pin(check_recovery(
         store.repository_pool(),
         store.relay_billing(),
         store.request_logs(),
         store.accounts(),
-    )
+    ))
     .await
     .unwrap();
 }

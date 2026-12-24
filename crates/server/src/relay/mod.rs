@@ -9,7 +9,6 @@
 //! attempts in turn and [`log`] records the one that answers.
 
 mod claude_approval;
-mod client_agent;
 mod convert;
 mod log;
 mod minimax_search;
@@ -36,7 +35,10 @@ use fastllm_protocol::relay::{Protocol, RequestView};
 pub(crate) use self::claude_approval::ApprovalSummary;
 #[cfg(feature = "ts")]
 pub(crate) use self::claude_approval::{ApprovalTool, ApprovalVerdict};
+pub(crate) use self::log::RouteDecision;
 pub(crate) use self::log::{Arrival, RequestLog, log_gateway_error};
+#[cfg(feature = "ts")]
+pub(crate) use self::log::{RouteReason, RouteStep};
 use self::passthrough::{passthrough_body, passthrough_response};
 use crate::error::{RelayError, UpstreamError, UpstreamFailure};
 use crate::state::{AppState, Attempt};
@@ -166,6 +168,14 @@ impl RequestId {
     }
 }
 
+/// The request's User-Agent, normalized for storage and classification.
+fn client_user_agent(headers: &HeaderMap) -> String {
+    let raw = headers
+        .get(header::USER_AGENT)
+        .map_or(&[][..], |value| value.as_bytes());
+    fastllm_core::client::normalize_user_agent(raw)
+}
+
 async fn relay(
     st: Arc<AppState>,
     protocol: Protocol,
@@ -212,7 +222,7 @@ async fn relay(
                 started,
                 received_at_ms,
                 id,
-                client_agent: client_agent::identify(headers),
+                user_agent: client_user_agent(headers),
             },
         )
         .await;
@@ -296,6 +306,12 @@ async fn relay_inner(
                 view.session().map(str::to_owned),
             )
         };
+        let claude_metadata = protocol == Protocol::Anthropic
+            && view
+                .metadata
+                .as_ref()
+                .and_then(|m| m.user_id.as_deref())
+                .is_some_and(fastllm_core::client::is_claude_code_metadata_user_id);
         (
             Asked {
                 model,
@@ -304,6 +320,7 @@ async fn relay_inner(
                 paid_tools,
                 max_output,
                 body_session,
+                claude_metadata,
             },
             view.safeguards,
         )
@@ -315,6 +332,7 @@ async fn relay_inner(
         paid_tools,
         max_output,
         body_session,
+        claude_metadata,
     } = asked;
     *model_seen = Some(model.clone());
     let session = fastllm_core::affinity::SessionKey::of(
@@ -431,6 +449,8 @@ async fn relay_inner(
         claude_safeguards: review.is_some(),
         claude_review_deadline: None,
         approval_id: review.as_ref().map(claude_approval::Review::log_id),
+        user_agent: client_user_agent(&headers),
+        client_hint: claude_metadata.then(|| fastllm_core::client::CLAUDE_METADATA_HINT.to_owned()),
     };
     let response = tokio::select! {
         biased;
@@ -504,6 +524,10 @@ pub(crate) struct Incoming<'a> {
     /// Total upstream deadline inherited from the approval worker.
     pub(crate) claude_review_deadline: Option<tokio::time::Instant>,
     pub(crate) approval_id: Option<String>,
+    /// The request's User-Agent, normalized for storage and classification.
+    pub(crate) user_agent: String,
+    /// Write-time classification hint (`claude_metadata`), if any.
+    pub(crate) client_hint: Option<String>,
 }
 
 impl Incoming<'_> {
@@ -556,6 +580,8 @@ struct Asked {
     paid_tools: fastllm_protocol::relay::PaidTools,
     max_output: Option<u64>,
     body_session: Option<String>,
+    /// The request carried Claude Code's `metadata.user_id`.
+    claude_metadata: bool,
 }
 
 /// An upstream body ready to send to one upstream. Built once per upstream

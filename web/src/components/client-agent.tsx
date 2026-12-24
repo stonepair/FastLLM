@@ -1,4 +1,5 @@
 import claude from "@lobehub/icons-static-svg/icons/claudecode-color.svg?url"
+import cherryStudio from "@lobehub/icons-static-svg/icons/cherrystudio-color.svg?url"
 import codex from "@lobehub/icons-static-svg/icons/codex-color.svg?url"
 import opencode from "@lobehub/icons-static-svg/icons/opencode.svg?url"
 import hermes from "@lobehub/icons-static-svg/icons/hermesagent.svg?url"
@@ -9,9 +10,13 @@ import cursor from "@lobehub/icons-static-svg/icons/cursor.svg?url"
 import cline from "@lobehub/icons-static-svg/icons/cline.svg?url"
 import roocode from "@lobehub/icons-static-svg/icons/roocode.svg?url"
 import windsurf from "@lobehub/icons-static-svg/icons/windsurf.svg?url"
+import goose from "@lobehub/icons-static-svg/icons/goose.svg?url"
+import kilocode from "@lobehub/icons-static-svg/icons/kilocode.svg?url"
 import fastllm from "@/assets/brand/fastllm-mark.svg?url"
 import geminiCli from "@/assets/vendors/gemini-cli.svg?url"
+import type { ClientView } from "@/api/types"
 
+/** Logos for the CLI clients the connect examples offer. */
 export const CLIENT_LOGOS = {
   claude,
   codex,
@@ -26,34 +31,41 @@ export const CLIENT_LOGOS = {
   roocode,
   windsurf,
 }
-const NAMES: Record<keyof typeof CLIENT_LOGOS, string> = {
-  claude: "Claude Code",
-  codex: "Codex",
-  geminiCli: "Gemini CLI",
-  opencode: "OpenCode",
-  hermes: "Hermes Agent",
-  openclaw: "OpenClaw",
-  workbuddy: "WorkBuddy",
-  codebuddy: "CodeBuddy",
-  cursor: "Cursor",
-  cline: "Cline",
-  roocode: "Roo Code",
-  windsurf: "Windsurf",
+
+type ClientLogo = { src: string; mono?: boolean }
+
+/** Logos keyed by the client names the gateway's classifier reports. */
+const LOGOS: Record<string, ClientLogo> = {
+  "Claude Code": { src: claude },
+  Codex: { src: codex },
+  "Gemini CLI": { src: geminiCli },
+  OpenCode: { src: opencode, mono: true },
+  "Hermes Agent": { src: hermes, mono: true },
+  OpenClaw: { src: openclaw },
+  WorkBuddy: { src: workbuddy },
+  CodeBuddy: { src: codebuddy },
+  Cursor: { src: cursor, mono: true },
+  Cline: { src: cline, mono: true },
+  "Roo Code": { src: roocode, mono: true },
+  Windsurf: { src: windsurf, mono: true },
+  "Cherry Studio": { src: cherryStudio },
+  Goose: { src: goose, mono: true },
+  "Kilo Code": { src: kilocode, mono: true },
 }
-const MONO = new Set([
-  "opencode",
-  "hermes",
-  "cursor",
-  "cline",
-  "roocode",
-  "windsurf",
-])
+
+const KIND_LABELS: Record<string, string> = {
+  client: "Client",
+  sdk: "SDK",
+  raw: "HTTP library",
+  unknown: "Unknown",
+  empty: "No User-Agent",
+}
 
 export function ClientAgent({
-  agent,
+  client,
   system,
 }: {
-  agent: string | null
+  client: ClientView | null
   system: boolean
 }) {
   if (system) {
@@ -64,24 +76,39 @@ export function ClientAgent({
       </span>
     )
   }
-  if (!agent) return <span className="text-muted-foreground">—</span>
-  const [name, version] = agent.split("/", 2)
-  if (!Object.hasOwn(CLIENT_LOGOS, name))
+  if (!client || client.kind === "empty")
     return <span className="text-muted-foreground">—</span>
-  const key = name as keyof typeof CLIENT_LOGOS
+  const logo = LOGOS[client.name]
+  const detail = [
+    client.name,
+    client.version,
+    client.entrypoint && `(${client.entrypoint})`,
+    KIND_LABELS[client.kind] ?? client.kind,
+  ]
+    .filter(Boolean)
+    .join(" ")
+  // SDKs, HTTP libraries and unrecognized products are shown muted: only
+  // interactive clients (the ones with logos) stand out in the log list.
+  const muted = client.kind !== "client"
   return (
     <span
       className="inline-flex items-center gap-1.5 text-sm whitespace-nowrap"
-      title={NAMES[key]}
+      title={detail}
     >
-      <img
-        src={CLIENT_LOGOS[key]}
-        alt=""
-        className={`size-4 ${MONO.has(key) ? "dark:invert" : ""}`}
-      />
-      <span>{NAMES[key]}</span>
-      {version && (
-        <span className="text-xs text-muted-foreground">{version}</span>
+      {logo && (
+        <img
+          src={logo.src}
+          alt=""
+          className={`size-4 shrink-0 object-contain ${logo.mono ? "dark:invert" : ""}`}
+        />
+      )}
+      <span className={muted ? "text-muted-foreground" : undefined}>
+        {client.name}
+      </span>
+      {client.version && (
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {client.version}
+        </span>
       )}
     </span>
   )

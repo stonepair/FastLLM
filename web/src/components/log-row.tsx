@@ -5,11 +5,12 @@
  */
 
 import { useState } from "react"
-import { Check, Copy } from "lucide-react"
+import { Check, Copy, Route } from "lucide-react"
 import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 
 import type { RequestLog } from "@/api/types"
+import { RoutingTimeline } from "@/components/routing-timeline"
 import { ClientAgent } from "@/components/client-agent"
 import {
   Dialog,
@@ -129,6 +130,29 @@ export function LogRow({
               {r.request_id && <RequestIdLine id={r.request_id} />}
             </PopoverContent>
           </Popover>
+          {r.route && (
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t("routing.details")}
+                  title={t("routing.details")}
+                >
+                  <Route />
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
+                <DialogHeader>
+                  <DialogTitle>{t("routing.details")}</DialogTitle>
+                  <DialogDescription className="font-mono break-all">
+                    {r.model}
+                  </DialogDescription>
+                </DialogHeader>
+                <RoutingTimeline log={r} />
+              </DialogContent>
+            </Dialog>
+          )}
           <span className={cn(TAG, r.stream ? "tone-info" : "tone-neutral")}>
             {t(r.stream ? "logs.mode.stream" : "logs.mode.sync")}
           </span>
@@ -178,7 +202,7 @@ export function LogRow({
       </TableCell>
       <TableCell className={showFrom("lg")}>
         <ClientAgent
-          agent={r.client_agent}
+          client={r.client}
           system={approvalCall || r.origin !== "client"}
         />
       </TableCell>

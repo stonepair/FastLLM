@@ -152,7 +152,7 @@ const TAB_OF: Partial<Record<keyof Settings, SettingsTab>> = {
 }
 
 /**
- * The upstream's own settings, in a dialog from its page's header: its
+ * The upstream's own settings, in a dialog from the list or detail page: its
  * name, notes and tags and whether it is on; where it is and its key;
  * its limits, proxy and conversion. One save for all; it starts from the
  * upstream each time it opens.
