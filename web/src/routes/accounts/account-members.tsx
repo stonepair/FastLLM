@@ -191,7 +191,7 @@ export function AccountMembers({
             </div>
             {add && <div className="ml-auto">{add}</div>}
           </div>
-          <div className="rounded-md border bg-card" {...page.frame}>
+          <div className="rounded-md border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>

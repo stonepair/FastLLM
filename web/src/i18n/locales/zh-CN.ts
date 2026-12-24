@@ -329,6 +329,8 @@ const zhCN = {
     models: "模型",
     modelPriceHint: "表中显示模型基础价格，实际计费会应用匹配分组的倍率。",
     modelStatus: "状态",
+    unknownReleaseDate: "发布日期未知",
+    unknownContext: "上下文未知",
     modelTest: "测试",
     modelActions: "{{model}} 的操作",
     sentAs: "上游名称 {{model}}",
@@ -339,11 +341,13 @@ const zhCN = {
   groupModels: {
     help: "价格和可用怎么算",
     helpPrice:
-      "这里展示与渠道匹配的模型价格乘以分组倍率。网关的模型计费价格见「价格」页。",
-    unpriced: "{{count}} 个模型没有价格",
+      "分组倍率只应用于网关计费价。供应商公布的渠道报价与渠道页一致。",
+    unpriced: "{{count}} 个模型没有网关计费价格",
     unpricedHint: "计费的 API 密钥请求这些模型会被拒绝：",
     unpricedRow: "没有价格，计费的 API 密钥请求会被拒绝",
-    noPrice: "无价格",
+    noPrice: "暂无报价",
+    supplierRetired: "厂商已下线",
+    supplierClosedToNewCalls: "已停止新调用",
     setPrices: "去设置价格",
     emptyTitle: "还没有模型",
     emptyDescription:
@@ -1869,6 +1873,7 @@ const zhCN = {
     supplierQuotes: {
       halfStandardRate: "标准 API 费率的 50%",
       freeRate: "免费",
+      freeTrialOnly: "仅供免费体验",
       unpublishedRate: "未公布独立费率",
       limitedFreeRate: "限时免费",
       rate: "费率",

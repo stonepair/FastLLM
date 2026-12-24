@@ -4,8 +4,8 @@
  * An upstream names its vendor only when the gateway treats it specially
  * (for example DeepSeek or TokenSpeed); most are
  * `generic`. So the vendor is
- * found from the upstream's base URL: its host, matched against each
- * vendor's API domains. An upstream at an unknown host has no vendor and
+ * found from the upstream's base URL. DashScope upstreams use Qwen's
+ * branding. An upstream at an unknown host has no vendor and
  * shows its initial instead.
  *
  * Logos are LobeHub's icons (`@lobehub/icons-static-svg`, MIT), bundled
@@ -20,7 +20,9 @@
  */
 
 import ai21 from "@lobehub/icons-static-svg/icons/ai21-brand-color.svg?url"
+import alibaba from "@lobehub/icons-static-svg/icons/alibaba-color.svg?url"
 import alibabacloud from "@lobehub/icons-static-svg/icons/alibabacloud-color.svg?url"
+import antgroup from "@lobehub/icons-static-svg/icons/antgroup-color.svg?url"
 import anthropic from "@lobehub/icons-static-svg/icons/anthropic.svg?url"
 import azure from "@lobehub/icons-static-svg/icons/azure-color.svg?url"
 import baichuan from "@lobehub/icons-static-svg/icons/baichuan-color.svg?url"
@@ -46,17 +48,22 @@ import qwen from "@lobehub/icons-static-svg/icons/qwen-color.svg?url"
 import siliconcloud from "@lobehub/icons-static-svg/icons/siliconcloud-color.svg?url"
 import spark from "@lobehub/icons-static-svg/icons/spark-color.svg?url"
 import stepfun from "@lobehub/icons-static-svg/icons/stepfun-color.svg?url"
+import streamlake from "@lobehub/icons-static-svg/icons/streamlake-color.svg?url"
 import together from "@lobehub/icons-static-svg/icons/together-color.svg?url"
 import vercel from "@lobehub/icons-static-svg/icons/vercel.svg?url"
 import vertex from "@lobehub/icons-static-svg/icons/vertexai-color.svg?url"
 import llamaCpp from "@/assets/vendors/llama-cpp.svg?url"
 import mlx from "@/assets/vendors/mlx.svg?url"
 import mlxDark from "@/assets/vendors/mlx-dark.svg?url"
+import teleai from "@/assets/vendors/teleai.png?url"
 import tokenspeed from "@/assets/vendors/tokenspeed.svg?url"
 // By the SGLang Team, CC BY-NC-ND 4.0, unmodified: src/assets/vendors/NOTICE.md
 import sglang from "@/assets/vendors/sglang.svg?url"
 import vllm from "@lobehub/icons-static-svg/icons/vllm-color.svg?url"
 import wenxin from "@lobehub/icons-static-svg/icons/wenxin-color.svg?url"
+import unisound from "@/assets/vendors/unisound.svg?url"
+import wan from "@/assets/vendors/wan.png?url"
+import xiaomi from "@lobehub/icons-static-svg/icons/xiaomimimo.svg?url"
 import xai from "@lobehub/icons-static-svg/icons/xai.svg?url"
 import yi from "@lobehub/icons-static-svg/icons/yi-color.svg?url"
 import zhipu from "@lobehub/icons-static-svg/icons/zhipu-color.svg?url"
@@ -245,14 +252,21 @@ export const VENDORS: Vendor[] = [
     name: "通义千问",
     logo: qwen,
     mono: false,
-    domains: ["dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com"],
+    domains: [],
   },
   {
     id: "dashscope",
     name: "阿里云百炼",
     logo: alibabacloud,
     mono: false,
-    domains: [],
+    domains: ["dashscope-intl.aliyuncs.com", "maas.aliyuncs.com"],
+  },
+  {
+    id: "dashscope_cn",
+    name: "阿里云百炼（北京）",
+    logo: alibabacloud,
+    mono: false,
+    domains: ["dashscope.aliyuncs.com", "cn-beijing.maas.aliyuncs.com"],
   },
   {
     id: "moonshot",
@@ -281,6 +295,25 @@ export const VENDORS: Vendor[] = [
     logo: minimax,
     mono: false,
     domains: ["minimax.cn", "minimax.chat", "minimaxi.com", "minimax.io"],
+  },
+  {
+    id: "antgroup",
+    name: "蚂蚁数科",
+    logo: antgroup,
+    mono: false,
+    domains: [],
+  },
+  { id: "xiaomi", name: "小米", logo: xiaomi, mono: true, domains: [] },
+  { id: "alibaba", name: "阿里巴巴", logo: alibaba, mono: false, domains: [] },
+  { id: "wan", name: "通义万相", logo: wan, mono: false, domains: [] },
+  { id: "unisound", name: "云知声", logo: unisound, mono: false, domains: [] },
+  { id: "xing", name: "星辰大模型", logo: teleai, mono: false, domains: [] },
+  {
+    id: "vanchin",
+    name: "快手万擎",
+    logo: streamlake,
+    mono: false,
+    domains: ["wanqing.streamlakeapi.com"],
   },
   {
     id: "siliconcloud",
@@ -349,17 +382,26 @@ export function hostOf(baseUrl: string | undefined): string | undefined {
   }
 }
 
-/**
- * The vendor of an upstream: the one its `provider` names, else the one
- * whose API domain its base URL is on. The most specific domain wins, so
- * `openai.azure.com` is Azure, not OpenAI.
- */
+/** DashScope can be the supplier for a Qwen or a third-party model. */
+export function isDashscopeVendor(id: string | undefined): boolean {
+  return id === "dashscope" || id === "dashscope_cn"
+}
+
+/** The upstream's display brand, using the named adapter or its API domain. */
 export function vendorOf(
   provider: string | null | undefined,
   baseUrl: string | undefined
 ): Vendor | undefined {
   const named = provider ? byId.get(provider) : undefined
   if (named) return named
+  const endpoint = vendorOfEndpoint(baseUrl)
+  return isDashscopeVendor(endpoint?.id) ? byId.get("qwen") : endpoint
+}
+
+/** The supplier operating the API domain, preferring the most specific match. */
+export function vendorOfEndpoint(
+  baseUrl: string | undefined
+): Vendor | undefined {
   const host = hostOf(baseUrl)
   if (!host) return undefined
   let best: { vendor: Vendor; length: number } | undefined
@@ -396,16 +438,22 @@ const MODEL_PREFIXES: [RegExp, string][] = [
   [/^(jamba|j2)/, "ai21"],
   [/^(sonar|pplx)/, "perplexity"],
   [/^nemotron/, "nvidia"],
-  [/^(qwen|qwq|qvq)/, "qwen"],
+  [/^(qwen|qwq|qvq|tongyi-intent-detect-)/, "qwen"],
+  [/^wan(?:x-|[\d.]+-)/, "wan"],
+  [/^(fun-asr-|gui-plus(?:$|-)|tongyi-xiaomi-analysis-|z-image-)/, "alibaba"],
   [/^(moonshot|kimi)/, "moonshot"],
   [/^(zai-)?(glm|chatglm|cogview)/, "zhipu"],
   [/^doubao/, "doubao"],
-  [/^(abab|minimax)/, "minimax"],
+  [/^(abab|minimax|speech-\d)/, "minimax"],
   [/^baichuan/, "baichuan"],
   [/^hunyuan/, "hunyuan"],
   [/^ernie/, "wenxin"],
   [/^(spark|generalv)/, "spark"],
   [/^step-/, "stepfun"],
+  [/^ling-/, "antgroup"],
+  [/^mimo-/, "xiaomi"],
+  [/^unisound-/, "unisound"],
+  [/^xing\d/, "xing"],
   [/^yi-/, "yi"],
 ]
 
@@ -424,7 +472,7 @@ const BEDROCK_PREFIXES = new Set([
  * `openai/` or `anthropic.` is skipped. None for unknown names.
  */
 export function vendorOfModel(model: string): Vendor | undefined {
-  let name = model.toLowerCase()
+  let name = model.toLowerCase().replace(/^cmaas-/, "")
   // `openrouter/anthropic/claude-…`: the last path segment is the model.
   name = name.slice(name.lastIndexOf("/") + 1)
   // `us.anthropic.claude-…` (Bedrock's cross-region profiles): a region

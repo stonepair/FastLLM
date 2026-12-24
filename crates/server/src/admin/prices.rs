@@ -20,6 +20,8 @@ use super::error::store_error;
 use super::{Admin, AdminError, audit, snapshot};
 use crate::state::AppState;
 
+pub(super) mod model_table;
+
 /// A model's price. Token prices are micro-USD per million tokens.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -544,6 +546,13 @@ pub(super) async fn list_prices(
     _: Admin,
     State(st): State<Arc<AppState>>,
 ) -> Result<impl IntoResponse, AdminError> {
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(effective_prices(&st).await?),
+    ))
+}
+
+async fn effective_prices(st: &AppState) -> Result<Vec<ModelPrice>, AdminError> {
     let custom = st.store().pricing().prices().await.map_err(store_error)?;
     let (_, installed) = st.store().pricing().catalog().await.map_err(store_error)?;
     let mut out: Vec<ModelPrice> = Vec::with_capacity(custom.len());
@@ -575,7 +584,7 @@ pub(super) async fn list_prices(
         );
     }
     out.sort_by(|a, b| a.model.cmp(&b.model));
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(out)))
+    Ok(out)
 }
 
 /// `PUT /api/admin/prices`: creates or replaces one model's price.

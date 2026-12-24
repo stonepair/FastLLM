@@ -653,7 +653,7 @@ export function GrantPicker({
         </div>
       </div>
       {/* Kept the height of its tallest page, so the pager stays put. */}
-      <div className="rounded-md border bg-card" {...page.frame}>
+      <div className="rounded-md border bg-card">
         <ul className="divide-y">
           {page.rows.map((r) => {
             const picked = byId.get(r.id)

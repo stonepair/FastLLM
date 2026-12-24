@@ -78,6 +78,31 @@ export type GroupRow = {
   onToggle: () => void
 }
 
+export type UpstreamModelMeta = {
+  release_date?: string
+  contextTokens?: number
+}
+
+export function UpstreamModelMetadata({
+  release_date,
+  contextTokens,
+}: UpstreamModelMeta) {
+  const { t } = useTranslation()
+  return (
+    <div className="text-xs text-muted-foreground tabular-nums">
+      {release_date ? (
+        <time dateTime={release_date}>{release_date}</time>
+      ) : (
+        t("upstreamDetail.unknownReleaseDate")
+      )}
+      {" · "}
+      {contextTokens
+        ? t("prices.context", { size: contextSize(contextTokens) })
+        : t("upstreamDetail.unknownContext")}
+    </div>
+  )
+}
+
 /**
  * One row of the price list: a price; in the by-model view also a model
  * whose prices fold under it (`group`, showing its lead price), or one
@@ -96,6 +121,7 @@ export function PriceRow({
   allColumns = false,
   showPriceEvidence = true,
   vendorCell,
+  upstreamModelMeta,
   alias,
   modelActions,
   end,
@@ -115,6 +141,7 @@ export function PriceRow({
   allColumns?: boolean
   showPriceEvidence?: boolean
   vendorCell?: ReactNode
+  upstreamModelMeta?: UpstreamModelMeta
   /** The name used by this upstream, when it maps the client-facing name. */
   alias?: string | null
   modelActions?: ReactNode
@@ -126,12 +153,15 @@ export function PriceRow({
   const lang = i18n.language
   const display = p.cny_rates ?? p
   const currency = p.cny_rates ? "CNY" : "USD"
+  const model = group?.key ?? p.model
   return (
     <TableRow
       className={cn(group && "cursor-pointer", nested && "bg-muted/30")}
       onClick={group?.onToggle}
     >
-      <TableCell className={allColumns ? undefined : showFrom("sm")}>
+      <TableCell
+        className={allColumns || vendorCell ? undefined : showFrom("sm")}
+      >
         {vendorCell ??
           (group ? (
             <Sellers prices={group.prices} />
@@ -154,50 +184,62 @@ export function PriceRow({
             !nested && <span aria-hidden className="w-4 shrink-0" />
           )}
           {/* The vendor column's icon, while it is hidden. */}
-          {!allColumns &&
-            (vendorCell ? (
-              <div className={onlyBelow("sm")}>{vendorCell}</div>
-            ) : (
-              <VendorIcon
-                name={p.model}
-                vendor={vendorById.get(priceVendor(p))}
-                size="sm"
-                className={onlyBelow("sm")}
-              />
-            ))}
+          {!allColumns && !vendorCell && (
+            <VendorIcon
+              name={p.model}
+              vendor={vendorById.get(priceVendor(p))}
+              size="sm"
+              className={onlyBelow("sm")}
+            />
+          )}
           {/* Long Bedrock ids wrap rather than widen the
               table. */}
           <div className="flex min-w-0 flex-col">
             <div className="group flex items-center gap-1">
               <span
                 className={cn(
-                  "font-mono wrap-anywhere whitespace-normal",
+                  "font-mono",
+                  vendorCell
+                    ? "whitespace-nowrap"
+                    : "wrap-anywhere whitespace-normal",
                   nested ? "text-xs text-muted-foreground" : "text-sm",
                   withheld && "text-muted-foreground line-through"
                 )}
               >
-                {breakable(group ? group.key : p.model)}
+                {vendorCell ? model : breakable(model)}
               </span>
               {modelActions}
             </div>
             {alias && (
-              <span className="font-mono text-xs wrap-anywhere whitespace-normal text-muted-foreground">
+              <span
+                className={cn(
+                  "font-mono text-xs text-muted-foreground",
+                  vendorCell
+                    ? "whitespace-nowrap"
+                    : "wrap-anywhere whitespace-normal"
+                )}
+              >
                 {t("upstreamDetail.sentAs", { model: alias })}
               </span>
             )}
-            {!nested && (p.release_date || p.max_input_tokens) && (
-              <span className="text-xs whitespace-normal text-muted-foreground tabular-nums">
-                {[
-                  p.release_date,
-                  p.max_input_tokens &&
-                    t("prices.context", {
-                      size: contextSize(p.max_input_tokens),
-                    }),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
+            {upstreamModelMeta && (
+              <UpstreamModelMetadata {...upstreamModelMeta} />
             )}
+            {!upstreamModelMeta &&
+              !nested &&
+              (p.release_date || p.max_input_tokens) && (
+                <span className="text-xs whitespace-normal text-muted-foreground tabular-nums">
+                  {[
+                    p.release_date,
+                    p.max_input_tokens &&
+                      t("prices.context", {
+                        size: contextSize(p.max_input_tokens),
+                      }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              )}
             {!allColumns && (
               <Extras price={p} className={cn("mt-1", onlyBelow("xl"))} />
             )}
@@ -497,7 +539,7 @@ function PriceSource({
 }
 
 /** A context window as the model lists show it: `128K`, `1M`, `1.1M`. */
-function contextSize(n: number): string {
+export function contextSize(n: number): string {
   if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(1)}M`
   return `${Math.round(n / 1000)}K`
 }

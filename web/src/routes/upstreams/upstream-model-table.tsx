@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query"
 import { MoreHorizontal, Search, Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { pricesQuery } from "@/api/prices"
-import type { ModelPrice, Upstream } from "@/api/types"
+import { modelPriceTableQuery } from "@/api/prices"
+import type { Upstream } from "@/api/types"
 import { CopyText } from "@/components/copy-text"
 import { Pager, usePages } from "@/components/pager"
 import { QueryError } from "@/components/query-error"
@@ -28,25 +28,17 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
+import { DEFAULT_SORT, SORTS, type Sort } from "@/routes/prices/filters"
+import { ModelPriceTableHead } from "@/routes/prices/model-price-table"
 import {
-  compare,
-  DEFAULT_SORT,
-  SORTS,
-  type Sort,
-} from "@/routes/prices/filters"
-import {
-  ModelPriceTableHead,
-  UnpricedModelRow,
-} from "@/routes/prices/model-price-table"
-import { matchesChannelPrice } from "@/routes/prices/channel-prices"
-import { ChannelVendors } from "@/routes/prices/channel-vendors"
-import { PriceRow } from "@/routes/prices/price-row"
+  channelModelPrice,
+  ChannelModelPriceRow,
+  sortChannelModels,
+} from "@/routes/prices/channel-model-price"
 import type { Health } from "./health"
 import { DeleteModelDialog } from "./listing-sync"
 import { TestButton, TestStatus, useModelTests } from "./model-tests"
-import { ModelStatus, modelRows, type ModelRow } from "./models-cell"
-
-const noop = () => {}
+import { ModelStatus, modelRows } from "./models-cell"
 
 export function UpstreamModelTable({
   upstream,
@@ -59,8 +51,8 @@ export function UpstreamModelTable({
   now: number
   canManage: boolean
 }) {
-  const { t } = useTranslation()
-  const prices = useQuery(pricesQuery)
+  const { t, i18n } = useTranslation()
+  const prices = useQuery(modelPriceTableQuery("upstream", upstream.id))
   const [filter, setFilter] = useState("")
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT)
   const [removing, setRemoving] = useState<string | null>(null)
@@ -69,30 +61,21 @@ export function UpstreamModelTable({
   const last = upstream.models.length <= 1
   const rows = useMemo(() => modelRows(upstream, health), [upstream, health])
   const items = useMemo(() => {
-    const byName = new Map(
-      (prices.data ?? []).map((price) => [price.model, price])
-    )
+    const models = new Map(rows.map((row) => [row.model, row]))
     const query = filter.trim().toLowerCase()
-    const priced: { row: ModelRow; price: ModelPrice; unmatched?: never }[] = []
-    const unpriced: { row: ModelRow; price: undefined; unmatched: boolean }[] =
-      []
-    for (const row of rows) {
-      const price = byName.get(row.model)
+    const visible = (prices.data?.rows ?? []).flatMap((entry) => {
+      const row = models.get(entry.model)
       if (
-        query &&
-        !row.model.toLowerCase().includes(query) &&
-        !row.sentAs?.toLowerCase().includes(query)
+        !row ||
+        (query &&
+          !row.model.toLowerCase().includes(query) &&
+          !row.sentAs?.toLowerCase().includes(query))
       )
-        continue
-      if (price && matchesChannelPrice(price, [upstream]))
-        priced.push({ row, price })
-      else
-        unpriced.push({ row, price: undefined, unmatched: price !== undefined })
-    }
-    const priceOrder = compare(sort, new Map())
-    priced.sort((a, b) => priceOrder(a.price, b.price))
-    return [...priced, ...unpriced]
-  }, [prices.data, rows, filter, sort, upstream])
+        return []
+      return [{ ...channelModelPrice(entry, t), row }]
+    })
+    return sortChannelModels(visible, sort, t, i18n.language)
+  }, [prices.data, rows, filter, sort, t, i18n.language])
   const page = usePages(items, "upstream-models")
 
   return (
@@ -138,7 +121,7 @@ export function UpstreamModelTable({
         <Skeleton className="h-36 w-full" />
       ) : (
         <>
-          <div className="rounded-md border bg-card" {...page.frame}>
+          <div className="rounded-md border bg-card">
             <Table>
               <ModelPriceTableHead
                 vendorLabel={t("groupModels.col.channelVendor")}
@@ -155,7 +138,6 @@ export function UpstreamModelTable({
                   </span>
                 }
                 actions={canManage ? t("upstreams.actions") : undefined}
-                modelClassName="min-w-28 @lg/main:min-w-56"
               />
               <TableBody>
                 {items.length === 0 ? (
@@ -168,7 +150,8 @@ export function UpstreamModelTable({
                     </TableCell>
                   </TableRow>
                 ) : (
-                  page.rows.map(({ row, price, unmatched }) => {
+                  page.rows.map((item) => {
+                    const { row } = item
                     const test = tests.row(row.model)
                     const end = (
                       <span className="flex justify-end">
@@ -225,25 +208,11 @@ export function UpstreamModelTable({
                         </DropdownMenu>
                       </div>
                     ) : undefined
-                    return price ? (
-                      <PriceRow
+                    return (
+                      <ChannelModelPriceRow
                         key={row.model}
-                        price={price}
-                        vendorCell={<ChannelVendors upstreams={[upstream]} />}
-                        canWrite={false}
-                        onEdit={noop}
-                        onDelete={noop}
-                        alias={row.sentAs}
-                        modelActions={actions}
-                        end={end}
-                        actions={rowActions}
-                      />
-                    ) : (
-                      <UnpricedModelRow
-                        key={row.model}
-                        model={row.model}
-                        unmatched={unmatched}
-                        vendorCell={<ChannelVendors upstreams={[upstream]} />}
+                        row={item}
+                        upstreams={[upstream]}
                         alias={row.sentAs}
                         modelActions={actions}
                         end={end}

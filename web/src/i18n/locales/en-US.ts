@@ -340,6 +340,8 @@ const enUS: Messages = {
     modelPriceHint:
       "These are base prices. Billing applies the matching group’s multiplier.",
     modelStatus: "Status",
+    unknownReleaseDate: "Release date unknown",
+    unknownContext: "Context unknown",
     modelTest: "Test",
     modelActions: "Actions for {{model}}",
     sentAs: "Upstream name {{model}}",
@@ -350,11 +352,13 @@ const enUS: Messages = {
   groupModels: {
     help: "How prices and availability are worked out",
     helpPrice:
-      "Shows matching model prices multiplied by the group rate. The Prices page lists the gateway's model prices.",
-    unpriced: "{{count}} models have no price",
+      "The group multiplier applies to gateway rates. Published supplier rates are the same as on the upstream page.",
+    unpriced: "{{count}} models have no gateway price",
     unpricedHint: "Billed API keys are refused these models:",
     unpricedRow: "No price: billed API keys are refused it",
-    noPrice: "No price",
+    noPrice: "No quote available",
+    supplierRetired: "Retired by supplier",
+    supplierClosedToNewCalls: "Closed to new calls",
     setPrices: "Set prices",
     emptyTitle: "No models yet",
     emptyDescription:
@@ -1976,6 +1980,7 @@ const enUS: Messages = {
     supplierQuotes: {
       halfStandardRate: "50% of standard API rates",
       freeRate: "Free",
+      freeTrialOnly: "Free trial only",
       unpublishedRate: "No separate price published",
       limitedFreeRate: "Free for a limited time",
       rate: "Rate",

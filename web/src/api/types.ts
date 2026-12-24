@@ -3280,6 +3280,47 @@ export type ModelPrice = {
   max_output_tokens?: number
 }
 
+export type ModelPriceTable = {
+  rows: Array<ModelPriceTableRow>
+  /**
+   * Client model names with no gateway rate configured.
+   */
+  without_gateway_price: Array<string>
+}
+
+export type ModelPriceTableRow = {
+  model: string
+  upstream_ids: Array<number>
+  release_date: string | null
+  context_tokens: number | null
+  rates: ModelPriceRates
+}
+
+export type ModelPriceRates =
+  | { kind: "gateway"; price: ModelPrice }
+  | { kind: "reference"; supplier: string; quote: SupplierModelQuote }
+  | { kind: "missing"; unmatched: boolean; state?: SupplierModelState }
+
+export type SupplierModelState = "retired" | "closed_to_new_calls"
+
+export type SupplierModelQuote = {
+  model: string
+  release_date?: string
+  source_model?: string
+  context_tokens?: number
+  capabilities: Array<string>
+  rates: Array<SupplierQuoteRate>
+}
+
+export type SupplierQuoteRate = {
+  kind: string
+  conditions: Record<string, string | number | boolean | string[] | null>
+} & (
+  { currency: QuoteCurrency; amount: string; unit: string } | { text: string }
+)
+
+export type QuoteCurrency = "USD" | "CNY"
+
 /**
  * Where a model's price comes from.
  */

@@ -161,6 +161,17 @@ pub(super) async fn sources(
     ))
 }
 
+pub(super) async fn supplier_quotes(
+    st: &AppState,
+    supplier: &str,
+) -> Result<Vec<serde_json::Value>, AdminError> {
+    let publication: Option<SupplierPublication<SupplierQuotes>> = stored_publication(st).await?;
+    Ok(publication
+        .and_then(|mut publication| publication.suppliers.remove(supplier))
+        .filter(|source| source.kind == "supplier")
+        .map_or_else(Vec::new, |source| source.quotes))
+}
+
 async fn local_publication(st: &AppState) -> Result<Option<OfficialPublication>, AdminError> {
     stored_publication(st).await
 }

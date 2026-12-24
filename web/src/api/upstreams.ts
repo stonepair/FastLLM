@@ -5,7 +5,7 @@ import { queryOptions } from "@tanstack/react-query"
 import { queryClient } from "@/lib/query-client"
 
 import { api } from "./client"
-import { changes, keys } from "./keys"
+import { changes, keys, modelPriceKeys } from "./keys"
 import { pages } from "./logs"
 import type {
   BatchUpstreamInput,
@@ -179,10 +179,18 @@ export const applyListing = (id: number, body: ApplyListing) =>
   api<Upstream>(`/upstreams/${id}/listing/apply`, {
     method: "POST",
     body,
-  }).then(saved)
+  }).then(refreshModelPrices)
 
 /** Removes one model from an upstream. */
 export const deleteUpstreamModel = (id: number, model: string) =>
   api<Upstream>(`/upstreams/${id}/models/${encodeURIComponent(model)}`, {
     method: "DELETE",
-  }).then(saved)
+  }).then(refreshModelPrices)
+
+function refreshModelPrices(upstream: Upstream) {
+  return changes(
+    Promise.resolve(saved(upstream)),
+    [...modelPriceKeys.upstream, upstream.id],
+    modelPriceKeys.group
+  )
+}

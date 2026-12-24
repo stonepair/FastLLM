@@ -34,6 +34,8 @@ tasks:
                 produce validated website price assets from local snapshots
   prepare-managed-price-assets <published price-catalog.json> <output-dir> [<reviewed-prices.json>]
                 apply reviewed official quotes to a website price publication
+  prepare-dashscope-price-assets <published price-catalog.json> <output-dir>
+                update the Beijing DashScope supplier quotes
   collect-cny-rate <output.json>
                 fetch the official CFETS USD/CNY reference rate
   collect-supplier-prices <price-sources.json> [supplier ...]
@@ -63,6 +65,15 @@ fn main() -> Result<()> {
                 );
             };
             prices::collect::run(path.as_ref(), suppliers)
+        }
+        Some("prepare-dashscope-price-assets") => {
+            let args: Vec<_> = std::env::args_os().skip(2).collect();
+            let [base, out] = args.as_slice() else {
+                bail!(
+                    "usage: cargo xtask prepare-dashscope-price-assets <published price-catalog.json> <output-dir>"
+                );
+            };
+            prices::prepare_dashscope_assets(base.as_ref(), out.as_ref())
         }
         Some("prepare-managed-price-assets") => {
             let args: Vec<_> = std::env::args_os().skip(2).collect();
