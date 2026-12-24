@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
+import type { SupplierModelState } from "@/api/types"
 import { onlyBelow, showFrom } from "@/components/responsive"
 import {
   TableCell,
@@ -8,29 +9,44 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { VendorIcon } from "@/components/vendor-icon"
 import { cn } from "@/lib/utils"
-import { vendorOfModel } from "@/lib/vendors"
+import { CAPABILITIES } from "./filters"
+import {
+  CapabilityBadges,
+  UpstreamModelMetadata,
+  type UpstreamModelMeta,
+} from "./price-row"
+import {
+  columnRates,
+  QuoteRates,
+  SupplierModelMeta,
+  type QuoteRow,
+} from "./supplier-quotes"
+import { quoteColumns } from "./supplier-rate-display"
+
+const quoteVisibility = [
+  undefined,
+  showFrom("sm"),
+  showFrom("md"),
+  showFrom("lg"),
+  showFrom("xl"),
+]
 
 export function ModelPriceTableHead({
   end,
   actions,
   vendorLabel,
-  modelClassName = "min-w-56",
 }: {
   end?: ReactNode
   actions?: string
   vendorLabel?: string
-  modelClassName?: string
 }) {
   const { t } = useTranslation()
   return (
     <TableHeader>
       <TableRow>
-        <TableHead className={showFrom("sm")}>
-          {vendorLabel ?? t("prices.col.vendor")}
-        </TableHead>
-        <TableHead className={modelClassName}>
+        <TableHead>{vendorLabel ?? t("prices.col.vendor")}</TableHead>
+        <TableHead className="min-w-28 @lg/main:min-w-56">
           {t("prices.col.model")}
         </TableHead>
         <TableHead className="w-0">{t("prices.col.capabilities")}</TableHead>
@@ -61,70 +77,123 @@ export function UnpricedModelRow({
   alias,
   modelActions,
   vendorCell,
+  upstreamModelMeta,
   withheld = false,
   unmatched = false,
+  supplierState,
+  quote,
   end,
   actions,
 }: {
   model: string
   alias?: string | null
   modelActions?: ReactNode
-  vendorCell?: ReactNode
+  vendorCell: ReactNode
+  upstreamModelMeta?: UpstreamModelMeta
   withheld?: boolean
   unmatched?: boolean
+  supplierState?: SupplierModelState
+  quote?: QuoteRow
   end?: ReactNode
   actions?: ReactNode
 }) {
   const { t } = useTranslation()
   return (
     <TableRow>
-      <TableCell className={showFrom("sm")}>
-        {vendorCell ?? (
-          <VendorIcon name={model} vendor={vendorOfModel(model)} size="sm" />
-        )}
-      </TableCell>
+      <TableCell>{vendorCell}</TableCell>
       <TableCell>
-        <div className="flex items-center gap-2">
-          {vendorCell ? (
-            <div className={onlyBelow("sm")}>{vendorCell}</div>
-          ) : (
-            <VendorIcon
-              name={model}
-              vendor={vendorOfModel(model)}
-              size="sm"
-              className={onlyBelow("sm")}
-            />
-          )}
-          <div className="flex min-w-0 flex-col">
-            <div className="group flex items-center gap-1">
-              <span
-                className={cn(
-                  "font-mono text-sm wrap-anywhere whitespace-normal",
-                  withheld && "text-muted-foreground line-through"
-                )}
-              >
-                {model}
-              </span>
-              {modelActions}
-            </div>
-            {alias && (
-              <span className="font-mono text-xs wrap-anywhere whitespace-normal text-muted-foreground">
-                {t("upstreamDetail.sentAs", { model: alias })}
-              </span>
-            )}
+        <div className="flex min-w-0 flex-col">
+          <div className="group flex items-center gap-1">
+            <span
+              title={
+                quote && alias
+                  ? t("upstreamDetail.sentAs", { model: alias })
+                  : undefined
+              }
+              className={cn(
+                "font-mono text-sm whitespace-nowrap",
+                withheld && "text-muted-foreground line-through"
+              )}
+            >
+              {model}
+            </span>
+            {modelActions}
           </div>
+          {upstreamModelMeta ? (
+            <UpstreamModelMetadata {...upstreamModelMeta} />
+          ) : (
+            quote && <SupplierModelMeta quote={quote} />
+          )}
+          {alias && !quote && (
+            <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+              {t("upstreamDetail.sentAs", { model: alias })}
+            </span>
+          )}
         </div>
       </TableCell>
-      <TableCell className="text-sm text-muted-foreground">—</TableCell>
-      <TableCell className="text-xs text-warning">
-        <span title={unmatched ? undefined : t("groupModels.unpricedRow")}>
-          {t(unmatched ? "groupModels.noMatchingQuote" : "groupModels.noPrice")}
-        </span>
-      </TableCell>
-      <TableCell className={showFrom("sm")} />
-      <TableCell className={showFrom("md")} />
-      <TableCell className={showFrom("lg")} />
-      <TableCell className={showFrom("xl")} />
+      {quote ? (
+        <>
+          <TableCell>
+            <CapabilityBadges
+              capabilities={CAPABILITIES.filter((capability) =>
+                quote.capabilities.includes(capability)
+              )}
+            />
+          </TableCell>
+          {quoteColumns.map((column, index) => (
+            <TableCell key={column} className={quoteVisibility[index]}>
+              <QuoteRates
+                column={column}
+                scope={quote.scope}
+                rates={columnRates(quote, column)}
+              />
+              {column === "input" && (
+                <div className={cn("mt-1", onlyBelow("xl"))}>
+                  <QuoteRates
+                    column="extras"
+                    scope={quote.scope}
+                    rates={columnRates(quote, "extras")}
+                  />
+                </div>
+              )}
+            </TableCell>
+          ))}
+        </>
+      ) : (
+        <>
+          <TableCell className="text-sm text-muted-foreground">—</TableCell>
+          <TableCell className="text-xs text-warning">
+            {supplierState ? (
+              <a
+                className="whitespace-nowrap underline decoration-dotted underline-offset-4"
+                href="https://help.aliyun.com/zh/model-studio/model-depreciation"
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t(
+                  supplierState === "retired"
+                    ? "groupModels.supplierRetired"
+                    : "groupModels.supplierClosedToNewCalls"
+                )}
+              </a>
+            ) : (
+              <span
+                title={unmatched ? undefined : t("groupModels.unpricedRow")}
+              >
+                {t(
+                  unmatched
+                    ? "groupModels.noMatchingQuote"
+                    : "groupModels.noPrice"
+                )}
+              </span>
+            )}
+          </TableCell>
+          <TableCell className={showFrom("sm")} />
+          <TableCell className={showFrom("md")} />
+          <TableCell className={showFrom("lg")} />
+          <TableCell className={showFrom("xl")} />
+        </>
+      )}
       {end !== undefined && (
         <TableCell onClick={(e) => e.stopPropagation()}>{end}</TableCell>
       )}

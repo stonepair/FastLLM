@@ -917,3 +917,536 @@ async fn a_private_group_is_for_the_accounts_assigned_it_a_public_one_for_all() 
         .await;
     assert_eq!(r.status(), 400);
 }
+
+fn claude_classifier_context() -> Value {
+    json!({
+        "live_cwd": "/workspace",
+        "trusted_directories": {"primary": {"path": "/workspace"}},
+        "rules": {"allow": [], "deny": [], "ask": []},
+        "auto_mode": {"hard_deny": [], "soft_deny": [], "allow": []}
+    })
+}
+
+#[tokio::test]
+async fn claude_approval_is_scoped_and_bills_only_the_configured_reviewer() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    use axum::http::{HeaderMap, StatusCode, header};
+    use axum::response::IntoResponse;
+    use fastllm_store::{GroupRef, UpstreamRef};
+    use reqwest::Method;
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let failed = Arc::new(AtomicBool::new(false));
+    let main = common::serve(Router::new().route("/v1/messages", post(
+        |headers: HeaderMap, axum::Json(body): axum::Json<Value>| async move {
+            if body.get("safeguards").is_none() {
+                assert_eq!(headers["anthropic-beta"], "kept-beta");
+            }
+            if body["stream"] == true {
+                return ([(header::CONTENT_TYPE, "text/event-stream")], concat!(
+                    "event: message_start\r\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5}}}\r\n\r\n",
+                    "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_a\",\"name\":\"Bash\",\"input\":{}}}\n\n",
+                    "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"command\\\":\\\"printf hi\\\"}\"}}\n\n",
+                    "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                    "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":10}}\n\n",
+                    "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+                )).into_response();
+            }
+            axum::Json(json!({
+                "id": "m1", "type": "message", "role": "assistant", "model": "main",
+                "stop_reason": "tool_use", "usage": {"input_tokens": 5, "output_tokens": 10},
+                "content": [{"type": "tool_use", "id": "toolu_a", "name": "Bash",
+                             "input": {"command": "printf hi"}}],
+            })).into_response()
+        }
+    ))).await;
+    let reviewer = common::serve(Router::new().route(
+        "/v1/chat/completions",
+        post({
+            let calls = calls.clone();
+            let failed = failed.clone();
+            move |axum::Json(body): axum::Json<Value>| {
+                let calls = calls.clone();
+                let failed = failed.clone();
+                async move {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    if failed.load(Ordering::SeqCst) {
+                        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                    }
+                    assert_eq!(body["model"], "review");
+                    let content = body["messages"].as_array().unwrap().last().unwrap()["content"]
+                        .as_str()
+                        .unwrap();
+                    let input: Value = serde_json::from_str(content).unwrap();
+                    assert_eq!(input["actions"][0]["input"]["command"], "printf hi");
+                    assert_eq!(input["context"]["history"][0]["content"], "Print hi");
+                    let verdict = if input["context"]["permissions"]["test_deny"] == true {
+                        "deny"
+                    } else {
+                        "allow"
+                    };
+                    let result =
+                        json!({"decisions": [{"id": "toolu_a", "verdict": verdict}]}).to_string();
+                    let mut answer = common::chat_reply("review", result);
+                    answer["usage"] =
+                        json!({"prompt_tokens": 12, "completion_tokens": 3, "total_tokens": 15});
+                    axum::Json(answer).into_response()
+                }
+            }
+        }),
+    ))
+    .await;
+    let store = common::memory_store().await;
+    let main = store
+        .upsert(&upstream("main", Protocol::Anthropic, main, 0, &["main"]))
+        .await
+        .unwrap();
+    let reviewer = store
+        .upsert(&upstream(
+            "reviewer",
+            Protocol::OpenAiChat,
+            reviewer,
+            0,
+            &["review"],
+        ))
+        .await
+        .unwrap();
+    let groups = store.groups();
+    let primary = groups.create("claude", None).await.unwrap();
+    let outside = groups.create("chat-only", None).await.unwrap();
+    for (group, upstream) in [(primary, main), (outside, reviewer)] {
+        groups
+            .add_upstream(&GroupRef::Id(group), &UpstreamRef::Id(upstream), at(0))
+            .await
+            .unwrap();
+    }
+    let key = common::group_key(&store, &[primary, outside], &["main", "review"]).await;
+    common::owner_with_token(&store, "owner", ADMIN).await;
+    let state = Arc::new(
+        AppState::new(store.clone(), Settings::from_lookup(|_| None).unwrap())
+            .await
+            .unwrap(),
+    );
+    state.start_request_log();
+    let addr = common::serve(fastllm_server::app(state.clone())).await;
+    let gw = Gw {
+        base: format!("http://{addr}"),
+        store,
+        state,
+        c: reqwest::Client::new(),
+    };
+    let sid = groups
+        .list()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|group| group.id == primary)
+        .unwrap()
+        .sid;
+    let path = format!("/groups/{primary}/claude-approval");
+
+    let messages = |selected: Option<&str>, stream, deny| {
+        let mut context = claude_classifier_context();
+        context["test_deny"] = json!(deny);
+        let request =
+            gw.c.post(format!("{}/v1/messages", gw.base))
+                .bearer_auth(key)
+                .header("x-request-id", "approval-integration")
+                .header("anthropic-beta", "dangerous-tool-use-2026-09-03,kept-beta")
+                .json(&json!({"model": "main", "stream": stream, "max_tokens": 64,
+                "messages": [{"role": "user", "content": "Print hi"}],
+                "safeguards": [{"type": "dangerous_tool_use", "classifier_context": context}]}));
+        if let Some(selected) = selected {
+            request.header("x-fastllm-group", selected)
+        } else {
+            request
+        }
+    };
+    let response: Value = messages(None, false, false)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(response.get("safeguard_results").is_none());
+
+    let unavailable_path = format!("/groups/{outside}/claude-approval");
+    assert_eq!(
+        gw.admin(
+            Method::PUT,
+            &unavailable_path,
+            Some(json!({"mode": "allow"}))
+        )
+        .await
+        .status(),
+        400
+    );
+    let model = json!({"mode": "model", "upstream": reviewer, "model": "review"});
+    assert_eq!(
+        gw.admin(Method::PUT, &path, Some(model.clone()))
+            .await
+            .status(),
+        400
+    );
+    assert_eq!(
+        gw.admin(Method::PUT, &path, Some(json!({"mode": "allow"})))
+            .await
+            .status(),
+        200
+    );
+    assert_eq!(
+        messages(None, false, false).send().await.unwrap().status(),
+        400
+    );
+    assert_eq!(
+        messages(Some("grp_unauthorized"), false, false)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        400
+    );
+    let stream = messages(Some(&sid), true, false)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(stream.contains("\"outcome\":\"not_flagged\""), "{stream}");
+    assert!(stream.contains("message_stop"), "{stream}");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    groups
+        .add_upstream(&GroupRef::Id(primary), &UpstreamRef::Id(reviewer), at(0))
+        .await
+        .unwrap();
+    gw.reload().await;
+    let price = json!({"model": "review", "input": 2_000_000, "output": 10_000_000});
+    assert_eq!(
+        gw.admin(Method::PUT, "/prices", Some(price)).await.status(),
+        200
+    );
+    assert_eq!(
+        gw.admin(Method::PUT, &path, Some(model)).await.status(),
+        200
+    );
+    let verdict = |response: &Value| {
+        response["safeguard_results"][0]["status"]["tool_uses"]["toolu_a"].clone()
+    };
+    let response: Value = messages(Some(&sid), false, false)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(verdict(&response)["outcome"], "not_flagged", "{response}");
+    let response: Value = messages(Some(&sid), false, true)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(verdict(&response)["outcome"], "flagged", "{response}");
+    let logs = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        loop {
+            let rows: Vec<Value> = gw
+                .admin(
+                    Method::GET,
+                    "/logs?model=review&request_id=approval-integration",
+                    None,
+                )
+                .await
+                .json()
+                .await
+                .unwrap();
+            if rows.len() == 2 {
+                break rows;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            assert!(rows.len() < 2, "{rows:?}");
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        logs[0]["approval"]["tools"],
+        json!([{"name": "Bash", "verdict": "deny"}])
+    );
+    assert_eq!(
+        logs[1]["approval"]["tools"],
+        json!([{"name": "Bash", "verdict": "allow"}])
+    );
+    for row in logs {
+        assert_eq!(row["model"], "review");
+        assert_eq!(row["client_agent"], "claudeApproval");
+        assert_eq!(row["cost"], 54);
+        assert_eq!(row["request_id"], "approval-integration");
+        assert_eq!(row["approval"]["model"], "review");
+    }
+    let main_logs: Vec<Value> = gw
+        .admin(
+            Method::GET,
+            "/logs?model=main&request_id=approval-integration",
+            None,
+        )
+        .await
+        .json()
+        .await
+        .unwrap();
+    let summaries: Vec<_> = main_logs
+        .iter()
+        .filter_map(|row| row.get("approval"))
+        .collect();
+    assert_eq!(
+        summaries,
+        [
+            &json!({"model": "review", "tools": [{"name": "Bash", "verdict": "deny"}]}),
+            &json!({"model": "review", "tools": [{"name": "Bash", "verdict": "allow"}]}),
+            &json!({"model": null, "tools": [{"name": "Bash", "verdict": "allow"}]}),
+        ]
+    );
+
+    failed.store(true, Ordering::SeqCst);
+    let response: Value = messages(Some(&sid), false, false)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(verdict(&response)["type"], "unavailable", "{response}");
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn claude_stream_review_waits_for_completion_and_preserves_billing() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use axum::http::header::CONTENT_TYPE;
+    use axum::response::IntoResponse;
+    use tokio::sync::Notify;
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let reviewer_started = Arc::new(Notify::new());
+    let finish_review = Arc::new(Notify::new());
+    let addr = common::serve(Router::new().route(
+        "/v1/messages",
+        post({
+            let calls = calls.clone();
+            let reviewer_started = reviewer_started.clone();
+            let finish_review = finish_review.clone();
+            move |axum::Json(body): axum::Json<Value>| {
+                let calls = calls.clone();
+                let reviewer_started = reviewer_started.clone();
+                let finish_review = finish_review.clone();
+                async move {
+                    if body["model"] == "review" {
+                        calls.fetch_add(1, Ordering::SeqCst);
+                        let input: Value =
+                            serde_json::from_str(body["messages"][0]["content"].as_str().unwrap())
+                                .unwrap();
+                        assert_eq!(input["context"]["history"].as_array().unwrap().last().unwrap()["content"], "Print hi");
+                        if input["context"]["permissions"]["large_history"] == true {
+                            assert_eq!(input["context"]["history_omitted"], 1);
+                            assert_eq!(input["context"]["history"].as_array().unwrap().len(), 1);
+                        }
+                        if input["context"]["permissions"]["wait"] == true {
+                            reviewer_started.notify_one();
+                            finish_review.notified().await;
+                        }
+                        if input["context"]["permissions"]["timeout"] == true {
+                            tokio::time::sleep(Duration::from_secs(2)).await;
+                        }
+                        return axum::Json(json!({
+                            "id": "msg_review", "type": "message", "role": "assistant",
+                            "model": "review", "stop_reason": "end_turn",
+                            "content": [{"type": "text", "text": "{\"decisions\":[{\"id\":\"toolu_a\",\"verdict\":\"allow\"}]}"}],
+                            "usage": {"input_tokens": 12, "output_tokens": 3}
+                        })).into_response();
+                    }
+
+                    const TOOL: &str = concat!(
+                        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5}}}\n\n",
+                        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_a\",\"name\":\"Bash\",\"input\":{\"command\":\"printf hi\"}}}\n\n",
+                        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                    );
+                    let stop_reason = if body["scenario"] == "max_tokens" { "max_tokens" } else { "tool_use" };
+                    let delta = json!({"type": "message_delta", "delta": {"stop_reason": stop_reason}, "usage": {"output_tokens": 10}});
+                    let mut stream = format!("{TOOL}event: message_delta\ndata: {delta}\n\n");
+                    if body["scenario"] != "incomplete" {
+                        stream.push_str("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n");
+                    }
+                    ([(CONTENT_TYPE, "text/event-stream")], stream).into_response()
+                }
+            }
+        }),
+    )).await;
+    let store = common::memory_store().await;
+    let mut configured = upstream("shared", Protocol::Anthropic, addr, 0, &["main", "review"]);
+    configured
+        .settings
+        .insert("max_concurrency".into(), json!(1));
+    configured
+        .settings
+        .insert("first_byte_timeout_secs".into(), json!(1));
+    let upstream_id = store.upsert(&configured).await.unwrap();
+    let groups = store.groups();
+    let group = groups.create("review", None).await.unwrap();
+    groups
+        .add_upstream(
+            &fastllm_store::GroupRef::Id(group),
+            &fastllm_store::UpstreamRef::Id(upstream_id),
+            at(0),
+        )
+        .await
+        .unwrap();
+    let key = common::group_key(&store, &[group], &["main", "review"]).await;
+    common::owner_with_token(&store, "owner", ADMIN).await;
+    let state = Arc::new(
+        AppState::new(store.clone(), Settings::from_lookup(|_| None).unwrap())
+            .await
+            .unwrap(),
+    );
+    state.start_request_log();
+    let addr = common::serve(fastllm_server::app(state.clone())).await;
+    let gw = Gw {
+        base: format!("http://{addr}"),
+        store,
+        state,
+        c: reqwest::Client::new(),
+    };
+    assert_eq!(
+        gw.admin(
+            reqwest::Method::PUT,
+            "/prices",
+            Some(json!({
+                "model": "review", "input": 2_000_000, "output": 10_000_000
+            }))
+        )
+        .await
+        .status(),
+        200
+    );
+    assert_eq!(
+        gw.admin(
+            reqwest::Method::PUT,
+            &format!("/groups/{group}/claude-approval"),
+            Some(json!({"mode": "model", "upstream": upstream_id, "model": "review"})),
+        )
+        .await
+        .status(),
+        200
+    );
+
+    let request = |scenario: &str, context: Value| {
+        let mut history = Vec::new();
+        if context["large_history"] == true {
+            history.push(json!({"role": "user", "content": "x".repeat(150_000)}));
+        }
+        history.push(json!({"role": "user", "content": "Print hi"}));
+        gw.c.post(format!("{}/v1/messages", gw.base))
+            .bearer_auth(key)
+            .header("x-request-id", scenario)
+            .json(&json!({
+                "model": "main", "stream": true, "max_tokens": 64, "scenario": scenario,
+                "messages": history, "safeguards": [
+                    {"type": "dangerous_tool_use", "classifier_context": context}
+                ]
+            }))
+    };
+    let mut long = claude_classifier_context();
+    long["large_history"] = json!(true);
+    let stream = request("long-history", long)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(stream.contains("\"outcome\":\"not_flagged\""), "{stream}");
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    let stream = request("missing-context", json!({}))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(stream.contains("\"type\":\"unavailable\""), "{stream}");
+    let stream = request("max_tokens", claude_classifier_context())
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(stream.contains("\"type\":\"unavailable\""), "{stream}");
+    let stream = request("incomplete", claude_classifier_context())
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(stream.contains("event: error"), "{stream}");
+    assert!(!stream.contains("safeguard_results"), "{stream}");
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    let mut wait = claude_classifier_context();
+    wait["wait"] = json!(true);
+    let response = request("disconnected", wait).send().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(3), reviewer_started.notified())
+        .await
+        .unwrap();
+    drop(response);
+    finish_review.notify_one();
+
+    let mut timeout = claude_classifier_context();
+    timeout["timeout"] = json!(true);
+    // Wait for the detached successful call to settle and release its slot.
+    async fn approval_log(gw: &Gw, request: &str) -> Value {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let rows: Vec<Value> = gw
+                    .admin(
+                        reqwest::Method::GET,
+                        &format!("/logs?model=review&request_id={request}"),
+                        None,
+                    )
+                    .await
+                    .json()
+                    .await
+                    .unwrap();
+                if let Some(row) = rows.into_iter().next() {
+                    return row;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .unwrap()
+    }
+    let row = approval_log(&gw, "disconnected").await;
+    assert_eq!(row["cost"], 54, "{row}");
+    assert_eq!(row["client_agent"], "claudeApproval", "{row}");
+
+    let stream = request("timed-out", timeout)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(stream.contains("\"type\":\"unavailable\""), "{stream}");
+    let row = approval_log(&gw, "timed-out").await;
+    assert_eq!(row["status"], 504, "{row}");
+    assert_eq!(row["cost"], Value::Null, "{row}");
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+}

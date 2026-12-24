@@ -81,7 +81,17 @@ pub(crate) async fn run(
         // is busy rather than queued behind other requests. The session's
         // bound upstream is the exception: it is waited for, briefly.
         let (id, limit) = (attempt.upstream.id, attempt.upstream.max_concurrency);
-        let slot = if n == 0 && sticky {
+        let slot = if let Some(deadline) = req.claude_review_deadline {
+            // Dropping the main stream releases a shared slot asynchronously.
+            // Wait in the existing bounded queue without changing reviewer.
+            acquire_waiting(
+                st,
+                id,
+                limit,
+                deadline.saturating_duration_since(tokio::time::Instant::now()),
+            )
+            .await?
+        } else if n == 0 && sticky {
             let since = Instant::now();
             let slot = acquire_waiting(st, id, limit, STICKY_WAIT).await?;
             waited += since.elapsed();

@@ -31,7 +31,7 @@ const COLUMNS: &str = "id Int64, created_at Int64, api_key_id Nullable(Int64),
     user_id Nullable(Int64), member_id Nullable(Int64), project_id Nullable(Int64),
     org_id Nullable(Int64), cost Nullable(Int64), upstream_cost Nullable(Int64),
     upstream_cost_ratio_ppm Nullable(Int64), original_charge Nullable(String), service_tier Nullable(String), usage_estimated Bool,
-    request_id Nullable(String), origin LowCardinality(String)";
+    request_id Nullable(String), approval_id Nullable(String), origin LowCardinality(String)";
 
 /// HTTP client for a dedicated ClickHouse request log table.
 #[derive(Clone)]
@@ -252,7 +252,7 @@ impl ClickHouseLogs {
     }
 
     pub(super) async fn upgrade_fetch_columns(&self) -> Result<(), StoreError> {
-        self.execute(&format!("ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS web_fetches UInt64 DEFAULT 0, ADD COLUMN IF NOT EXISTS client_web_fetches UInt64 DEFAULT 0, ADD COLUMN IF NOT EXISTS client_agent Nullable(String), ADD COLUMN IF NOT EXISTS original_charge Nullable(String)"), None).await?;
+        self.execute(&format!("ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS web_fetches UInt64 DEFAULT 0, ADD COLUMN IF NOT EXISTS client_web_fetches UInt64 DEFAULT 0, ADD COLUMN IF NOT EXISTS client_agent Nullable(String), ADD COLUMN IF NOT EXISTS original_charge Nullable(String), ADD COLUMN IF NOT EXISTS approval_id Nullable(String)"), None).await?;
         Ok(())
     }
 
@@ -453,12 +453,14 @@ mod upgrade_tests {
             ClickHouseLogs::open(&std::env::var("FASTLLM_TEST_CLICKHOUSE_URL").unwrap()).unwrap();
         let logs = base.test_database().await;
         let source = Uuid::now_v7().to_string();
-        let old = COLUMNS.replace("web_fetches UInt64 DEFAULT 0, client_web_fetches UInt64 DEFAULT 0, client_agent Nullable(String),", "");
+        let old = COLUMNS
+            .replace("web_fetches UInt64 DEFAULT 0, client_web_fetches UInt64 DEFAULT 0, client_agent Nullable(String),", "")
+            .replace("approval_id Nullable(String), ", "");
         logs.execute(&format!("CREATE TABLE {TABLE} ({old}, event_version Int64, retention_anchor Int64, retention_time DateTime MATERIALIZED toDateTime(intDiv(retention_anchor, 1000), 'UTC')) ENGINE = ReplacingMergeTree(event_version) PARTITION BY toYYYYMM(retention_time) ORDER BY id COMMENT '{source}'"), None).await.unwrap();
         logs.prepare(&source).await.unwrap();
         logs.upgrade_fetch_columns().await.unwrap();
-        let rows: Vec<(u64,)> = logs.tuples(&format!("SELECT count() FROM system.columns WHERE database = currentDatabase() AND table = '{TABLE}' AND name IN ('web_fetches', 'client_web_fetches', 'client_agent')")).await.unwrap();
-        assert_eq!(rows[0].0, 3);
+        let rows: Vec<(u64,)> = logs.tuples(&format!("SELECT count() FROM system.columns WHERE database = currentDatabase() AND table = '{TABLE}' AND name IN ('web_fetches', 'client_web_fetches', 'client_agent', 'approval_id')")).await.unwrap();
+        assert_eq!(rows[0].0, 4);
         logs.drop_test_database().await;
     }
 }

@@ -21,7 +21,8 @@ use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use fastllm_store::{
-    GroupAssignment, GroupOrgAssignment, GroupRecord, GroupRef, GroupVisibility, UpstreamRef,
+    ClaudeApproval, GroupAssignment, GroupOrgAssignment, GroupRecord, GroupRef, GroupVisibility,
+    UpstreamRef,
 };
 use serde::{Deserialize, Serialize};
 
@@ -72,6 +73,27 @@ pub(crate) struct Group {
     disabled_models: Vec<String>,
     /// Requests its upstreams served over the last 24 hours.
     usage: GroupUsage,
+    claude_approval_available: bool,
+    claude_approval: ClaudeApprovalSettings,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum ClaudeApprovalSettings {
+    Off,
+    Allow,
+    Model { upstream: i64, model: String },
+}
+
+impl From<ClaudeApproval> for ClaudeApprovalSettings {
+    fn from(value: ClaudeApproval) -> Self {
+        match value {
+            ClaudeApproval::Off => Self::Off,
+            ClaudeApproval::Allow => Self::Allow,
+            ClaudeApproval::Model { upstream, model } => Self::Model { upstream, model },
+        }
+    }
 }
 
 /// An account assigned a group, and the ratio the group charges it.
@@ -184,8 +206,11 @@ impl Group {
         accounts: Vec<GroupAssignment>,
         orgs: Vec<GroupOrgAssignment>,
         orders: Vec<fastllm_store::ModelOrder>,
+        claude_approval_available: bool,
     ) -> Self {
         Self {
+            claude_approval_available,
+            claude_approval: g.claude_approval.into(),
             usage: usage.map_or_else(GroupUsage::default, |u| GroupUsage {
                 requests: u.requests,
                 failed: u.failed,
@@ -374,7 +399,8 @@ async fn all(st: &AppState) -> Result<Vec<Group>, AdminError> {
             let a = accounts.remove(&g.id).unwrap_or_default();
             let os = orgs.remove(&g.id).unwrap_or_default();
             let o = orders.remove(&g.id).unwrap_or_default();
-            Group::of(g, u, a, os, o)
+            let available = st.group_has_claude(g.id);
+            Group::of(g, u, a, os, o, available)
         })
         .collect())
 }
@@ -393,6 +419,7 @@ fn audit_snapshot(g: &Group) -> Option<serde_json::Value> {
     let mut v = snapshot(g)?;
     if let Some(o) = v.as_object_mut() {
         o.remove("usage");
+        o.remove("claude_approval_available");
         o.remove("created_at");
     }
     Some(v)
@@ -604,6 +631,55 @@ pub(super) async fn update(
         &st,
         &who,
         "group.update",
+        "group",
+        Some(id),
+        audit_snapshot(&before),
+        audit_snapshot(&view),
+    )
+    .await;
+    Ok(Json(view))
+}
+
+pub(super) async fn update_claude_approval(
+    who: Admin,
+    State(st): State<Arc<AppState>>,
+    Path(id): Path<i64>,
+    body: Result<Json<ClaudeApprovalSettings>, JsonRejection>,
+) -> Result<Json<Group>, AdminError> {
+    let Json(body) = body.map_err(|e| AdminError::BadRequest(e.body_text()))?;
+    let before = get(&st, id).await?;
+    if !matches!(body, ClaudeApprovalSettings::Off) && !before.claude_approval_available {
+        return Err(AdminError::BadRequest(
+            "this group has no active Anthropic Messages upstream".into(),
+        ));
+    }
+    let approval = match body {
+        ClaudeApprovalSettings::Off => ClaudeApproval::Off,
+        ClaudeApprovalSettings::Allow => ClaudeApproval::Allow,
+        ClaudeApprovalSettings::Model { upstream, model } => {
+            let model = model.trim().to_owned();
+            if model.len() > 255 || st.group_classifier_protocol(id, upstream, &model).is_none() {
+                return Err(AdminError::BadRequest(
+                    "select an available conversation model on an upstream in this group".into(),
+                ));
+            }
+            if st.ledger.model_price(&model).is_none() {
+                return Err(AdminError::BadRequest(
+                    "the approval model needs a configured price".into(),
+                ));
+            }
+            ClaudeApproval::Model { upstream, model }
+        }
+    };
+    st.groups()
+        .set_claude_approval(id, &approval)
+        .await
+        .map_err(store_error)?;
+    let view = get(&st, id).await?;
+    audit(
+        &st,
+        &who,
+        "group.claude_approval",
         "group",
         Some(id),
         audit_snapshot(&before),

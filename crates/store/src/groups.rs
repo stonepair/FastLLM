@@ -117,9 +117,34 @@ pub struct OrgAssignment {
     pub price_ratio: Option<i64>,
 }
 
+/// How FastLLM handles an Anthropic safeguard requested in this group.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum ClaudeApproval {
+    #[default]
+    Off,
+    Allow,
+    Model {
+        upstream: i64,
+        model: String,
+    },
+}
+
+impl ClaudeApproval {
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Allow => "allow",
+            Self::Model { .. } => "model",
+        }
+    }
+}
+
 /// A group as listed, with its members and the API keys bound to it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroupRecord {
+    pub claude_approval: ClaudeApproval,
     pub id: i64,
     pub uid: String,
     /// Short public id, `grp_` and ten hex digits: what the console's

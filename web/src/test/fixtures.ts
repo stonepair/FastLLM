@@ -125,6 +125,8 @@ export function group(over: Partial<Group> = {}): Group {
     orgs: [],
     price_ratio: 1_000_000,
     disabled_models: [],
+    claude_approval_available: false,
+    claude_approval: { mode: "off" },
     usage: { requests: 0, failed: 0, cost: 0 },
     ...over,
   }

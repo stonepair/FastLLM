@@ -12,6 +12,14 @@ import { useTranslation } from "react-i18next"
 import type { RequestLog } from "@/api/types"
 import { ClientAgent } from "@/components/client-agent"
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
   Popover,
   PopoverContent,
   PopoverDescription,
@@ -56,6 +64,7 @@ export function LogRow({
   // fault: red. 4xx is the request's, and a client that left early cut a
   // good answer short: amber.
   const rate = tps(r)
+  const approvalCall = r.client_agent === "claudeApproval"
   const tone =
     r.status >= 500
       ? "error"
@@ -76,7 +85,7 @@ export function LogRow({
         </span>
       </TableCell>
       <TableCell>
-        <span className="flex items-center gap-1.5">
+        <span className="flex flex-wrap items-center gap-1.5">
           <Popover>
             <PopoverTrigger asChild>
               <button
@@ -150,6 +159,9 @@ export function LogRow({
               </TooltipContent>
             </Tooltip>
           )}
+          {(r.approval || approvalCall) && (
+            <ApprovalDetails log={r} lang={lang} approvalCall={approvalCall} />
+          )}
           {r.origin !== "client" && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -165,7 +177,10 @@ export function LogRow({
         </span>
       </TableCell>
       <TableCell className={showFrom("lg")}>
-        <ClientAgent agent={r.client_agent} />
+        <ClientAgent
+          agent={r.client_agent}
+          system={approvalCall || r.origin !== "client"}
+        />
       </TableCell>
       {who !== undefined && (
         <TableCell className={cn("text-sm", showFrom("lg"))}>
@@ -276,6 +291,110 @@ export function LogRow({
 
 /** The request id, with a button to copy it: what to quote when asking
  * an upstream about a request, or to find it here again. */
+function ApprovalDetails({
+  log,
+  lang,
+  approvalCall,
+}: {
+  log: RequestLog
+  lang: string
+  approvalCall: boolean
+}) {
+  const { t } = useTranslation()
+  const summary = log.approval
+  const model = summary?.model ?? (approvalCall ? log.model : null)
+  const requestCharge =
+    log.cost === null
+      ? t("logs.approval.unknownCost")
+      : log.original_charge?.currency === "CNY"
+        ? exactCny(log.original_charge.amount_micros, lang)
+        : usd(log.cost, lang)
+  return (
+    <Dialog>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              aria-label={t("logs.approval.details")}
+              className={cn(
+                TAG,
+                "cursor-pointer tone-info hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+              )}
+            >
+              {t("logs.approval.label")}
+            </button>
+          </DialogTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{t("logs.approval.open")}</TooltipContent>
+      </Tooltip>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t("logs.approval.details")}</DialogTitle>
+          <DialogDescription>{t("claudeApproval.logLabel")}</DialogDescription>
+        </DialogHeader>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+          <dt className="text-muted-foreground">{t("claudeApproval.mode")}</dt>
+          <dd>
+            {t(
+              model === null ? "claudeApproval.allow" : "claudeApproval.model"
+            )}
+          </dd>
+          {model !== null && (
+            <>
+              <dt className="text-muted-foreground">
+                {t("logs.approval.model")}
+              </dt>
+              <dd className="font-mono break-all">{model}</dd>
+            </>
+          )}
+          {approvalCall && (
+            <>
+              <dt className="text-muted-foreground">{t("logs.col.status")}</dt>
+              <dd>
+                {log.status} · {statusText(log, t)}
+              </dd>
+              <dt className="text-muted-foreground">{t("logs.col.cost")}</dt>
+              <dd>{requestCharge}</dd>
+            </>
+          )}
+        </dl>
+        {summary ? (
+          <ul className="divide-y rounded-md border">
+            {summary.tools.map(({ name, verdict }, index) => (
+              <li
+                key={index}
+                className="flex items-center justify-between gap-3 px-3 py-2"
+              >
+                <span className="min-w-0 font-mono break-all">
+                  {name || t("logs.approval.tool")}
+                </span>
+                <span
+                  className={cn(
+                    TAG,
+                    verdict === "allow"
+                      ? "tone-success"
+                      : verdict === "deny"
+                        ? "tone-danger"
+                        : "tone-warning"
+                  )}
+                >
+                  {t(`logs.approval.verdict.${verdict}`)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {t("logs.approval.noVerdicts")}
+          </p>
+        )}
+        {log.request_id && <RequestIdLine id={log.request_id} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function RequestIdLine({ id }: { id: string }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)

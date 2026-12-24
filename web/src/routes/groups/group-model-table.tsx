@@ -4,8 +4,8 @@ import { Link } from "@tanstack/react-router"
 import { Boxes, Search, TriangleAlert } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { pricesQuery } from "@/api/prices"
-import type { Upstream, Group, ModelPrice } from "@/api/types"
+import { modelPriceTableQuery } from "@/api/prices"
+import type { Upstream, Group } from "@/api/types"
 import { useCanWrite } from "@/app/can"
 import { Pager, usePages } from "@/components/pager"
 import { QueryError } from "@/components/query-error"
@@ -39,34 +39,28 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   DEFAULT_SORT,
   SORTS,
-  type Sort,
-  compare,
   groupByModel,
-  matches,
   type ModelGroup,
+  type Sort,
 } from "@/routes/prices/filters"
-import { matchesChannelPrice } from "@/routes/prices/channel-prices"
-import { ChannelVendors } from "@/routes/prices/channel-vendors"
-import { PriceRow } from "@/routes/prices/price-row"
+import { ModelPriceTableHead } from "@/routes/prices/model-price-table"
 import {
-  ModelPriceTableHead,
-  UnpricedModelRow,
-} from "@/routes/prices/model-price-table"
+  channelModelPrice,
+  ChannelModelPriceRow,
+  sortChannelModels,
+  type ChannelModelPrice,
+} from "@/routes/prices/channel-model-price"
 import { type GroupModel, WithholdButton } from "./group-models"
-import { groupPrices } from "./price-scale"
 
 type Item =
-  | { kind: "price"; price: ModelPrice }
-  | { kind: "group"; group: ModelGroup }
-  | { kind: "unpriced"; model: string }
-
-const noop = () => {}
+  | { row: ChannelModelPrice; group?: never }
+  | { row?: never; group: ModelGroup; children: ChannelModelPrice[] }
 
 /**
  * The group's models tab: every model its upstreams serve, at what an API
  * key bound to it pays per million tokens (the price times the group's
- * multiplier), with an option to withhold models for users who can change groups. Prices are set on the prices page, the multiplier on
- * the group. Models with no price are listed after the priced ones.
+ * multiplier) or the channel's supplier quote. Users who can change
+ * groups can also withhold models.
  */
 export function GroupModelTable({
   group: g,
@@ -79,66 +73,61 @@ export function GroupModelTable({
   /** Each model with the upstreams serving it now. */
   models: GroupModel[]
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const canPrice = useCanWrite("prices")
   const canEdit = useCanWrite("upstreams")
   const withheld = useMemo(
     () => new Set(g.disabled_models),
     [g.disabled_models]
   )
-  const byName = useMemo(
-    () => new Map(served.map((m) => [m.model, m])),
-    [served]
-  )
-  const prices = useQuery(pricesQuery)
+  const prices = useQuery(modelPriceTableQuery("group", g.id))
   const [q, setQ] = useState("")
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT)
   const [byModel, setByModel] = useState(false)
   const [open, setOpen] = useState<Set<string>>(new Set())
-
-  const models = useMemo(
-    () => [...new Set(upstreams.flatMap((c) => c.models.map((m) => m.model)))],
+  const channels = useMemo(
+    () => new Map(upstreams.map((upstream) => [upstream.id, upstream])),
     [upstreams]
   )
-  const { priced, unpriced, unmatched } = useMemo(() => {
-    const pricesForGroup = groupPrices(models, prices.data ?? [], g.price_ratio)
-    const unmatched = new Set<string>()
-    const priced = pricesForGroup.priced.filter((price) => {
-      const channels = byName
-        .get(price.model)
-        ?.upstreams.map(({ upstream }) => upstream)
-      if (matchesChannelPrice(price, channels)) return true
-      unmatched.add(price.model)
-      return false
+  const unpriced = prices.data?.without_gateway_price ?? []
+
+  const items = useMemo<Item[]>(() => {
+    const query = q.trim().toLowerCase()
+    const visible = (prices.data?.rows ?? [])
+      .filter(
+        ({ model, rates }) =>
+          model.toLowerCase().includes(query) ||
+          (rates.kind === "reference" &&
+            rates.quote.model.toLowerCase().includes(query))
+      )
+      .map((row) => channelModelPrice(row, t))
+    const sorted = sortChannelModels(visible, sort, t, i18n.language)
+    if (!byModel) return sorted.map((row) => ({ row }))
+    const gatewayRows = new Map(
+      sorted.flatMap((row) => (row.price ? [[row.price, row] as const] : []))
+    )
+    const groups = groupByModel([...gatewayRows.keys()]).filter(
+      ({ prices }) => prices.length > 1
+    )
+    const folded = new Map(
+      groups.flatMap((group) =>
+        group.prices.map((price) => [price, group] as const)
+      )
+    )
+    const shown = new Set<ModelGroup>()
+    return sorted.flatMap<Item>((row) => {
+      const group = row.price && folded.get(row.price)
+      if (!group) return [{ row }]
+      if (shown.has(group)) return []
+      shown.add(group)
+      return [
+        {
+          group,
+          children: group.prices.map((price) => gatewayRows.get(price)!),
+        },
+      ]
     })
-    return { priced, unpriced: pricesForGroup.unpriced, unmatched }
-  }, [models, prices.data, g.price_ratio, byName])
-  const shown = useMemo(
-    () =>
-      priced
-        .filter((p) => matches(p, { q: q || undefined }))
-        .sort(compare(sort, new Map())),
-    [priced, q, sort]
-  )
-  const shownUnpriced = useMemo(() => {
-    const f = q.trim().toLowerCase()
-    return [...unpriced, ...unmatched]
-      .sort()
-      .filter((m) => m.toLowerCase().includes(f))
-  }, [unpriced, unmatched, q])
-  const items = useMemo<Item[]>(
-    () => [
-      ...(byModel
-        ? groupByModel(shown).map<Item>((x) =>
-            x.prices.length > 1
-              ? { kind: "group", group: x }
-              : { kind: "price", price: x.prices[0] }
-          )
-        : shown.map<Item>((p) => ({ kind: "price", price: p }))),
-      ...shownUnpriced.map<Item>((m) => ({ kind: "unpriced", model: m })),
-    ],
-    [byModel, shown, shownUnpriced]
-  )
+  }, [prices.data, q, sort, byModel, t, i18n.language])
   const page = usePages(items, "group-models")
   const toggle = (key: string) =>
     setOpen((o) => {
@@ -181,25 +170,19 @@ export function GroupModelTable({
       </span>
     ) : undefined
   const row = (
-    p: ModelPrice,
-    extra: Partial<Parameters<typeof PriceRow>[0]>
+    item: ChannelModelPrice,
+    extra: Partial<Parameters<typeof ChannelModelPriceRow>[0]> = {}
   ) => (
-    <PriceRow
-      key={p.model}
-      price={p}
-      vendorCell={
-        <ChannelVendors
-          upstreams={byName
-            .get(p.model)
-            ?.upstreams.map(({ upstream }) => upstream)}
-        />
-      }
-      canWrite={false}
-      onEdit={noop}
-      onDelete={noop}
+    <ChannelModelPriceRow
+      key={`${item.model}:${item.upstreamIds.join(",")}`}
+      row={item}
+      upstreams={item.upstreamIds.flatMap((id) => {
+        const upstream = channels.get(id)
+        return upstream ? [upstream] : []
+      })}
       inModelView={byModel}
-      withheld={withheld.has(p.model)}
-      end={end(p.model)}
+      withheld={withheld.has(item.model)}
+      end={end(item.model)}
       {...extra}
     />
   )
@@ -279,37 +262,25 @@ export function GroupModelTable({
               </TableRow>
             ) : (
               page.rows.map((r) =>
-                r.kind === "group" ? (
-                  <Fragment key={`g:${r.group.key}`}>
-                    {row(r.group.lead, {
-                      group: {
-                        key: r.group.key,
-                        prices: r.group.prices,
-                        open: open.has(r.group.key),
-                        onToggle: () => toggle(r.group.key),
-                      },
-                      end: canEdit ? null : undefined,
-                    })}
+                r.group ? (
+                  <Fragment key={r.group.key}>
+                    {row(
+                      r.children.find((child) => child.price === r.group.lead)!,
+                      {
+                        group: {
+                          key: r.group.key,
+                          prices: r.group.prices,
+                          open: open.has(r.group.key),
+                          onToggle: () => toggle(r.group.key),
+                        },
+                        end: canEdit ? null : undefined,
+                      }
+                    )}
                     {open.has(r.group.key) &&
-                      r.group.prices.map((p) => row(p, { nested: true }))}
+                      r.children.map((child) => row(child, { nested: true }))}
                   </Fragment>
-                ) : r.kind === "unpriced" ? (
-                  <UnpricedModelRow
-                    key={`u:${r.model}`}
-                    model={r.model}
-                    unmatched={unmatched.has(r.model)}
-                    vendorCell={
-                      <ChannelVendors
-                        upstreams={byName
-                          .get(r.model)
-                          ?.upstreams.map(({ upstream }) => upstream)}
-                      />
-                    }
-                    withheld={withheld.has(r.model)}
-                    end={end(r.model)}
-                  />
                 ) : (
-                  row(r.price, {})
+                  row(r.row)
                 )
               )
             )}

@@ -17,6 +17,9 @@ pub struct RequestView<'a> {
     pub model: Option<Cow<'a, str>>,
     #[serde(default)]
     pub stream: Option<bool>,
+    /// Claude Code server-side tool approval.
+    #[serde(default, borrow)]
+    pub safeguards: Option<&'a RawValue>,
     /// OpenAI Chat only.
     #[serde(default, borrow)]
     pub stream_options: Option<&'a RawValue>,

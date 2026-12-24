@@ -8,6 +8,7 @@
 //! the request goes through [`convert`]. [`retry`] tries the plan's
 //! attempts in turn and [`log`] records the one that answers.
 
+mod claude_approval;
 mod client_agent;
 mod convert;
 mod log;
@@ -32,6 +33,9 @@ use axum::response::Response;
 use bytes::Bytes;
 use fastllm_protocol::relay::{Protocol, RequestView};
 
+pub(crate) use self::claude_approval::ApprovalSummary;
+#[cfg(feature = "ts")]
+pub(crate) use self::claude_approval::{ApprovalTool, ApprovalVerdict};
 pub(crate) use self::log::{Arrival, RequestLog, log_gateway_error};
 use self::passthrough::{passthrough_body, passthrough_response};
 use crate::error::{RelayError, UpstreamError, UpstreamFailure};
@@ -264,14 +268,7 @@ async fn relay_inner(
         return Err(RelayError::DuplicateRequest);
     }
 
-    let Asked {
-        model,
-        stream,
-        speed_tier,
-        paid_tools,
-        max_output,
-        body_session,
-    } = {
+    let (asked, safeguards) = {
         let view = RequestView::parse(&body).map_err(|e| {
             RelayError::BadRequest(format!("request body is not a JSON object: {e}"))
         })?;
@@ -299,15 +296,26 @@ async fn relay_inner(
                 view.session().map(str::to_owned),
             )
         };
-        Asked {
-            model,
-            stream,
-            speed_tier: view.speed_tier(protocol),
-            paid_tools,
-            max_output,
-            body_session,
-        }
+        (
+            Asked {
+                model,
+                stream,
+                speed_tier: view.speed_tier(protocol),
+                paid_tools,
+                max_output,
+                body_session,
+            },
+            view.safeguards,
+        )
     };
+    let Asked {
+        model,
+        stream,
+        speed_tier,
+        paid_tools,
+        max_output,
+        body_session,
+    } = asked;
     *model_seen = Some(model.clone());
     let session = fastllm_core::affinity::SessionKey::of(
         Some(caller.api_key_id()),
@@ -321,11 +329,18 @@ async fn relay_inner(
     if !caller.may_use(&model) {
         return Err(RelayError::ModelNotFound(model));
     }
+    let (scoped_access, policy) = if protocol == Protocol::Anthropic {
+        claude_approval::scope(st, caller.access(), headers, safeguards.is_some()).await?
+    } else {
+        (None, None)
+    };
+    let access = scoped_access.as_ref().unwrap_or_else(|| caller.access());
+    let (body, headers, review) = claude_approval::prepare(body, headers, policy)?;
     let plan = st
         .route(
             protocol,
             &model,
-            caller.access(),
+            access,
             session.as_ref(),
             paid_tools.web_search,
         )
@@ -370,7 +385,7 @@ async fn relay_inner(
                     body.len()
                 },
                 max_output,
-                groups: &crate::state::plan_billing_groups(&plan, caller.access()),
+                groups: &crate::state::plan_billing_groups(&plan, access),
             },
         )
         .await?;
@@ -391,7 +406,7 @@ async fn relay_inner(
         .and_then(crate::billing::Reservation::lease);
     let req = Incoming {
         protocol,
-        headers,
+        headers: &headers,
         body,
         model,
         stream,
@@ -408,11 +423,14 @@ async fn relay_inner(
         session,
         idempotency_key_hash,
         oauth_tokens: st.oauth_tokens(),
-        api_key_groups: crate::state::api_key_groups(caller.access()).map(Into::into),
+        api_key_groups: crate::state::api_key_groups(access).map(Into::into),
         admission: std::sync::Mutex::new(admission),
         id: id.clone(),
         metrics: st.metrics.clone(),
         origin: fastllm_store::Origin::Client,
+        claude_safeguards: review.is_some(),
+        claude_review_deadline: None,
+        approval_id: review.as_ref().map(claude_approval::Review::log_id),
     };
     let response = tokio::select! {
         biased;
@@ -425,7 +443,22 @@ async fn relay_inner(
             .and_then(|admission| admission.settle(0)),
     )
     .await;
-    response
+    let response = response?;
+    match review {
+        Some(review) if response.status().is_success() => {
+            review
+                .respond(
+                    st.clone(),
+                    caller,
+                    payer,
+                    id.clone(),
+                    received_at_ms,
+                    response,
+                )
+                .await
+        }
+        _ => Ok(response),
+    }
 }
 
 /// What the client sent, prepared once and reused by every attempt.
@@ -466,6 +499,11 @@ pub(crate) struct Incoming<'a> {
     pub(crate) metrics: Arc<crate::metrics::Metrics>,
     /// Who sent it: a client, or the gateway testing an upstream.
     pub(crate) origin: fastllm_store::Origin,
+    /// The gateway must inspect the complete Anthropic tool response.
+    pub(crate) claude_safeguards: bool,
+    /// Total upstream deadline inherited from the approval worker.
+    pub(crate) claude_review_deadline: Option<tokio::time::Instant>,
+    pub(crate) approval_id: Option<String>,
 }
 
 impl Incoming<'_> {
@@ -591,10 +629,18 @@ async fn send(
         header::CONTENT_TYPE,
         reqwest::header::HeaderValue::from_static("application/json"),
     );
-    ch.target(protocol, key, req.oauth_tokens)
-        .authorize("POST", &url, &body, &mut headers)
-        .await?;
-    let request = ch
+    let target = ch.target(protocol, key, req.oauth_tokens);
+    let authorization = target.authorize("POST", &url, &body, &mut headers);
+    if let Some(deadline) = req.claude_review_deadline {
+        tokio::time::timeout_at(deadline, authorization)
+            .await
+            .map_err(|e| {
+                SendError::Dispatch(UpstreamError::new(UpstreamFailure::Timeout, e).into())
+            })??;
+    } else {
+        authorization.await?;
+    }
+    let mut request = ch
         .client
         .post(url)
         .headers(headers)
@@ -606,6 +652,21 @@ async fn send(
     req.record_dispatch(attempt, tries, started)
         .await
         .map_err(SendError::Dispatch)?;
+    if let Some(deadline) = req.claude_review_deadline {
+        // Unlike the first-byte timeout, a reqwest request timeout also
+        // covers reading the body and lets the normal failure log run.
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return Err(SendError::Dispatch(
+                UpstreamError::new(
+                    UpstreamFailure::Timeout,
+                    "approval deadline elapsed before dispatch",
+                )
+                .into(),
+            ));
+        }
+        *request.timeout_mut() = Some(remaining);
+    }
     // Bounds only the wait for headers. A response that has started may
     // take as long as it needs; the read timeout covers silence within it.
     match tokio::time::timeout(ch.first_byte_timeout, ch.client.execute(request)).await {

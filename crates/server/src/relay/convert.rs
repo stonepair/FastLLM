@@ -142,7 +142,10 @@ pub(crate) async fn respond(
         if moonshot_search {
             converter.searches = Some(Default::default());
         }
-        let events = sse_events(resp.bytes_stream().map_err(std::io::Error::other));
+        let events = sse_events(
+            resp.bytes_stream().map_err(std::io::Error::other),
+            req.claude_safeguards && wire == Protocol::OpenAiChat,
+        );
         let settlement = StreamSettlement::new(&log);
         let body = ConvertedStream {
             inner: Box::pin(events),
@@ -372,13 +375,13 @@ fn encode_response(
 
 /// Splits an SSE byte stream into `data:` payloads (ignoring `event:`,
 /// comments and keep-alives, and the OpenAI `[DONE]` sentinel).
-fn sse_events<S>(bytes: S) -> impl Stream<Item = Result<Bytes, std::io::Error>>
+fn sse_events<S>(bytes: S, require_done: bool) -> impl Stream<Item = Result<Bytes, std::io::Error>>
 where
     S: Stream<Item = Result<Bytes, std::io::Error>> + Send + 'static,
 {
     futures::stream::unfold(
-        (Box::pin(bytes), Vec::<u8>::new(), false),
-        |(mut s, mut buf, mut eof)| async move {
+        (Box::pin(bytes), Vec::<u8>::new(), false, require_done),
+        |(mut s, mut buf, mut eof, mut missing_done)| async move {
             loop {
                 if let Some(nl) = memchr::memchr(b'\n', &buf) {
                     let line: Vec<u8> = buf.drain(..=nl).collect();
@@ -386,14 +389,25 @@ where
                     let line = line.strip_suffix(b"\r").unwrap_or(line);
                     if let Some(data) = line.strip_prefix(b"data:") {
                         let data = data.strip_prefix(b" ").unwrap_or(data);
-                        if data != b"[DONE]" && !data.is_empty() {
-                            return Some((Ok(Bytes::copy_from_slice(data)), (s, buf, eof)));
+                        if data == b"[DONE]" {
+                            missing_done = false;
+                        } else if !data.is_empty() {
+                            return Some((
+                                Ok(Bytes::copy_from_slice(data)),
+                                (s, buf, eof, missing_done),
+                            ));
                         }
                     }
                     continue;
                 }
                 if eof {
                     if buf.is_empty() {
+                        if missing_done {
+                            return Some((
+                                Err(std::io::Error::other("Chat stream ended before [DONE]")),
+                                (s, buf, eof, false),
+                            ));
+                        }
                         return None;
                     }
                     buf.push(b'\n');
@@ -401,7 +415,7 @@ where
                 }
                 match s.next().await {
                     Some(Ok(chunk)) => buf.extend_from_slice(&chunk),
-                    Some(Err(e)) => return Some((Err(e), (s, buf, true))),
+                    Some(Err(e)) => return Some((Err(e), (s, buf, true, false))),
                     None => eof = true,
                 }
             }
@@ -733,6 +747,21 @@ impl Drop for ConvertedStream {
 mod tests {
     use super::*;
     use serde_json::{Value, json};
+
+    #[tokio::test]
+    async fn managed_chat_conversion_requires_the_upstream_done_event() {
+        for (tail, completion_expected) in [("", false), ("data: [DONE]\n\n", true)] {
+            let bytes = Bytes::from(format!("data: {{\"choices\":[]}}\n\n{tail}"));
+            let events = sse_events(futures::stream::iter([Ok(bytes)]), true)
+                .collect::<Vec<_>>()
+                .await;
+            assert_eq!(events.iter().filter(|event| event.is_ok()).count(), 1);
+            assert_eq!(
+                events.iter().all(|event| event.is_ok()),
+                completion_expected
+            );
+        }
+    }
 
     fn search_item() -> Value {
         json!({

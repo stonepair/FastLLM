@@ -8,7 +8,7 @@
  * shows its last page rather than nothing.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   ChevronLeft,
   ChevronRight,
@@ -53,11 +53,6 @@ export type Pages<T> = {
   total: number
   setPage: (p: number) => void
   setSize: (s: number) => void
-  /**
-   * For the table's frame: keeps it the height of the tallest page seen,
-   * so a short last page does not pull the pager up under the pointer.
-   */
-  frame: { ref: React.RefObject<HTMLDivElement | null> }
 }
 
 /**
@@ -72,11 +67,6 @@ export function usePages<T>(
    * is loaded, and how to load it. Going to the last page loads more.
    */
   server?: { more: boolean; loading: boolean; load: () => void },
-  /**
-   * Changes when a page's rows change height without paging, e.g. rows
-   * that fold open: the frame then forgets the tallest page it held.
-   */
-  layout?: string,
   sizes: PageSizes = PAGE_SIZES
 ): Pages<T> {
   const [size, setSizeState] = useState(() => storedSize(key, sizes))
@@ -107,28 +97,7 @@ export function usePages<T>(
       /* private mode: just this visit */
     }
   }
-  // The tallest the frame has been at this page size, while there is
-  // more than one page. Set on the element itself, before paint, so
-  // measuring it does not render twice.
-  const ref = useRef<HTMLDivElement | null>(null)
-  const tallest = useRef({ size, layout, height: 0 })
-  const paged = pages > 1 || more
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    if (tallest.current.size !== size || tallest.current.layout !== layout)
-      tallest.current = { size, layout, height: 0 }
-    el.style.minHeight = ""
-    if (!paged) {
-      tallest.current.height = 0
-      return
-    }
-    tallest.current.height = Math.max(tallest.current.height, el.offsetHeight)
-    el.style.minHeight = `${tallest.current.height}px`
-  })
-  const frame = { ref }
   return {
-    frame,
     rows,
     more,
     loading: server?.loading ?? false,

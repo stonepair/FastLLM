@@ -589,14 +589,19 @@ impl AppState {
             }
             tokio::task::yield_now().await;
         }
-        if let Some(target) = &self.independent_logs {
-            let settings = self
-                .store
-                .settings()
-                .values(fastllm_store::SettingsScope::Platform)
+        let settings = self
+            .store
+            .settings()
+            .values(fastllm_store::SettingsScope::Platform)
+            .await?;
+        let days = PlatformSettings::from_values(&settings).log_retention_days;
+        let now = fastllm_core::clock::unix_millis();
+        if days > 0 {
+            self.prune_log_approvals(now - i64::from(days) * 86_400_000)
                 .await?;
-            let days = PlatformSettings::from_values(&settings).log_retention_days;
-            logs += Box::pin(target.retain(days, fastllm_core::clock::unix_millis())).await?;
+        }
+        if let Some(target) = &self.independent_logs {
+            logs += Box::pin(target.retain(days, now)).await?;
         }
         let request_logs = self.request_logs();
         let weeks = Box::pin(request_logs.drop_retired_segments()).await?;
@@ -614,6 +619,7 @@ impl AppState {
     /// Fails on a database error.
     pub async fn prune_request_logs(&self, days: u32) -> Result<u64> {
         let cutoff = fastllm_core::clock::unix_millis() - i64::from(days) * 86_400_000;
+        self.prune_log_approvals(cutoff).await?;
         let logs = self.request_logs();
         if matches!(logs, fastllm_store::LogDestination::ClickHouse(_)) {
             return Ok(logs.prune(cutoff, 10_000).await?);
@@ -628,6 +634,14 @@ impl AppState {
             // Let requests in between large deletes.
             tokio::task::yield_now().await;
         }
+    }
+
+    async fn prune_log_approvals(&self, cutoff: i64) -> Result<()> {
+        let logs = self.store.request_logs();
+        while logs.prune_approval_summaries(cutoff, 10_000).await? == 10_000 {
+            tokio::task::yield_now().await;
+        }
+        Ok(())
     }
 
     pub(crate) fn request_log_writer(&self) -> Option<RequestLogWriter> {
@@ -1210,6 +1224,41 @@ impl AppState {
                 .filter(|(_, models)| !models.is_empty())
                 .collect(),
         )
+    }
+
+    /// Whether the group has an upstream that actually speaks Messages.
+    pub(crate) fn group_has_claude(&self, group: i64) -> bool {
+        use fastllm_core::routing::Routable;
+        let access = Access::Groups(Arc::from([group]));
+        self.routes.load().all.iter().any(|upstream| {
+            (!upstream.protocol.is_non_conversation() && upstream.provider.speaks_all_protocols()
+                || upstream.wire_for(Protocol::Anthropic, upstream.protocol) == Protocol::Anthropic)
+                && upstream.models.iter().any(|model| {
+                    !upstream.delisted.contains(model) && access.allows(&upstream.places(model))
+                })
+        })
+    }
+
+    pub(crate) fn group_classifier_protocol(
+        &self,
+        group: i64,
+        id: i64,
+        model: &str,
+    ) -> Option<Protocol> {
+        use fastllm_core::routing::Routable;
+        let access = Access::Groups(Arc::from([group]));
+        self.routes
+            .load()
+            .all
+            .iter()
+            .find(|upstream| {
+                upstream.id == id
+                    && !upstream.protocol.is_non_conversation()
+                    && upstream.models.iter().any(|m| m == model)
+                    && !upstream.delisted.contains(model)
+                    && access.allows(&upstream.places(model))
+            })
+            .map(|upstream| upstream.protocol)
     }
 
     /// Models an API key limited to group `id` can ask for, in any

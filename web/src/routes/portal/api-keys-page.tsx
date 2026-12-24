@@ -220,7 +220,7 @@ export function PortalApiKeysPage() {
         </Empty>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="rounded-md border bg-card" {...page.frame}>
+          <div className="rounded-md border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>

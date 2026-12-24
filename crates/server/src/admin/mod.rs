@@ -115,6 +115,10 @@ pub(crate) fn router(st: Arc<AppState>) -> Router<Arc<AppState>> {
         )
         .route("/upstreams/{id}/history", get(upstreams::history))
         .route("/upstreams/{id}/usage", get(logs::upstream_usage))
+        .route(
+            "/upstreams/{id}/model-prices",
+            get(prices::model_table::upstream),
+        )
         .route("/api-keys", get(api_keys::list).post(api_keys::create))
         .route("/api-keys/accounts", get(api_keys::accounts))
         .route("/api-keys/groups", get(api_keys::groups))
@@ -129,6 +133,11 @@ pub(crate) fn router(st: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/api-keys/{id}/regenerate", post(api_keys::regenerate))
         .route("/groups", get(groups::list).post(groups::create))
         .route("/groups/{id}", patch(groups::update).delete(groups::delete))
+        .route("/groups/{id}/model-prices", get(prices::model_table::group))
+        .route(
+            "/groups/{id}/claude-approval",
+            put(groups::update_claude_approval),
+        )
         .route("/logs", get(logs::list))
         .route("/logs/facets", get(logs::facets))
         .route("/logs/accounts", get(logs::log_accounts))

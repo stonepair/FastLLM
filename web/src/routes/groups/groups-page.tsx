@@ -337,10 +337,7 @@ function GroupList() {
                 {t("groups.noMatch")}
               </div>
             ) : (
-              <div
-                className="grid gap-3 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3 @7xl/main:grid-cols-4"
-                {...page.frame}
-              >
+              <div className="grid gap-3 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3 @7xl/main:grid-cols-4">
                 {page.rows.map((g) => (
                   <GroupCard
                     key={g.id}
@@ -355,7 +352,7 @@ function GroupList() {
               </div>
             )
           ) : (
-            <div className="rounded-md border bg-card" {...page.frame}>
+            <div className="rounded-md border bg-card">
               <Table>
                 <TableHeader>
                   <TableRow>

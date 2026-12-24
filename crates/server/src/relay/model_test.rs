@@ -166,6 +166,9 @@ pub(crate) async fn run(
         id: id.clone(),
         metrics: st.metrics.clone(),
         origin,
+        claude_safeguards: false,
+        claude_review_deadline: None,
+        approval_id: None,
     };
     let attempt = Attempt {
         upstream,

@@ -344,6 +344,16 @@ impl<C: Schedulable> Plan<C> {
         self.sticky = true;
     }
 
+    /// Limits the plan to its first matching attempt, without failover.
+    pub fn select_one(&mut self, matches: impl Fn(&Attempt<C>) -> bool) {
+        let selected = self.attempts.iter().position(matches);
+        self.sticky = self.sticky && selected == Some(0);
+        self.attempts = selected
+            .map(|i| self.attempts[i].clone())
+            .into_iter()
+            .collect();
+    }
+
     /// Whether the first attempt is the session's bound upstream.
     #[must_use]
     pub fn sticky(&self) -> bool {

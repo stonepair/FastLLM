@@ -524,13 +524,65 @@ pub(crate) fn prepare_assets(
     write_assets(out, &publication)
 }
 
+pub(crate) fn prepare_dashscope_assets(base: &Path, out: &Path) -> Result<()> {
+    let mut publication: Value = serde_json::from_slice(&std::fs::read(base)?)?;
+    anyhow::ensure!(
+        publication["schema"] == 1,
+        "expected a unified website price publication"
+    );
+    let catalog: Document = serde_json::from_value(publication["catalog"].clone())?;
+    catalog.validate().map_err(anyhow::Error::msg)?;
+    add_dashscope_quotes(&mut publication)?;
+    write_assets(out, &publication)
+}
+
 fn add_regional_quotes(publication: &mut Value) -> Result<()> {
-    let quotes: serde_json::Map<String, Value> =
+    let quotes: Map<String, Value> =
         serde_json::from_str(include_str!("../data/official-regional-quotes.json"))?;
     publication["suppliers"]
         .as_object_mut()
         .context("expected supplier directory")?
         .extend(quotes);
+    add_dashscope_quotes(publication)
+}
+
+fn add_dashscope_quotes(publication: &mut Value) -> Result<()> {
+    let supplier: Value =
+        serde_json::from_str(include_str!("../data/dashscope-beijing-quotes.json"))?;
+    let entries = supplier["quotes"]
+        .as_array()
+        .context("expected DashScope quotes")?;
+    let mut models = std::collections::BTreeSet::new();
+    for entry in entries {
+        let model = entry["model"]
+            .as_str()
+            .context("expected DashScope model ID")?;
+        anyhow::ensure!(
+            !model.is_empty() && models.insert(model),
+            "invalid or duplicate DashScope model ID: {model}"
+        );
+        let rates = entry["rates"]
+            .as_array()
+            .filter(|rates| !rates.is_empty())
+            .with_context(|| format!("missing DashScope rates for {model}"))?;
+        for rate in rates {
+            anyhow::ensure!(
+                rate["conditions"]["region"] == "dashscope.aliyuncs.com"
+                    && (rate["text"].as_str().is_some()
+                        || (rate["currency"] == "CNY"
+                            && rate["unit"].as_str().is_some()
+                            && rate["amount"]
+                                .as_str()
+                                .and_then(|amount| amount.parse::<f64>().ok())
+                                .is_some_and(|amount| amount.is_finite() && amount >= 0.0))),
+                "invalid Beijing DashScope rate for {model}"
+            );
+        }
+    }
+    publication["suppliers"]
+        .as_object_mut()
+        .context("expected supplier directory")?
+        .insert("dashscope_cn".into(), supplier);
     Ok(())
 }
 
@@ -833,6 +885,102 @@ mod tests {
                 assert_eq!(rows[model], direct);
             }
         }
+    }
+
+    #[test]
+    fn beijing_dashscope_keeps_semantic_rate_conditions_and_metadata() {
+        let mut publication = serde_json::json!({"suppliers": {}});
+        add_dashscope_quotes(&mut publication).unwrap();
+        let entries = publication["suppliers"]["dashscope_cn"]["quotes"]
+            .as_array()
+            .unwrap();
+        let entry = |model: &str| entries.iter().find(|row| row["model"] == model).unwrap();
+        for (model, released, context) in [
+            ("kimi-k3", "2026-07-16", 1_048_576),
+            ("antdigital/Ling-3.1-flash", "2026-10-29", 1_048_576),
+            ("cmaas-glm-5.3", "2026-08-18", 1_048_576),
+            ("cmaas-qwen3.8-flash", "2026-08-26", 1_000_000),
+            ("deepseek-r1-distill-llama-70b", "2025-01-20", 128_000),
+            ("deepseek-r1-distill-qwen-1.5b", "2025-01-20", 32_768),
+            ("deepseek-v4-flash-0731", "2026-07-31", 1_000_000),
+        ] {
+            let quote = entry(model);
+            assert_eq!(quote["release_date"], released, "{model}");
+            assert_eq!(quote["context_tokens"], context, "{model}");
+        }
+        let has_rate = |row: &Value, kind: &str, amount: &str, field: &str, condition: &str| {
+            row["rates"].as_array().unwrap().iter().any(|rate| {
+                rate["kind"] == kind
+                    && rate["amount"] == amount
+                    && rate["conditions"][field] == condition
+            })
+        };
+
+        let plus = entry("qwen-plus");
+        assert!(has_rate(plus, "output", "2", "mode", "Non-thinking"));
+        assert!(has_rate(plus, "output", "8", "mode", "Thinking"));
+
+        for (model, amount, unit) in [
+            ("qwen-plus-2024-12-20", "0.8", "MTok"),
+            ("qwen-plus-2025-01-12", "0.8", "MTok"),
+            ("qwen-vl-ocr-2024-10-28", "5", "MTok"),
+            ("qwen-image-2.1-turbo", "0.1", "image"),
+            ("qwen-audio-3.0-asr-flash-streaming", "0.00033", "seconds"),
+            ("qwen-audio-3.1-tts-plus", "1.4", "10,000 chars"),
+        ] {
+            assert!(
+                entry(model)["rates"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|rate| rate["amount"] == amount && rate["unit"] == unit),
+                "{model}"
+            );
+        }
+        assert_eq!(
+            entry("qwen-audio-turbo")["rates"][0]["text"],
+            "Free trial only"
+        );
+        assert!(entries.iter().all(|row| {
+            row["model"]
+                .as_str()
+                .is_some_and(|name| !name.starts_with("qwen1.5-"))
+        }));
+
+        let omni = entry("qwen3.5-omni-flash");
+        assert!(has_rate(omni, "audioInput", "18", "modality", "Audio"));
+        assert!(has_rate(
+            omni,
+            "output",
+            "13.3",
+            "modality",
+            "Text from multimodal input"
+        ));
+        assert!(has_rate(
+            omni,
+            "audioOutput",
+            "72",
+            "modality",
+            "Audio output only billed"
+        ));
+
+        let qwen4 = entry("qwen4-max");
+        assert_eq!(qwen4["context_tokens"], 1_000_000);
+        assert!(has_rate(
+            qwen4,
+            "batch",
+            "5",
+            "modality",
+            "Batch File input"
+        ));
+        let direct = entry("vanchin/deepseek-v4.1-flash");
+        assert!(
+            !direct["capabilities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|cap| cap == "search")
+        );
     }
 
     #[test]

@@ -7,6 +7,7 @@ import { changes, keys } from "./keys"
 import { pages } from "./logs"
 import type {
   AuditEntryView,
+  ClaudeApprovalSettings,
   Group,
   CreateGroupRequest,
   UpdateGroupRequest,
@@ -38,6 +39,15 @@ export const updateGroup = (id: number, body: UpdateGroupRequest) =>
     api<Group>(`/groups/${id}`, { method: "PATCH", body }),
     keys.groups.all,
     keys.upstreams.all
+  )
+
+export const updateClaudeApproval = (
+  id: number,
+  body: ClaudeApprovalSettings
+) =>
+  changes(
+    api<Group>(`/groups/${id}/claude-approval`, { method: "PUT", body }),
+    keys.groups.all
   )
 
 /** `force` deletes a group API keys are limited to; they lose it. */
