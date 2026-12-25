@@ -2737,6 +2737,17 @@ export type ModelUsageView = {
   cost: number
 }
 
+export type UsageBucketView = {
+  bucket: number
+  model: string
+  key: number | null
+  requests: number
+  cost: number
+  cached: number
+  input: number
+  output: number
+}
+
 /**
  * Usage of one model on one day.
  */

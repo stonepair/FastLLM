@@ -6,6 +6,7 @@ import { api } from "./client"
 import { changes, keys, modelPriceKeys } from "./keys"
 import type {
   DailyUsageReport,
+  UsageBucketView,
   CatalogUpdate,
   ModelPrice,
   ModelPriceTable,
@@ -95,4 +96,18 @@ export const modelUsageQuery = (hours: number) =>
     queryKey: keys.usage(hours),
     queryFn: ({ signal }) =>
       api<ModelUsageView[]>("/usage", { query: { hours }, signal }),
+  })
+
+export const usageBucketsQuery = (query: {
+  from: string
+  to: string
+  by: "model" | "key"
+  project?: number
+  api_key?: number
+}) =>
+  queryOptions({
+    queryKey: ["usage", "buckets", query],
+    queryFn: ({ signal }) =>
+      api<UsageBucketView[]>("/usage/buckets", { query, signal }),
+    staleTime: 30_000,
   })

@@ -3,7 +3,7 @@ import { type UseQueryResult, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
   Check,
-  CircleCheck,
+  CircleHelp,
   KeyRound,
   Layers,
   type LucideIcon,
@@ -21,39 +21,27 @@ import { groupsQuery } from "@/api/groups"
 import { dailyUsageQuery, pricesQuery } from "@/api/prices"
 import { firstClientRequestQuery } from "@/api/logs"
 import { apiKeysQuery } from "@/api/api-keys"
-import type { ApiKey, Upstream, Group, User } from "@/api/types"
+import { DashboardUsage } from "@/components/dashboard-usage"
 import { PageHeader } from "@/components/page-header"
 import { QueryError } from "@/components/query-error"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item"
+import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ConnectExamples, ConnectSheet } from "@/components/connect"
-import { REPORT_DAYS, UsageOverview } from "@/components/usage-overview"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { Activity, REPORT_DAYS } from "@/components/usage-overview"
+import { usd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { statusOf } from "@/routes/api-keys/api-key-status"
 import { offeredModels } from "@/routes/groups/group-models"
 import { PriceDialog } from "@/routes/prices/price-dialog"
-import { unorderedIn } from "@/routes/upstreams/order"
 
-/** API keys expiring within this many days are flagged. */
-const EXPIRY_WARNING_DAYS = 7
+const summaryPanel = "min-w-0 rounded-[16px] bg-muted/80 p-4 @2xl/main:p-5"
 
 /** The console overview and the guide to a first client request. */
 export function DashboardPage() {
@@ -61,7 +49,6 @@ export function DashboardPage() {
   const upstreams = useQuery(upstreamsQuery)
   const apiKeys = useQuery(apiKeysQuery)
   const groups = useQuery(groupsQuery)
-  const users = useQuery(usersQuery)
   const usage = useQuery(dailyUsageQuery(REPORT_DAYS))
 
   const error = upstreams.error ?? apiKeys.error ?? groups.error
@@ -91,11 +78,23 @@ export function DashboardPage() {
       <PageHeader
         title={t("nav.dashboard")}
         description={t("dashboard.description")}
-        actions={
-          configured &&
-          firstRequest.data === true && <ConnectSheet model={models[0]} />
-        }
       />
+      <div className="flex min-w-0 flex-col gap-3 border-b pb-6">
+        <AccountTotals />
+        {showOverview &&
+          (usage.error ? (
+            <QueryError error={usage.error} retry={usage.refetch} />
+          ) : usage.data ? (
+            <section className={summaryPanel}>
+              <h2 className="mb-3 text-sm font-medium">
+                {t("overview.activity")}
+              </h2>
+              <Activity report={usage.data} metric="requests" gridOnly />
+            </section>
+          ) : (
+            <Skeleton className="h-52 rounded-[16px]" />
+          ))}
+      </div>
       {error ? (
         <QueryError
           error={error}
@@ -126,27 +125,11 @@ export function DashboardPage() {
               }
             />
           )}
-          {showOverview && (
-            <>
-              {usage.error ? (
-                <QueryError error={usage.error} retry={usage.refetch} />
-              ) : (
-                <UsageOverview report={usage.data} loading={usage.isPending} />
-              )}
-              <div className="grid gap-6 @4xl/main:grid-cols-2">
-                <UpstreamHealth
-                  upstreams={upstreams.data ?? []}
-                  now={upstreams.dataUpdatedAt}
-                />
-                <Attention
-                  apiKeys={apiKeys.data ?? []}
-                  users={users.data ?? []}
-                  upstreams={upstreams.data ?? []}
-                  groups={groups.data ?? []}
-                  now={apiKeys.dataUpdatedAt}
-                />
-              </div>
-            </>
+          {showOverview && usage.data && (
+            <DashboardUsage
+              today={usage.data.today}
+              keys={apiKeys.data ?? []}
+            />
           )}
         </>
       )}
@@ -154,196 +137,69 @@ export function DashboardPage() {
   )
 }
 
-/** Keys serving, cooling down, or upstreams tripped. */
-function UpstreamHealth({
-  upstreams,
-  now,
-}: {
-  upstreams: Upstream[]
-  /** When the list was fetched: cooldowns are compared with it. */
-  now: number
-}) {
-  const { t } = useTranslation()
-  let serving = 0
-  let tripped = 0
-  let keys = 0
-  let cooling = 0
-  for (const c of upstreams) {
-    if (c.runtime.serving) serving++
-    if (c.runtime.tripped) tripped++
-    if (!c.enabled || !c.key) continue
-    keys++
-    const until = c.runtime.cooling_until
-    if (until !== null && until > now) cooling++
+/** Platform-wide account totals stay independent of the usage filters. */
+function AccountTotals() {
+  const { t, i18n } = useTranslation()
+  const accounts = useQuery(usersQuery)
+  const canTopUp = useCanWrite("accounts")
+  if (accounts.error)
+    return <QueryError error={accounts.error} retry={accounts.refetch} />
+  if (!accounts.data) return <Skeleton className="h-28 w-full rounded-[16px]" />
+
+  let balance = 0
+  let spent = 0
+  for (const account of accounts.data) {
+    // A postpaid debt cannot consume another account's credit.
+    balance += Math.max(0, account.balance)
+    spent += account.spent
   }
-  const rows = [
-    {
-      label: t("dashboard.health.upstreams"),
-      value: `${serving} / ${upstreams.length}`,
-      bad: serving < upstreams.length,
-    },
-    {
-      label: t("dashboard.health.keys"),
-      value: `${keys - cooling} / ${keys}`,
-      bad: cooling > 0,
-    },
-    {
-      label: t("dashboard.health.tripped"),
-      value: String(tripped),
-      bad: tripped > 0,
-    },
-  ]
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("dashboard.health.title")}</CardTitle>
-        <CardDescription>{t("dashboard.health.hint")}</CardDescription>
-        <CardAction>
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/upstreams">{t("dashboard.viewAll")}</Link>
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        <dl className="grid grid-cols-3 divide-x">
-          {rows.map((r) => (
-            <div key={r.label} className="flex flex-col gap-1 px-4 first:pl-0">
-              <dt className="text-xs text-muted-foreground">{r.label}</dt>
-              <dd
-                className={
-                  r.bad
-                    ? "text-xl font-semibold text-warning tabular-nums"
-                    : "text-xl font-semibold tabular-nums"
-                }
-              >
-                {r.value}
-              </dd>
+    <section className="grid gap-3 @2xl/main:grid-cols-2">
+      {(
+        [
+          ["balance", balance, t("dashboard.balanceHint")],
+          ["lifetimeSpend", spent, t("dashboard.spendHint")],
+        ] as const
+      ).map(([metric, amount, hint]) => (
+        <div key={metric} className={summaryPanel}>
+          <h2 className="flex items-center gap-1.5 text-sm font-normal">
+            {t(`dashboard.${metric}`)}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={hint}
+                  className="rounded-full text-muted-foreground hover:text-foreground"
+                >
+                  <CircleHelp className="size-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{hint}</TooltipContent>
+            </Tooltip>
+          </h2>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere tabular-nums @4xl/main:text-3xl">
+              {usd(amount, i18n.language)}{" "}
+              <span className="text-sm font-normal tracking-normal text-muted-foreground">
+                USD
+              </span>
             </div>
-          ))}
-        </dl>
-      </CardContent>
-    </Card>
-  )
-}
-
-type Issue = {
-  key: string
-  title: string
-  detail: string
-  to: string
-  /** Query string for `to`, e.g. which part of a page to open. */
-  search?: Record<string, string>
-}
-
-/** What will stop requests soon, or needs a look: API keys, accounts,
- * upstreams, and upstreams left out of a model's own order. */
-function Attention({
-  apiKeys,
-  users,
-  upstreams,
-  groups,
-  now,
-}: {
-  apiKeys: ApiKey[]
-  users: User[]
-  upstreams: Upstream[]
-  groups: Group[]
-  now: number
-}) {
-  const { t } = useTranslation()
-  const issues: Issue[] = []
-  const soon = now + EXPIRY_WARNING_DAYS * 86_400_000
-  for (const tk of apiKeys) {
-    const s = statusOf(tk, now)
-    if (s === "expired" || s === "limited" || s === "noUpstreams") {
-      issues.push({
-        key: `t${tk.id}`,
-        title: tk.name,
-        detail: t(`dashboard.issue.apiKey.${s}`),
-        to: `/api-keys/${tk.sid}`,
-      })
-    } else if (
-      s === "active" &&
-      tk.expires_at !== null &&
-      tk.expires_at * 1000 <= soon
-    ) {
-      issues.push({
-        key: `t${tk.id}`,
-        title: tk.name,
-        detail: t("dashboard.issue.apiKey.expiring"),
-        to: `/api-keys/${tk.sid}`,
-      })
-    }
-  }
-  for (const u of users) {
-    if (u.enabled && u.billing === "prepaid" && u.balance <= 0) {
-      issues.push({
-        key: `u${u.id}`,
-        title: u.name,
-        detail: t("dashboard.issue.account.noBalance"),
-        to: `/users/${u.sid}`,
-      })
-    }
-  }
-  for (const c of upstreams) {
-    if (c.enabled && !c.runtime.serving) {
-      issues.push({
-        key: `c${c.id}`,
-        title: c.name,
-        detail: t("dashboard.issue.upstream.noKeys"),
-        to: `/upstreams/${c.sid}`,
-      })
-    }
-  }
-  for (const g of groups) {
-    for (const u of unorderedIn(upstreams, g)) {
-      issues.push({
-        key: `g${g.id}-${u.model}`,
-        title: `${g.name} · ${u.model}`,
-        detail: t("dashboard.issue.group.unordered", {
-          count: u.upstreams.length,
-        }),
-        to: `/groups/${g.sid}`,
-        search: { model: u.model },
-      })
-    }
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("dashboard.attention.title")}</CardTitle>
-        <CardDescription>{t("dashboard.attention.hint")}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {issues.length === 0 ? (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <CircleCheck className="size-4 text-success" aria-hidden />
-            {t("dashboard.attention.none")}
+            {metric === "balance" && canTopUp && (
+              <Button
+                asChild
+                className="h-9 rounded-full bg-foreground px-4 text-background hover:bg-foreground/85"
+              >
+                <Link to="/users">{t("dashboard.topUp")}</Link>
+              </Button>
+            )}
           </div>
-        ) : (
-          <ItemGroup className="max-h-56 overflow-y-auto">
-            {issues.slice(0, 20).map((i) => (
-              <Item key={i.key} size="sm" asChild>
-                <Link to={i.to} search={i.search}>
-                  <ItemMedia>
-                    <TriangleAlert className="text-warning" aria-hidden />
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle>{i.title}</ItemTitle>
-                    <ItemDescription>{i.detail}</ItemDescription>
-                  </ItemContent>
-                </Link>
-              </Item>
-            ))}
-          </ItemGroup>
-        )}
-      </CardContent>
-    </Card>
+        </div>
+      ))}
+    </section>
   )
 }
 
-/** Pick a priced, reachable model for the example or price one in place. */
+/** Check that a reachable model is priced before checking the first request. */
 function FirstRequestStep({
   models,
   check,
@@ -362,10 +218,10 @@ function FirstRequestStep({
     return <QueryError error={prices.error} retry={prices.refetch} />
 
   const priced = new Set((prices.data ?? []).map((row) => row.model))
-  const model = models.find((name) => priced.has(name))
+  const hasPrice = models.some((name) => priced.has(name))
   return (
     <div className="flex flex-col gap-3">
-      {model === undefined ? (
+      {!hasPrice ? (
         <Alert>
           <TriangleAlert />
           <AlertTitle>
@@ -384,34 +240,29 @@ function FirstRequestStep({
             )}
           </AlertDescription>
         </Alert>
+      ) : check.error ? (
+        <QueryError error={check.error} retry={check.refetch} />
       ) : (
-        <>
-          <ConnectExamples model={model} />
-          {check.error ? (
-            <QueryError error={check.error} retry={check.refetch} />
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={check.isFetching}
-                onClick={async () => {
-                  const result = await check.refetch()
-                  if (result.data)
-                    toast.success(t("dashboard.start.request.success"))
-                  setChecked(true)
-                }}
-              >
-                {t("dashboard.start.request.check")}
-              </Button>
-              {checked && check.data === false && (
-                <span role="status" className="text-sm text-muted-foreground">
-                  {t("dashboard.start.request.waiting")}
-                </span>
-              )}
-            </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={check.isFetching}
+            onClick={async () => {
+              const result = await check.refetch()
+              if (result.data)
+                toast.success(t("dashboard.start.request.success"))
+              setChecked(true)
+            }}
+          >
+            {t("dashboard.start.request.check")}
+          </Button>
+          {checked && check.data === false && (
+            <span role="status" className="text-sm text-muted-foreground">
+              {t("dashboard.start.request.waiting")}
+            </span>
           )}
-        </>
+        </div>
       )}
       {priceModel && (
         <PriceDialog

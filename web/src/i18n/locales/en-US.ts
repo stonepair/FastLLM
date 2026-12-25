@@ -148,34 +148,32 @@ const enUS: Messages = {
     },
   },
   dashboard: {
-    description: "The gateway's usage, its upstreams, and what needs a look",
-    viewAll: "View all",
-    health: {
-      title: "Upstreams",
-      hint: "Live, right now",
-      upstreams: "Serving upstreams",
-      keys: "Upstreams with a usable key",
-      tripped: "Tripped",
-    },
-    attention: {
-      title: "Needs attention",
-      hint: "API keys, accounts and upstreams that will fail requests",
-      none: "All clear",
-    },
-    issue: {
-      apiKey: {
-        expired: "API key expired",
-        limited: "Spend limit reached",
-        noUpstreams: "No usable upstream",
-        expiring: "Expires within 7 days",
-      },
-      account: { noBalance: "Prepaid balance used up" },
-      upstream: { noKeys: "Enabled, but no usable key" },
-      group: {
-        unordered:
-          "{{count}} upstreams are not in this model's order yet and take none of its traffic",
-      },
-    },
+    balance: "Available credit",
+    balanceHint: "Total positive account balances, excluding outstanding debts.",
+    lifetimeSpend: "Lifetime spend",
+    spendHint: "Total spend since creation across all current accounts.",
+    topUp: "Top up",
+    description: "Usage by gateway time. Details cover retained request logs.",
+    cost: "Spend",
+    requests: "API requests",
+    project: "Project",
+    all: "All",
+    reset: "Clear filters",
+    export: "Export CSV",
+    model: "Model",
+    cached: "Cached input",
+    input: "Input incl. cache writes",
+    output: "Output incl. reasoning",
+    noKey: "No API key",
+    singleDay: "This day only",
+    ranking: "Model ranking",
+    noMetric: "No usage in this period",
+    retryPrior: "Comparison unavailable. Retry",
+    searchProject: "Search projects",
+    searchKey: "Search API keys…",
+    searchModel: "Search models",
+    custom: "Custom",
+    range: "Select up to 90 days",
     start: {
       title: "Get started",
       hint: "Three steps to set the gateway up, then a first request. Each is ticked once done",
@@ -203,7 +201,7 @@ const enUS: Messages = {
       },
       request: {
         title: "Send your first request",
-        hint: "Send an example with an API key assigned to a routing group, then check for a successful client request.",
+        hint: "Send a request with an API key assigned to a routing group, then check for a successful client request.",
         check: "Check request result",
         waiting:
           "No successful client request yet. Send a request and check again.",
@@ -738,7 +736,7 @@ const enUS: Messages = {
     legend: "Usage intensity legend",
     heatmapLabel: "Usage per day over the last year",
     cellLabel: "{{date}}: {{value}}",
-    cellTip: "{{date}}: {{value}}",
+    cellTip: "{{date}}, {{weekday}}: {{value}}",
   },
   upstreams: {
     description:

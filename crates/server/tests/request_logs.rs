@@ -571,6 +571,49 @@ async fn every_relay_request_becomes_a_row() {
     assert!(gpt["tokens"].as_u64().unwrap() >= 2 * (8 + 3 + 4));
     let total: u64 = days.iter().map(|d| d["requests"].as_u64().unwrap()).sum();
     assert_eq!(total, 5);
+    let yesterday = today
+        .parse::<chrono::NaiveDate>()
+        .unwrap()
+        .pred_opt()
+        .unwrap();
+    let trend = admin_get(&gw, &format!("/usage/buckets?from={yesterday}&to={today}")).await;
+    let point = trend
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["model"] == "gpt")
+        .unwrap();
+    assert_eq!(point["bucket"], 1);
+    assert_eq!(point["requests"], 2);
+    assert!(point["key"].is_null());
+    let tokens: u64 = ["input", "cached", "output"]
+        .iter()
+        .map(|k| point[*k].as_u64().unwrap())
+        .sum();
+    assert_eq!(gpt["tokens"], tokens);
+    let path = format!("/usage/buckets?from={today}&to={today}&by=key");
+    let buckets = admin_get(&gw, &path).await;
+    let bucket_rows = buckets.as_array().unwrap();
+    assert!(
+        bucket_rows
+            .iter()
+            .all(|r| r["bucket"].as_u64().unwrap() < 24)
+    );
+    assert_eq!(
+        bucket_rows
+            .iter()
+            .map(|r| r["requests"].as_u64().unwrap())
+            .sum::<u64>(),
+        5
+    );
+    assert!(
+        bucket_rows
+            .iter()
+            .any(|r| r["model"] == "gpt" && r["key"].is_number())
+    );
+    for filter in ["api_key=9999", "project=9999"] {
+        assert_eq!(admin_get(&gw, &format!("{path}&{filter}")).await, json!([]));
+    }
     // One API key's usage: its requests by model, with latencies.
     let tid = rows[4]["api_key_id"].as_i64().unwrap();
     let tu = admin_get(&gw, &format!("/api-keys/{tid}/usage?hours=24")).await;

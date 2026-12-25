@@ -142,6 +142,7 @@ pub(crate) fn router(st: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/logs/facets", get(logs::facets))
         .route("/logs/accounts", get(logs::log_accounts))
         .route("/usage", get(logs::usage))
+        .route("/usage/buckets", get(logs::usage_buckets))
         .route("/usage/daily", get(logs::usage_daily))
         .route("/audit", get(logs::audit_list))
         .route("/audit/facets", get(logs::audit_facets))

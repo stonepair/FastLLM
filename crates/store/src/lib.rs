@@ -98,7 +98,7 @@ pub use request_logs::{
     LogFacet, LogOutboxCapacity, LogOutboxStatus, LogQuery, LogRetry, ModelUsage, Origin, Outcome,
     RequestLogDeliveryWorker, RequestLogHistoryCopy, RequestLogOutbox, RequestLogRecord,
     RequestLogs, SpendBy, SpendRow, SpendScope, UpstreamModelUsage, UpstreamUsage,
-    UpstreamUsageReport, UsageReport, UsageSubject,
+    UpstreamUsageReport, UsageBucket, UsageReport, UsageSubject, UsageWindow,
 };
 pub use secret::{SecretHash, hash as hash_api_key};
 pub use settings::{Scope as SettingsScope, SettingChange, SettingsStore};

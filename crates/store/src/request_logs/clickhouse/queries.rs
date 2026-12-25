@@ -264,6 +264,30 @@ impl ClickHouseLogs {
             .collect())
     }
 
+    pub(in crate::request_logs) async fn usage_buckets(
+        &self,
+        w: crate::UsageWindow,
+    ) -> Result<Vec<crate::UsageBucket>, StoreError> {
+        let source = self.live_source();
+        let key = if w.by_key { "api_key_id" } else { "NULL" };
+        let mut sql = format!(
+            "SELECT intDiv(created_at - {}, {}) AS bucket, model, {key}, count(), {COST},
+            sum(cache_read_tokens), sum(input_tokens + cache_write_tokens), sum(output_tokens + reasoning_tokens)
+            FROM {source} WHERE created_at >= {} AND created_at < {}",
+            w.since, w.step(), w.since, w.until);
+        if let Some(id) = w.project {
+            let _ = write!(sql, " AND project_id = {id}");
+        }
+        if let Some(id) = w.key {
+            let _ = write!(sql, " AND api_key_id = {id}");
+        }
+        sql.push_str(" GROUP BY bucket, model");
+        if w.by_key {
+            sql.push_str(", api_key_id");
+        }
+        self.tuples(&sql).await
+    }
+
     async fn day_rows(
         &self,
         since: i64,

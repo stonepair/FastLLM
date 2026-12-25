@@ -2,6 +2,7 @@
 target
 reference
 data
+docs
 web/node_modules
 web/dist
 .git

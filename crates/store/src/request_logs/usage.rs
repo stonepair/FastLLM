@@ -11,6 +11,27 @@ use crate::error::StoreError;
 use crate::query::Dialect;
 use crate::repository::{read_tx, with_db};
 
+/// Time bucket (zero based), model, optional key, requests, micro-USD,
+/// cache reads, uncached input including cache writes, output including reasoning.
+pub type UsageBucket = (i64, String, Option<i64>, i64, i64, i64, i64, i64);
+
+/// Window and dimensions for the platform usage charts.
+#[derive(Debug, Clone, Copy)]
+pub struct UsageWindow {
+    pub since: i64,
+    pub until: i64,
+    pub hourly: bool,
+    pub project: Option<i64>,
+    pub key: Option<i64>,
+    pub by_key: bool,
+}
+
+impl UsageWindow {
+    pub(super) fn step(self) -> i64 {
+        if self.hourly { 3_600_000 } else { 86_400_000 }
+    }
+}
+
 /// Totals for one model over a period.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelUsage {
@@ -415,6 +436,57 @@ pub(super) fn report(
 }
 
 impl RequestLogs {
+    /// Aggregate retained requests in gateway-local time buckets.
+    ///
+    /// # Errors
+    /// Fails on a database error.
+    pub async fn usage_buckets(&self, w: UsageWindow) -> Result<Vec<UsageBucket>, StoreError> {
+        with_log_read!(&self.pool, |Db, conn, dialect| {
+            let source = super::log_source!(Db, &mut *conn, dialect, Some(w.since), Some(w.until));
+            let mut q = QueryBuilder::<Db>::new("SELECT (created_at - ");
+            q.push_bind(w.since)
+                .push(if matches!(dialect, Dialect::Mysql) {
+                    ") DIV "
+                } else {
+                    ") / "
+                })
+                .push_bind(w.step())
+                .push(" AS bucket, model, ")
+                .push(if w.by_key { "api_key_id" } else { "NULL" })
+                .push(", count(*)");
+            sums(
+                &mut q,
+                dialect,
+                &[
+                    "coalesce(cost, 0)",
+                    "cache_read_tokens",
+                    "input_tokens + cache_write_tokens",
+                    "output_tokens + reasoning_tokens",
+                ],
+            );
+            q.push(" FROM ")
+                .push(source)
+                .push(" logs WHERE created_at >= ")
+                .push_bind(w.since)
+                .push(" AND created_at < ")
+                .push_bind(w.until);
+            if let Some(id) = w.project {
+                q.push(" AND project_id = ").push_bind(id);
+            }
+            if let Some(id) = w.key {
+                q.push(" AND api_key_id = ").push_bind(id);
+            }
+            q.push(" GROUP BY bucket, model");
+            if w.by_key {
+                q.push(", api_key_id");
+            }
+            Ok(q.build_query_as()
+                .persistent(false)
+                .fetch_all(&mut *conn)
+                .await?)
+        })
+    }
+
     /// Daily totals from hourly counters, including dates whose raw logs have been pruned.
     ///
     /// # Errors

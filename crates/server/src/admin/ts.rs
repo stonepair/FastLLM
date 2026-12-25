@@ -169,6 +169,7 @@ pub(crate) fn typescript_decls() -> Vec<String> {
         decl::<crate::relay::ApprovalTool>(&cfg),
         decl::<crate::relay::ApprovalSummary>(&cfg),
         decl::<logs::ModelUsageView>(&cfg),
+        decl::<logs::UsageBucketView>(&cfg),
         decl::<logs::DailyUsageView>(&cfg),
         decl::<logs::DailyUsageReport>(&cfg),
         decl::<logs::LatencyView>(&cfg),
