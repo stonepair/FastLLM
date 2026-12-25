@@ -98,6 +98,8 @@ macro_rules! upgrade_log_segments {
                     "client_agent",
                     "original_charge",
                     "approval_id",
+                    "route_groups",
+                    "route_trace",
                 ] {
                     let exists: i64 = sqlx::query_scalar($query)
                         .bind(&table)
@@ -105,13 +107,18 @@ macro_rules! upgrade_log_segments {
                         .fetch_one(&mut *conn)
                         .await?;
                     if exists == 0 {
-                        let kind =
-                            if matches!(column, "client_agent" | "original_charge" | "approval_id")
-                            {
-                                "TEXT"
-                            } else {
-                                "BIGINT NOT NULL DEFAULT 0"
-                            };
+                        let kind = if matches!(
+                            column,
+                            "client_agent"
+                                | "original_charge"
+                                | "approval_id"
+                                | "route_groups"
+                                | "route_trace"
+                        ) {
+                            "TEXT"
+                        } else {
+                            "BIGINT NOT NULL DEFAULT 0"
+                        };
                         let sql = format!("ALTER TABLE {table} ADD COLUMN {column} {kind}");
                         sqlx::query(sqlx::AssertSqlSafe(sql))
                             .execute(&mut *conn)
@@ -177,6 +184,8 @@ mod log_upgrade_tests {
                 "client_agent",
                 "original_charge",
                 "approval_id",
+                "route_groups",
+                "route_trace",
             ] {
                 let count: i64 =
                     sqlx::query_scalar("SELECT count(*) FROM pragma_table_info(?) WHERE name = ?")

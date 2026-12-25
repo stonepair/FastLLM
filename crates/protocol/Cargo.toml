@@ -15,6 +15,15 @@ serde_json = { workspace = true, features = ["raw_value"] }
 
 [dev-dependencies]
 anthropic.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "relay"
+harness = false
+
+[[bench]]
+name = "convert"
+harness = false
 
 [lints]
 workspace = true

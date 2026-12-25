@@ -150,9 +150,19 @@ pub struct RequestLogRecord {
     pub web_fetches: u64,
     #[serde(default)]
     pub client_web_fetches: u64,
-    /// Recognized agent and optional reported version.
+    /// Legacy client label from rows written before `user_agent` was
+    /// stored; later rows only carry the `claudeApproval` system marker.
+    /// Client classification is derived from `user_agent` at read time.
     #[serde(default)]
     pub client_agent: Option<String>,
+    /// Raw User-Agent as persisted (normalized, at most 512 bytes); `None`
+    /// for rows written before it was stored.
+    #[serde(default)]
+    pub user_agent: Option<String>,
+    /// Write-time classification hint (`claude_metadata` when the request
+    /// carried Claude Code's `metadata.user_id`), used at read time.
+    #[serde(default)]
+    pub client_hint: Option<String>,
     /// Owner of the API key, when the request was billed.
     pub user_id: Option<i64>,
     /// The membership that made the API key, at the time of the request.
@@ -180,6 +190,12 @@ pub struct RequestLogRecord {
     /// Gateway-generated correlation id for local tool approval.
     #[serde(default)]
     pub approval_id: Option<String>,
+    /// Comma-delimited group IDs matched at routing time.
+    #[serde(default)]
+    pub route_groups: Option<String>,
+    /// Serialized, bounded sequence of routing decisions.
+    #[serde(default)]
+    pub route_trace: Option<String>,
 }
 
 /// Which rows [`RequestLogs::list`] returns: newest first, optionally
@@ -189,6 +205,7 @@ pub struct LogQuery {
     pub before_id: Option<i64>,
     pub api_key_id: Option<i64>,
     pub upstream_id: Option<i64>,
+    pub group_id: Option<i64>,
     /// Any of these models; empty for all.
     pub model: Vec<String>,
     /// Any of these paying accounts; empty for all.
@@ -250,8 +267,8 @@ pub(crate) const LOG_COLUMNS: &str = "created_at, api_key_id, upstream_id, upstr
     first_byte_ms, duration_ms, overhead_us, input_tokens, cache_read_tokens, \
     cache_write_tokens, cache_write_long_tokens, output_tokens, reasoning_tokens, \
     audio_input_tokens, audio_output_tokens, web_searches, web_fetches, client_web_fetches, client_agent, \
-    user_id, member_id, cost, service_tier, usage_estimated, request_id, origin, \
-    project_id, org_id, upstream_cost, upstream_cost_ratio_ppm, original_charge, approval_id";
+    user_agent, client_hint, user_id, member_id, cost, service_tier, usage_estimated, request_id, origin, \
+    project_id, org_id, upstream_cost, upstream_cost_ratio_ppm, original_charge, approval_id, route_groups, route_trace";
 
 // Keep the column sequence and unit conversions shared across drivers.
 macro_rules! write_log_rows {
@@ -319,6 +336,8 @@ macro_rules! write_log_rows {
                     .push_bind($crate::request_logs::clamp(r.web_fetches))
                     .push_bind($crate::request_logs::clamp(r.client_web_fetches))
                     .push_bind(&r.client_agent)
+                    .push_bind(&r.user_agent)
+                    .push_bind(&r.client_hint)
                     .push_bind(r.user_id)
                     .push_bind(r.member_id)
                     .push_bind(r.cost)
@@ -331,7 +350,9 @@ macro_rules! write_log_rows {
                     .push_bind(r.upstream_cost)
                     .push_bind(r.upstream_cost_ratio_ppm)
                     .push_bind(&r.original_charge)
-                    .push_bind(&r.approval_id);
+                    .push_bind(&r.approval_id)
+                    .push_bind(&r.route_groups)
+                    .push_bind(&r.route_trace);
                 if $has_operation {
                     b.push_bind(operation);
                 }
@@ -365,6 +386,11 @@ where
         if let Some(value) = value {
             query.push(condition).push_bind(value);
         }
+    }
+    if let Some(group) = filters.group_id {
+        query
+            .push(" AND route_groups LIKE ")
+            .push_bind(format!("%,{group},%"));
     }
     if let Some(accounts) = any_of(&filters.account_id) {
         query.push(" AND user_id IN (");
@@ -747,6 +773,8 @@ where
         web_fetches: u("web_fetches")?,
         client_web_fetches: u("client_web_fetches")?,
         client_agent: r.try_get("client_agent")?,
+        user_agent: r.try_get("user_agent")?,
+        client_hint: r.try_get("client_hint")?,
         user_id: r.try_get("user_id")?,
         member_id: r.try_get("member_id")?,
         project_id: r.try_get("project_id")?,
@@ -759,6 +787,8 @@ where
         usage_estimated: r.try_get("usage_estimated")?,
         request_id: r.try_get("request_id")?,
         approval_id: r.try_get("approval_id")?,
+        route_groups: r.try_get("route_groups")?,
+        route_trace: r.try_get("route_trace")?,
         origin: Origin::from_name(r.try_get("origin")?),
     })
 }
@@ -807,6 +837,8 @@ pub(super) mod tests {
             web_fetches: 0,
             client_web_fetches: 0,
             client_agent: None,
+            user_agent: None,
+            client_hint: None,
             user_id: None,
             member_id: None,
             project_id: None,
@@ -816,11 +848,34 @@ pub(super) mod tests {
             upstream_cost_ratio_ppm: None,
             original_charge: None,
             approval_id: None,
+            route_groups: None,
+            route_trace: None,
             service_tier: Some("priority".into()),
             usage_estimated: false,
             request_id: None,
             origin: Origin::Client,
         }
+    }
+
+    #[tokio::test]
+    async fn client_fields_round_trip() {
+        let logs = logs().await;
+        logs.insert(&[RequestLogRecord {
+            user_agent: Some("curl/8.5.0".into()),
+            client_hint: Some("claude_metadata".into()),
+            ..row(1, None, "m")
+        }])
+        .await
+        .unwrap();
+        let rows = logs
+            .list(&LogQuery {
+                limit: 1,
+                ..LogQuery::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(rows[0].user_agent.as_deref(), Some("curl/8.5.0"));
+        assert_eq!(rows[0].client_hint.as_deref(), Some("claude_metadata"));
     }
 
     #[tokio::test]

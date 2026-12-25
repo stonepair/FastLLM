@@ -8,6 +8,7 @@
 pub mod access;
 pub mod affinity;
 pub mod catalog;
+pub mod client;
 pub mod clock;
 pub mod health;
 pub mod ledger;

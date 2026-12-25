@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use axum::response::Response;
 
+use super::log::{RouteReason, RouteTrace};
 use crate::error::{Chain, RelayError, UpstreamError, UpstreamFailure};
 use crate::relay::{Incoming, Prepared, RequestLog, SendError, prepare, respond, send};
 use crate::shared_routing::{RoutingOutcome, Slot, lost};
@@ -51,6 +52,8 @@ pub(crate) async fn run(
     let mut backoff = BACKOFF;
     let mut tries = 0u32;
     let mut busy = false;
+    let mut trace = RouteTrace::default();
+    let mut skipped = None;
     // Time spent waiting rather than working: on earlier attempts'
     // upstreams, in backoff, for a session upstream's slot. Taken from the
     // time to the last send, it leaves the gateway's own overhead.
@@ -73,7 +76,17 @@ pub(crate) async fn run(
         // plan was made) or while another request holds the single probe
         // a recovered key allows.
         let key_id = attempt.key_id();
+        let bound = n == 0 && sticky;
         if !st.claim_upstream_key(key_id, n == 0).await? {
+            trace.record(
+                req,
+                &attempt,
+                RouteReason::KeyUnavailable,
+                None,
+                None,
+                bound,
+            );
+            skipped = Some(attempt);
             continue;
         }
         // An upstream at its concurrency limit is passed over like a cooling
@@ -91,7 +104,7 @@ pub(crate) async fn run(
                 deadline.saturating_duration_since(tokio::time::Instant::now()),
             )
             .await?
-        } else if n == 0 && sticky {
+        } else if bound {
             let since = Instant::now();
             let slot = acquire_waiting(st, id, limit, STICKY_WAIT).await?;
             waited += since.elapsed();
@@ -101,6 +114,8 @@ pub(crate) async fn run(
         };
         let Some(slot) = slot else {
             busy = true;
+            trace.record(req, &attempt, RouteReason::Busy, None, None, bound);
+            skipped = Some(attempt);
             continue;
         };
         let same_upstream = prepared
@@ -147,6 +162,13 @@ pub(crate) async fn run(
                     match opened {
                         Ok(resp) => resp,
                         Err(why) => {
+                            use crate::relay::stream_gate::NotStarted;
+                            let reason = match &why {
+                                NotStarted::Error(_) => RouteReason::StreamError,
+                                NotStarted::Broken => RouteReason::StreamClosed,
+                                NotStarted::Timeout => RouteReason::StreamTimeout,
+                            };
+                            trace.record(req, &attempt, reason, Some(200), Some(sent), bound);
                             tracing::debug!(upstream = %attempt.upstream.name, key = key_id, why = ?why, "stream failed before any content; trying elsewhere");
                             cool(st, &attempt, &req.model, Penalty::Transient, 200).await;
                             last = Some(match why {
@@ -184,6 +206,14 @@ pub(crate) async fn run(
                     result = peek(resp) => result,
                 };
                 if says == BodySays::LacksModel {
+                    trace.record(
+                        req,
+                        &attempt,
+                        RouteReason::MissingModel,
+                        Some(resp.status().as_u16()),
+                        Some(sent),
+                        bound,
+                    );
                     st.record_upstream(&attempt, &req.model, RoutingOutcome::Lacks)
                         .await;
                     tracing::debug!(upstream = %attempt.upstream.name, key = key_id, model = %req.model, "key does not serve this model; trying another");
@@ -194,6 +224,21 @@ pub(crate) async fn run(
                 let verdict = with_body(
                     of_status(resp.status().as_u16(), |n| headers.get(n)?.to_str().ok()),
                     says,
+                );
+                let reason = if says == BodySays::OutOfCredit {
+                    RouteReason::OutOfCredit
+                } else if verdict.retry {
+                    RouteReason::RetryStatus
+                } else {
+                    RouteReason::Response
+                };
+                trace.record(
+                    req,
+                    &attempt,
+                    reason,
+                    Some(resp.status().as_u16()),
+                    Some(sent),
+                    bound,
                 );
                 if says == BodySays::OutOfCredit {
                     tracing::warn!(upstream = %attempt.upstream.name, key = key_id, status = resp.status().as_u16(), "upstream account is out of credit; passing the key over until it is topped up");
@@ -220,7 +265,9 @@ pub(crate) async fn run(
                 {
                     st.bind(session.clone(), attempt.upstream.id, key_id).await;
                 }
-                let log = RequestLog::new(req, &attempt, tries, started).overhead(overhead);
+                let log = RequestLog::new(req, &attempt, tries, started)
+                    .overhead(overhead)
+                    .route(trace);
                 let prep = match prepared.take() {
                     Some((_, p)) => p,
                     None => prepare(req, &attempt)?,
@@ -229,6 +276,7 @@ pub(crate) async fn run(
             }
             Err(SendError::Dispatch(error)) => return Err(error),
             Err(SendError::Upstream(e)) => {
+                trace.record(req, &attempt, e.kind.into(), None, Some(sent), bound);
                 let verdict = crate::relay::upstream_auth::verdict_of(&e);
                 if let Some(p) = verdict.penalty {
                     cool(st, &attempt, &req.model, p, 0).await;
@@ -241,6 +289,7 @@ pub(crate) async fn run(
                 let err = RelayError::from(e);
                 RequestLog::new(req, &attempt, tries, started)
                     .overhead(overhead)
+                    .route(trace)
                     .failed(req, err.status().as_u16())
                     .await;
                 return Err(err);
@@ -253,25 +302,40 @@ pub(crate) async fn run(
         // explanation the client can get (a 429 with its Retry-After, ...).
         Some(Last::Response(attempt, resp, tries, slot)) => {
             let prep = prepare(req, &attempt)?;
-            let log = RequestLog::new(req, &attempt, tries, started).overhead(overhead);
+            let log = RequestLog::new(req, &attempt, tries, started)
+                .overhead(overhead)
+                .route(trace);
             respond(req, &attempt, prep, resp, log, Some(slot)).await
         }
         Some(Last::Failed(e, attempt)) => {
             let err = RelayError::from(e);
             RequestLog::new(req, &attempt, tries, started)
                 .overhead(overhead)
+                .route(trace)
                 .failed(req, err.status().as_u16())
                 .await;
             Err(err)
         }
-        None if busy => Err(RelayError::Busy),
-        None => Err(RelayError::from(UpstreamError::new(
-            UpstreamFailure::Other,
-            format!(
-                "no upstream attempt could be made for {}",
-                first_wire.as_str()
-            ),
-        ))),
+        None => {
+            let error = if busy {
+                RelayError::Busy
+            } else {
+                RelayError::from(UpstreamError::new(
+                    UpstreamFailure::Other,
+                    format!(
+                        "no upstream attempt could be made for {}",
+                        first_wire.as_str()
+                    ),
+                ))
+            };
+            if let Some(attempt) = skipped {
+                RequestLog::new(req, &attempt, 0, started)
+                    .route(trace)
+                    .failed(req, error.status().as_u16())
+                    .await;
+            }
+            Err(error)
+        }
     }
 }
 

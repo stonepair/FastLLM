@@ -2,8 +2,10 @@
 
 use std::collections::HashSet;
 use std::future::Future;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
+
+use redis::Script;
 
 use crate::redis_state::RedisState;
 
@@ -63,19 +65,12 @@ impl Claims {
         let mut timer =
             tokio::time::interval_at(tokio::time::Instant::now() + RENEW_EVERY, RENEW_EVERY);
         let mut work = std::pin::pin!(work);
-        let renew = redis::Script::new(
-            r"
-            if redis.call('GET', KEYS[1]) == ARGV[1] then
-                return redis.call('EXPIRE', KEYS[1], ARGV[2])
-            end
-            return 0
-        ",
-        );
+        let script = &*RENEW;
         let result = loop {
             tokio::select! {
                 biased;
                 _ = timer.tick() => {
-                    let renewed: bool = renew.key(&claim.key).arg(&claim.owner).arg(LEASE.as_secs())
+                    let renewed: bool = script.key(&claim.key).arg(&claim.owner).arg(LEASE.as_secs())
                         .invoke_async(&mut redis.connection()).await?;
                     anyhow::ensure!(renewed, "subscription {id} lost its Redis lease");
                 }
@@ -95,6 +90,27 @@ impl Claims {
     }
 }
 
+static RENEW: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+            if redis.call('GET', KEYS[1]) == ARGV[1] then
+                return redis.call('EXPIRE', KEYS[1], ARGV[2])
+            end
+            return 0
+        ",
+    )
+});
+static RELEASE_OWNER: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+            if redis.call('GET', KEYS[1]) == ARGV[1] then
+                return redis.call('DEL', KEYS[1])
+            end
+            return 0
+        ",
+    )
+});
+
 struct RedisClaim {
     redis: RedisState,
     id: i64,
@@ -109,14 +125,7 @@ impl RedisClaim {
     }
 
     async fn release_owner(redis: &RedisState, id: i64, key: &str, owner: &str) {
-        let script = redis::Script::new(
-            r"
-            if redis.call('GET', KEYS[1]) == ARGV[1] then
-                return redis.call('DEL', KEYS[1])
-            end
-            return 0
-        ",
-        );
+        let script = &*RELEASE_OWNER;
         let released: redis::RedisResult<bool> = script
             .key(key)
             .arg(owner)

@@ -68,6 +68,7 @@ import { LogRow } from "@/components/log-row"
 /** What the request log can be narrowed to from a detail page. */
 export type LogSearch = {
   api_key?: number
+  group?: number
   upstream?: number
   account?: number
 }

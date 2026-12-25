@@ -86,7 +86,12 @@ impl RedisState {
         format!("{}:v1:{suffix}", self.prefix)
     }
 
-    pub(crate) async fn notify_routes(&self) {
+    /// Tells the other replicas that shared runtime configuration (routes,
+    /// authentication, prices or platform settings) changed, so they refresh
+    /// it before their next request. The channel keeps its original name so
+    /// replicas of different versions keep hearing each other during a
+    /// rolling upgrade.
+    pub(crate) async fn notify_shared_change(&self) {
         let publish = async {
             redis::cmd("PUBLISH")
                 .arg(self.key("routes:changed"))
@@ -98,7 +103,9 @@ impl RedisState {
             tokio::time::timeout(Duration::from_millis(100), publish).await,
             Ok(Ok(()))
         ) {
-            tracing::debug!("routing notification unavailable; replicas will poll the database");
+            tracing::debug!(
+                "shared change notification unavailable; replicas will poll the database"
+            );
         }
     }
 

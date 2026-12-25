@@ -26,6 +26,7 @@ import type { Upstream, Group, User } from "@/api/types"
 import { AccountKindIcon, MemberCount } from "@/components/account-kind"
 import { GroupModelsCell, GroupModelsIcon } from "./group-models"
 import { GroupCardView } from "./group-card"
+import { GroupSettingsDialog } from "./group-settings"
 import {
   Dialog,
   DialogContent,
@@ -191,6 +192,7 @@ function GroupList() {
   const [q, setQ] = useState("")
   // Groups offering any of these models.
   const [models, setModels] = useState<Set<string>>(new Set())
+  const [editingId, setEditingId] = useState<number | null>(null)
   const [deleting, setDeleting] = useState<Group | null>(null)
   const [view, setView] = useGroupsView()
 
@@ -203,6 +205,7 @@ function GroupList() {
     [apiKeys.data]
   )
   const all = useMemo(() => groups.data ?? [], [groups.data])
+  const editing = all.find((g) => g.id === editingId)
   // The models each group's upstreams offer, by group id.
   const modelsOf = useMemo(
     () =>
@@ -249,12 +252,7 @@ function GroupList() {
       .filter((c): c is Upstream => c !== undefined)
   const open = (g: Group) =>
     void navigate({ to: "/groups/$id", params: { id: g.sid } })
-  const edit = (g: Group) =>
-    void navigate({
-      to: "/groups/$id",
-      params: { id: g.sid },
-      search: { edit: "1" },
-    })
+  const edit = (g: Group) => setEditingId(g.id)
   const create = (
     <Button onClick={() => void navigate({ to: "/groups/new" })}>
       <Plus data-icon="inline-start" />
@@ -415,6 +413,16 @@ function GroupList() {
           )}
           <Pager pages={page} />
         </div>
+      )}
+      {canWrite && editing && (
+        <GroupSettingsDialog
+          group={editing}
+          upstreams={upstreamsOf(editing)}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditingId(null)
+          }}
+        />
       )}
       <DeleteGroupDialog
         group={deleting}

@@ -924,10 +924,12 @@ const logsRoute = createRoute({
   ): LogSearch & { request?: string; range?: string } => {
     const api_key = idParam(search.api_key)
     const upstream = idParam(search.upstream)
+    const group = idParam(search.group)
     const account = idParam(search.account)
     return {
       ...(api_key && { api_key }),
       ...(upstream && { upstream }),
+      ...(group && { group }),
       ...(account && { account }),
       ...(typeof search.request === "string" &&
         search.request !== "" && { request: search.request }),
@@ -937,14 +939,15 @@ const logsRoute = createRoute({
     }
   },
   component: function Logs() {
-    const { api_key, upstream, account, request, range } = logsRoute.useSearch()
+    const { api_key, upstream, group, account, request, range } =
+      logsRoute.useSearch()
     const navigate = logsRoute.useNavigate()
     return (
       <RequestLogsPage
         // A new lookup is a new page: its id fills the search box.
         key={request}
         where="platform"
-        scope={{ api_key, upstream, account }}
+        scope={{ api_key, upstream, group, account }}
         request={request}
         range={rangeFromParam(range)}
         // The default range is left out of the URL.

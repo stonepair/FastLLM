@@ -56,8 +56,11 @@ pub(crate) struct RequestLog {
     /// Server fetches and client WebFetch calls reported for this request.
     web_fetches: u64,
     client_web_fetches: u64,
-    /// Recognized agent and its reported version.
+    /// Legacy client label; `claudeApproval` marks a gateway tool-approval
+    /// call. Client classification is in `client`.
     client_agent: Option<String>,
+    /// The request's client, classified from its User-Agent when read.
+    client: Option<ClientView>,
     /// The account billed. `null` only for the gateway's own probe of a
     /// key, and a request refused before any API key was recognised.
     user_id: Option<i64>,
@@ -93,6 +96,49 @@ pub(crate) struct RequestLog {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     approval: Option<crate::relay::ApprovalSummary>,
+    /// Candidate decisions recorded by the gateway, visible on platform logs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    route: Option<crate::relay::RouteDecision>,
+}
+
+/// A client classified from its User-Agent (see `fastllm_core::client`).
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) struct ClientView {
+    /// `client`, `sdk`, `raw`, `unknown` or `empty`.
+    kind: &'static str,
+    name: String,
+    version: String,
+    entrypoint: String,
+}
+
+impl From<fastllm_core::client::ClientInfo> for ClientView {
+    fn from(info: fastllm_core::client::ClientInfo) -> Self {
+        Self {
+            kind: info.kind.as_str(),
+            name: info.name,
+            version: info.version,
+            entrypoint: info.entrypoint,
+        }
+    }
+}
+
+/// The client shown for a stored row: classified from the raw User-Agent
+/// when present, else from the legacy label older rows stored. Approval
+/// calls, placeholders and rows without a client show none.
+fn client_of(r: &RequestLogRecord) -> Option<ClientView> {
+    if r.client_agent.as_deref() == Some("claudeApproval") {
+        return None;
+    }
+    let info = match &r.user_agent {
+        Some(ua) => fastllm_core::client::classify(Some(ua), r.client_hint.as_deref()),
+        None => fastllm_core::client::legacy_client_agent(r.client_agent.as_deref()?)?,
+    };
+    if info.kind == fastllm_core::client::ClientKind::Empty || info.is_placeholder() {
+        return None;
+    }
+    Some(ClientView::from(info))
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -106,6 +152,7 @@ pub(crate) struct RequestOriginalCharge {
 
 impl From<RequestLogRecord> for RequestLog {
     fn from(r: RequestLogRecord) -> Self {
+        let client = client_of(&r);
         Self {
             id: r.id,
             created_at: r.created_at,
@@ -133,6 +180,7 @@ impl From<RequestLogRecord> for RequestLog {
             web_fetches: r.web_fetches,
             client_web_fetches: r.client_web_fetches,
             client_agent: r.client_agent,
+            client,
             user_id: r.user_id,
             member_id: r.member_id,
             cost: r.cost,
@@ -147,6 +195,7 @@ impl From<RequestLogRecord> for RequestLog {
             request_id: r.request_id,
             origin: r.origin.as_str(),
             approval: None,
+            route: None,
         }
     }
 }
@@ -249,6 +298,7 @@ fn query_of(p: &[(&str, &str)]) -> Result<LogQuery, AdminError> {
         before_id: int(p, "before")?,
         api_key_id: int(p, "api_key")?,
         upstream_id: int(p, "upstream")?,
+        group_id: int(p, "group")?,
         // Compared encoded, like the name the relay records (see `params`).
         model: p
             .iter()
@@ -285,7 +335,7 @@ fn scoped(mut q: LogQuery, scope: LogScope) -> LogQuery {
     q
 }
 
-/// `GET /api/admin/logs?before=&api_key=&upstream=&model=&account=&member=&outcome=&origin=&status=&since=&until=&limit=`:
+/// `GET /api/admin/logs?before=&api_key=&upstream=&group=&model=&account=&member=&outcome=&origin=&status=&since=&until=&limit=`:
 /// every request, for the platform. `model`, `account` and `status` may
 /// repeat: any of them.
 pub(super) async fn list(
@@ -320,7 +370,12 @@ pub(super) async fn list(
                         .as_ref()
                         .and_then(|id| approvals.get(id))
                         .and_then(|payload| serde_json::from_str(payload).ok());
+                    let route = r
+                        .route_trace
+                        .as_deref()
+                        .and_then(|trace| serde_json::from_str(trace).ok());
                     let mut row = RequestLog::from(r);
+                    row.route = route;
                     row.approval = approval;
                     if show_upstream_cost {
                         row.upstream_cost = upstream_cost;
@@ -346,6 +401,7 @@ pub(super) async fn portal_list(
     let p = params(q.as_deref());
     let mut query = query_of(&p)?;
     query.upstream_id = None;
+    query.group_id = None;
     let query = scoped(
         query,
         fastllm_core::access::log_scope(me.role, me.kind, me.account, me.id),
@@ -414,6 +470,7 @@ pub(super) async fn portal_facets(
 ) -> Result<Json<Vec<LogFacet>>, AdminError> {
     let mut query = query_of(&params(q.as_deref()))?;
     query.upstream_id = None;
+    query.group_id = None;
     let query = scoped(
         query,
         fastllm_core::access::log_scope(me.role, me.kind, me.account, me.id),

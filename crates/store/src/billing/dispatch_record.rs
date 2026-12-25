@@ -51,6 +51,10 @@ struct LogV1 {
     client_web_fetches: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client_agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    user_agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client_hint: Option<String>,
     user_id: Option<i64>,
     member_id: Option<i64>,
     project_id: Option<i64>,
@@ -65,6 +69,10 @@ struct LogV1 {
     request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     approval_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    route_groups: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    route_trace: Option<String>,
     #[serde(with = "OriginV1")]
     origin: Origin,
 }

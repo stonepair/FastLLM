@@ -209,7 +209,8 @@ const enUS: Messages = {
           "No successful client request yet. Send a request and check again.",
         success: "Successful client request recorded",
         missingPrice: "{{model}} has no price",
-        priceRequired: "Set a price for this model before sending requests with an API key.",
+        priceRequired:
+          "Set a price for this model before sending requests with an API key.",
         setPrice: "Set model price",
       },
     },
@@ -367,6 +368,46 @@ const enUS: Messages = {
     col: { channelVendor: "Channel vendor" },
   },
 
+  routing: {
+    tab: "Routing",
+    channels: "Channel status",
+    defaultOrder:
+      "By the group’s default levels. Models can have their own order.",
+    noChannels: "This group has no channels yet",
+    unavailable: "Unavailable",
+    inFlight: "{{count}} in flight",
+    coolingUntil: "Recovers {{time}}",
+    recent: "Recent requests",
+    recentHint:
+      "Latest 12 finished requests in the past 24 hours. Refreshes every 10 seconds.",
+    viewAll: "View request logs",
+    viewRequest: "Open in logs",
+    forGroup: "Group {{name}}",
+    empty: "No routing records for this group yet",
+    details: "Routing details",
+    picked: "Final channel",
+    result: "Request outcome",
+    sticky: "Session affinity",
+    omitted: "{{count}} other candidates were skipped",
+    reason: {
+      key_unavailable: "Skipped while the key was cooling down or being probed",
+      busy: "Skipped because the channel was at its concurrency limit",
+      missing_model: "Key does not serve this model. Trying another candidate.",
+      out_of_credit: "Upstream account is out of credit",
+      retry_status: "Upstream returned a retryable status",
+      response: "Upstream responded",
+      stream_error: "Upstream stream returned an error before any output",
+      stream_closed: "Upstream stream closed before any output",
+      stream_timeout: "Timed out waiting for the first usable stream event",
+      connect: "Could not connect to the upstream",
+      timeout: "Timed out waiting for the upstream response",
+      read: "Could not read the upstream response",
+      invalid_response: "Invalid upstream response",
+      auth: "Upstream authentication failed",
+      config: "Upstream configuration is unavailable",
+      other: "Upstream request failed",
+    },
+  },
   groupDetail: {
     noDescription: "No description",
     upstreams: "Upstreams",
@@ -610,7 +651,8 @@ const enUS: Messages = {
   },
   groupSettings: {
     title: "Group settings",
-    dialogHint: "Edit the group name, price multiplier, and Claude Code approvals",
+    dialogHint:
+      "Edit the group name, price multiplier, and Claude Code approvals",
     grantPersonal: "Accounts",
     grantTeams: "Teams",
     grantOrgs: "Organizations",
@@ -833,7 +875,6 @@ const enUS: Messages = {
     requests: "Requests: {{count}}",
     failRate: "{{rate}} failed",
     ttfb: "first byte {{ms}}",
-    idle: "No requests",
     actions: "Actions",
     edit: "Edit",
     test: "Test models",
@@ -1915,7 +1956,8 @@ const enUS: Messages = {
     noMatch: "No match",
   },
   prices: {
-    description: "Browse model prices by vendor. Charges follow the configured rates, usage, and group multipliers.",
+    description:
+      "Browse model prices by vendor. Charges follow the configured rates, usage, and group multipliers.",
     catalog: {
       title: "Official price catalog",
       manage: "Price catalog",
@@ -1935,8 +1977,10 @@ const enUS: Messages = {
       rollbackTitle: "Roll back the price catalog",
       rolledBack: "Price catalog rolled back",
       target: "Target revision",
-      confirmHint: "Catalog changes apply to new requests. Custom rates take precedence",
-      affected: "This update removes the billable rate for {{count}} configured models",
+      confirmHint:
+        "Catalog changes apply to new requests. Custom rates take precedence",
+      affected:
+        "This update removes the billable rate for {{count}} configured models",
       rate: {
         input: "Input",
         output: "Output",
@@ -2112,10 +2156,14 @@ const enUS: Messages = {
       rate: "Rate",
       description: {
         single: "Published LiteLLM rates for this provider",
-        match: "LiteLLM and Models.dev list the same base rates for this provider. Amounts are in USD per million tokens",
-        conflict: "LiteLLM rates apply. Both sources are shown in USD per million tokens",
-        off_peak: "Models.dev quotes match the catalog's off-peak rates. Amounts are in USD per million tokens",
-        incomplete: "Models.dev lists partial comparison rates in USD per million tokens",
+        match:
+          "LiteLLM and Models.dev list the same base rates for this provider. Amounts are in USD per million tokens",
+        conflict:
+          "LiteLLM rates apply. Both sources are shown in USD per million tokens",
+        off_peak:
+          "Models.dev quotes match the catalog's off-peak rates. Amounts are in USD per million tokens",
+        incomplete:
+          "Models.dev lists partial comparison rates in USD per million tokens",
       },
       supplemented: "Added from Models.dev",
       reference: "Reference",
@@ -2153,16 +2201,20 @@ const enUS: Messages = {
       peak: "Peak",
       offPeak: "Off-peak",
       perMillion: "Per 1M tokens",
-      deepSeekHours: "Peak: {{hours}} Beijing time on weekdays, excluding public holidays.",
-      standaloneToolsUnit: "DeepSeek standalone APIs, per 1,000 successful requests",
+      deepSeekHours:
+        "Peak: {{hours}} Beijing time on weekdays, excluding public holidays.",
+      standaloneToolsUnit:
+        "DeepSeek standalone APIs, per 1,000 successful requests",
       specialTokens: "Modality and reasoning",
       specialTokensUnit: "USD per 1M tokens",
       batchReference: "Batch rates",
       mistralRates: "Mistral reference rates",
       mistralBatch: "Async Batch",
       mistralRegional: "Regional inference",
-      mistralTerms: "Priority requires model access. Regional rates apply at supported EU or US endpoints.",
-      mistralSearch: "Web search (Conversations / Agents): {{price}} per 1,000 calls",
+      mistralTerms:
+        "Priority requires model access. Regional rates apply at supported EU or US endpoints.",
+      mistralSearch:
+        "Web search (Conversations / Agents): {{price}} per 1,000 calls",
       batchReferenceUnit: "USD per 1M tokens",
     },
     created: "Priced {{model}}",
@@ -2240,7 +2292,8 @@ const enUS: Messages = {
     webSearchHint:
       "Searches reported by the upstream or recorded in its response. Counting varies by provider and may include failed searches.",
     webFetch: "WebFetch x {{count}}",
-    webFetchHint: "Server fetches: {{server}}; client tool calls: {{client}}. Calls may not have succeeded.",
+    webFetchHint:
+      "Server fetches: {{server}}; client tool calls: {{client}}. Calls may not have succeeded.",
     statusName: {
       ok: "OK",
       brokeOff: "Upstream broke off",
@@ -2580,8 +2633,17 @@ const enUS: Messages = {
     noOrders: "No matching payment orders",
     orderDetail: "Payment order details",
     method: { stripe: "Stripe", alipay: "Alipay", wxpay: "WeChat Pay" },
-    status: { pending: "Awaiting payment", credited: "Credited", expired: "Expired", paid_uncredited: "Paid, awaiting credit" },
-    refundStatus: { pending: "Pending", succeeded: "Refunded", failed: "Refund failed" },
+    status: {
+      pending: "Awaiting payment",
+      credited: "Credited",
+      expired: "Expired",
+      paid_uncredited: "Paid, awaiting credit",
+    },
+    refundStatus: {
+      pending: "Pending",
+      succeeded: "Refunded",
+      failed: "Refund failed",
+    },
     paidUncredited: "Paid and awaiting credit ({{count}})",
     staleRefunds: "Refunds unconfirmed for 24 hours ({{count}})",
     refund: "Refund status",
@@ -2604,10 +2666,13 @@ const enUS: Messages = {
     export: "Export cash activity",
     invalidRange: "Choose a valid start and end date.",
     noCash: "No payment activity in this date range",
-    confirmRefund: "Return {{cash}} to the original payment method and deduct {{credit}} from the wallet.",
+    confirmRefund:
+      "Return {{cash}} to the original payment method and deduct {{credit}} from the wallet.",
     resolve: "Record the merchant’s refund result",
-    resolveHelp: "Verify the result in the Epay merchant portal first. Confirming a failure restores the wallet credit.",
-    releaseStripeHelp: "Check the payment in the Stripe Dashboard first. The wallet credit is restored only if Stripe returns no refund record.",
+    resolveHelp:
+      "Verify the result in the Epay merchant portal first. Confirming a failure restores the wallet credit.",
+    releaseStripeHelp:
+      "Check the payment in the Stripe Dashboard first. The wallet credit is restored only if Stripe returns no refund record.",
     releaseStripe: "Verify and restore credit",
     selectResult: "Select the final status",
     evidence: "Merchant refund reference or verification note",
@@ -2626,7 +2691,8 @@ const enUS: Messages = {
     resetMonth: "Resets monthly (UTC)",
     autoRenew: "Auto-renewal",
     renewalPrice: "{{price}} every {{days}} days",
-    renewalTerms: "Automatically charged {{price}} every {{days}} days. Cancel renewal in your wallet.",
+    renewalTerms:
+      "Automatically charged {{price}} every {{days}} days. Cancel renewal in your wallet.",
     subscribe: "Subscribe with auto-renewal",
     subscriptions: "Package subscriptions",
     paidThrough: "Paid through",
@@ -2638,7 +2704,8 @@ const enUS: Messages = {
     passUpcoming: "Scheduled",
     passStarts: "Starts {{time}}",
     nextReset: "Next reset {{time}}",
-    passOffer: "Pay {{price}} for {{credit}} of API credit valid for {{days}} days",
+    passOffer:
+      "Pay {{price}} for {{credit}} of API credit valid for {{days}} days",
     usagePasses: "Timed API credit",
     remainingCredit: "Remaining credit",
     exhausted: "Used up",
@@ -2665,7 +2732,8 @@ const enUS: Messages = {
     paymentPending: "Pending",
     paidUncredited: "Paid, awaiting credit",
     copyOrder: "Copy order number",
-    paymentSupport: "If credit takes longer than expected or a refund fails, copy the order number and contact platform support.",
+    paymentSupport:
+      "If credit takes longer than expected or a refund fails, copy the order number and contact platform support.",
     resumePayment: "Resume payment",
     refreshOrder: "Check order",
     refundOrder: "Refund payment",
@@ -2870,8 +2938,10 @@ const enUS: Messages = {
     back: "Back to the overview",
   },
   errors: {
-    top_up_package_changed: "The top-up package changed or is unavailable. Check the latest offer.",
-    invalid_redeem_code: "This redemption code is invalid, expired, or unavailable.",
+    top_up_package_changed:
+      "The top-up package changed or is unavailable. Check the latest offer.",
+    invalid_redeem_code:
+      "This redemption code is invalid, expired, or unavailable.",
     unauthorized: "Please sign in again",
     bad_credentials: "Wrong username or password",
     session_expired: "Your session has expired; sign in again",

@@ -59,6 +59,7 @@ import { GroupTile, NoGroupTile } from "@/components/group-tag"
 import { type Order, type Row, UpstreamRow } from "./upstream-row"
 import { DeleteUpstreamDialog } from "./delete-upstream-dialog"
 import { UpstreamProtocolIcon } from "./upstream-protocol"
+import { UpstreamSettingsDialog } from "./upstream-settings"
 
 const COLUMNS = 8
 
@@ -113,17 +114,13 @@ export function UpstreamsPage({
   const navigate = useNavigate()
   const open = (c: Upstream) =>
     void navigate({ to: "/upstreams/$id", params: { id: c.sid } })
-  const edit = (c: Upstream) =>
-    void navigate({
-      to: "/upstreams/$id",
-      params: { id: c.sid },
-      search: { edit: "1" },
-    })
+  const [editingId, setEditingId] = useState<number | null>(null)
   const [deleting, setDeleting] = useState<Upstream | null>(null)
   // Health is judged against the time the data arrived, so a render
   // does not depend on the clock.
   const now = upstreams.dataUpdatedAt
   const all = useMemo(() => upstreams.data ?? [], [upstreams.data])
+  const editing = all.find((c) => c.id === editingId)
   const groupById = useMemo(
     () => new Map((groups.data ?? []).map((g) => [g.id, g])),
     [groups.data]
@@ -449,7 +446,7 @@ export function UpstreamsPage({
                     {t("upstreams.col.groups")}
                   </TableHead>
                   {showCostRatio && (
-                    <TableHead className="w-0 text-center">
+                    <TableHead className="w-0 px-3 text-center @4xl/main:px-4">
                       {t("upstreams.col.costRatio")}
                     </TableHead>
                   )}
@@ -458,10 +455,12 @@ export function UpstreamsPage({
                       {t("upstreams.col.order")}
                     </TableHead>
                   )}
-                  <TableHead className={showFrom("lg")}>
+                  <TableHead
+                    className={cn("w-0 px-4 text-center", showFrom("lg"))}
+                  >
                     {t("upstreams.col.usage")}
                   </TableHead>
-                  <TableHead className={cn("w-0", showFrom("sm"))}>
+                  <TableHead className={cn("w-0 px-4", showFrom("sm"))}>
                     <span className="sr-only">
                       {t("upstreams.col.enabled")}
                     </span>
@@ -497,7 +496,7 @@ export function UpstreamsPage({
                         .filter((g): g is Group => g !== undefined)}
                       now={now}
                       onOpen={open}
-                      onEdit={edit}
+                      onEdit={(c) => setEditingId(c.id)}
                       onDelete={setDeleting}
                     />
                   ))
@@ -509,6 +508,15 @@ export function UpstreamsPage({
         </div>
       )}
 
+      {canWrite && editing && (
+        <UpstreamSettingsDialog
+          upstream={editing}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditingId(null)
+          }}
+        />
+      )}
       <DeleteUpstreamDialog
         upstream={deleting}
         onClose={() => setDeleting(null)}

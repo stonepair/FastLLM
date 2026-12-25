@@ -1,11 +1,13 @@
 //! Cross-replica routing observations and renewable concurrency slots.
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use fastllm_core::affinity::{ACTIVE, Binding, SessionKey, TTL};
 use fastllm_core::health::{HealthView, Penalty, Standing};
 use fastllm_protocol::relay::Protocol;
+use redis::Script;
 use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
@@ -77,45 +79,7 @@ impl SharedRouting {
         model: Option<&str>,
         candidates: &[(std::sync::Arc<Upstream>, Protocol)],
     ) -> redis::RedisResult<RoutingView> {
-        let script = redis::Script::new(
-            r"
-            local time = redis.call('TIME')
-            local now = time[1] * 1000 + math.floor(time[2] / 1000)
-            local p = KEYS[1]
-            local session = ARGV[1]
-            local bound = {}
-            if session ~= '' then
-                local key = p .. 'binding:' .. session
-                bound = redis.call('HMGET', key, 'upstream', 'key')
-                if bound[1] then
-                    redis.call('PEXPIRE', key, ARGV[2])
-                    local active = p .. 'sessions:' .. bound[1]
-                    redis.call('ZADD', active, now, session)
-                    redis.call('PEXPIRE', active, ARGV[3])
-                end
-            end
-            local rows = {}
-            for i = 5, #ARGV, 2 do
-                local upstream, key = ARGV[i], ARGV[i+1]
-                local cool = tonumber(redis.call('HGET', p .. 'cool:' .. key, 'until') or 0)
-                local breaker = tonumber(redis.call('HGET', p .. 'breaker:' .. upstream, 'until') or 0)
-                local slots = p .. 'slots:' .. upstream
-                local active = p .. 'sessions:' .. upstream
-                local lacks_key = p .. 'lacks:' .. key
-                local lacks = tonumber(redis.call('ZSCORE', lacks_key, ARGV[4]) or 0)
-                local missing = {}
-                if ARGV[4] == '' then
-                    missing = redis.call('ZRANGEBYSCORE', lacks_key, '(' .. now, '+inf', 'WITHSCORES')
-                end
-                rows[#rows+1] = {
-                    cool > now and cool or 0, lacks > now and 1 or 0,
-                    breaker > now and 1 or 0, redis.call('ZCOUNT', slots, '(' .. now, '+inf'),
-                    redis.call('ZCOUNT', active, '(' .. (now - tonumber(ARGV[3])), '+inf'), missing
-                }
-            end
-            return {{bound[1] or false, bound[2] or false}, rows}
-        ",
-        );
+        let script = &*VIEW;
         let mut command = script.prepare_invoke();
         command
             .key(&self.prefix)
@@ -154,47 +118,18 @@ impl SharedRouting {
         upstream: i64,
         key: i64,
     ) -> redis::RedisResult<()> {
-        redis::Script::new(
-            r"
-            local time = redis.call('TIME')
-            local now = time[1] * 1000 + math.floor(time[2] / 1000)
-            local p, session = KEYS[1], ARGV[1]
-            local binding = p .. 'binding:' .. session
-            local old = redis.call('HGET', binding, 'upstream')
-            if old and old ~= ARGV[2] then
-                redis.call('ZREM', p .. 'sessions:' .. old, session)
-            end
-            redis.call('HSET', binding, 'upstream', ARGV[2], 'key', ARGV[3])
-            redis.call('PEXPIRE', binding, ARGV[4])
-            local active = p .. 'sessions:' .. ARGV[2]
-            redis.call('ZREMRANGEBYSCORE', active, '-inf', now - tonumber(ARGV[5]))
-            redis.call('ZADD', active, now, session)
-            redis.call('PEXPIRE', active, ARGV[5])
-        ",
-        )
-        .key(&self.prefix)
-        .arg(session_id(session))
-        .arg(upstream)
-        .arg(key)
-        .arg(TTL.as_millis() as u64)
-        .arg(ACTIVE.as_millis() as u64)
-        .invoke_async(&mut self.redis.connection())
-        .await
+        BIND.key(&self.prefix)
+            .arg(session_id(session))
+            .arg(upstream)
+            .arg(key)
+            .arg(TTL.as_millis() as u64)
+            .arg(ACTIVE.as_millis() as u64)
+            .invoke_async(&mut self.redis.connection())
+            .await
     }
 
     pub(crate) async fn due_for_probe(&self, keys: &[i64]) -> redis::RedisResult<Vec<i64>> {
-        let script = redis::Script::new(
-            r"
-            local time = redis.call('TIME')
-            local now = time[1] * 1000 + math.floor(time[2] / 1000)
-            local due = {}
-            for _, id in ipairs(ARGV) do
-                local until_at = tonumber(redis.call('HGET', KEYS[1] .. 'cool:' .. id, 'until') or 0)
-                if until_at > 0 and until_at <= now then due[#due+1] = id end
-            end
-            return due
-        ",
-        );
+        let script = &*DUE_FOR_PROBE;
         script
             .key(&self.prefix)
             .arg(keys)
@@ -203,23 +138,11 @@ impl SharedRouting {
     }
 
     pub(crate) async fn claim(&self, id: i64, force: bool) -> redis::RedisResult<bool> {
-        redis::Script::new(
-            r"
-            if ARGV[1] == '1' then return 1 end
-            local time = redis.call('TIME')
-            local now = time[1] * 1000 + math.floor(time[2] / 1000)
-            local deadline = tonumber(redis.call('HGET', KEYS[1], 'until') or 0)
-            if deadline == 0 then return 1 end
-            if deadline > now then return 0 end
-            redis.call('HSET', KEYS[1], 'until', now + 60000)
-            redis.call('PEXPIRE', KEYS[1], 3600000)
-            return 1
-        ",
-        )
-        .key(format!("{}cool:{id}", self.prefix))
-        .arg(u8::from(force))
-        .invoke_async(&mut self.redis.connection())
-        .await
+        CLAIM
+            .key(format!("{}cool:{id}", self.prefix))
+            .arg(u8::from(force))
+            .invoke_async(&mut self.redis.connection())
+            .await
     }
 
     pub(crate) async fn record(
@@ -239,57 +162,15 @@ impl SharedRouting {
             }
             RoutingOutcome::Failure(Penalty::Rejected) => ("fail", 1_800_000),
         };
-        redis::Script::new(r"
-            local time = redis.call('TIME')
-            local now = time[1] * 1000 + math.floor(time[2] / 1000)
-            local kind = ARGV[1]
-            if kind == 'lacks' then
-                redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now)
-                redis.call('ZADD', KEYS[2], now + 21600000, ARGV[3])
-                redis.call('PEXPIRE', KEYS[2], 21600000)
-                return
-            end
-            if kind == 'reachable' then
-                redis.call('DEL', KEYS[1])
-                return
-            end
-            if kind == 'ok' then
-                redis.call('DEL', KEYS[1])
-                redis.call('ZREM', KEYS[2], ARGV[3])
-            else
-                local wait = tonumber(ARGV[2])
-                if kind == 'transient' then
-                    local strikes = redis.call('HINCRBY', KEYS[1], 'strikes', 1)
-                    wait = math.min(5000 * 2 ^ math.min(strikes - 1, 16), 300000)
-                end
-                local old = tonumber(redis.call('HGET', KEYS[1], 'until') or 0)
-                redis.call('HSET', KEYS[1], 'until', math.max(old, now + wait))
-                redis.call('PEXPIRE', KEYS[1], 3600000)
-            end
-            local values = redis.call('HMGET', KEYS[3], 'start', 'until')
-            local start, until_open = tonumber(values[1] or 0), tonumber(values[2] or 0)
-            if now - start >= 60000 then
-                redis.call('HSET', KEYS[3], 'start', now, 'ok', 0, 'fail', 0)
-            end
-            if kind == 'ok' then
-                redis.call('HINCRBY', KEYS[3], 'ok', 1)
-            else
-                local fails = redis.call('HINCRBY', KEYS[3], 'fail', 1)
-                local total = fails + tonumber(redis.call('HGET', KEYS[3], 'ok') or 0)
-                if total >= 5 and fails * 2 > total and until_open <= now then
-                    redis.call('HSET', KEYS[3], 'until', now + 30000, 'start', now + 30000, 'ok', 0, 'fail', 0)
-                end
-            end
-            redis.call('PEXPIRE', KEYS[3], 120000)
-        ")
-        .key(format!("{}cool:{key}", self.prefix))
-        .key(format!("{}lacks:{key}", self.prefix))
-        .key(format!("{}breaker:{upstream}", self.prefix))
-        .arg(kind)
-        .arg(wait)
-        .arg(model)
-        .invoke_async(&mut self.redis.connection())
-        .await
+        RECORD
+            .key(format!("{}cool:{key}", self.prefix))
+            .key(format!("{}lacks:{key}", self.prefix))
+            .key(format!("{}breaker:{upstream}", self.prefix))
+            .arg(kind)
+            .arg(wait)
+            .arg(model)
+            .invoke_async(&mut self.redis.connection())
+            .await
     }
 
     pub(crate) async fn acquire(
@@ -340,23 +221,13 @@ impl SharedRouting {
             release: true,
         };
         let ttl = wait + Duration::from_secs(5);
-        let acquired: bool = redis::Script::new(
-            r"
-            local time = redis.call('TIME')
-            local now = time[1] * 1000 + math.floor(time[2] / 1000)
-            redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
-            if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then return 0 end
-            redis.call('ZADD', KEYS[1], now + tonumber(ARGV[3]), ARGV[1])
-            redis.call('PEXPIRE', KEYS[1], ARGV[3])
-            return 1
-        ",
-        )
-        .key(&member.key)
-        .arg(&member.owner)
-        .arg(MAX_WAITING)
-        .arg(ttl.as_millis() as u64)
-        .invoke_async(&mut self.redis.connection())
-        .await?;
+        let acquired: bool = CLAIM_WAITER
+            .key(&member.key)
+            .arg(&member.owner)
+            .arg(MAX_WAITING)
+            .arg(ttl.as_millis() as u64)
+            .invoke_async(&mut self.redis.connection())
+            .await?;
         member.release = acquired;
         Ok(acquired.then_some(member))
     }
@@ -483,15 +354,7 @@ impl RedisSlot {
             let mut timer = tokio::time::interval(SLOT_RENEW);
             timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             // This observation orders routes. The durable lease enforces their cap.
-            let observe = redis::Script::new(
-                r"
-                local time = redis.call('TIME')
-                local now = time[1] * 1000 + math.floor(time[2] / 1000)
-                redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
-                redis.call('ZADD', KEYS[1], now + tonumber(ARGV[2]), ARGV[1])
-                redis.call('PEXPIRE', KEYS[1], ARGV[2])
-            ",
-            );
+            let observe = &*OBSERVE;
             loop {
                 timer.tick().await;
                 let result: redis::RedisResult<()> = observe
@@ -545,6 +408,170 @@ impl Drop for RedisMember {
         }
     }
 }
+
+/// Redis scripts are immutable and cache their SHA1 hash; build each once
+/// instead of re-hashing the source on every request.
+static VIEW: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+            local time = redis.call('TIME')
+            local now = time[1] * 1000 + math.floor(time[2] / 1000)
+            local p = KEYS[1]
+            local session = ARGV[1]
+            local bound = {}
+            if session ~= '' then
+                local key = p .. 'binding:' .. session
+                bound = redis.call('HMGET', key, 'upstream', 'key')
+                if bound[1] then
+                    redis.call('PEXPIRE', key, ARGV[2])
+                    local active = p .. 'sessions:' .. bound[1]
+                    redis.call('ZADD', active, now, session)
+                    redis.call('PEXPIRE', active, ARGV[3])
+                end
+            end
+            local rows = {}
+            for i = 5, #ARGV, 2 do
+                local upstream, key = ARGV[i], ARGV[i+1]
+                local cool = tonumber(redis.call('HGET', p .. 'cool:' .. key, 'until') or 0)
+                local breaker = tonumber(redis.call('HGET', p .. 'breaker:' .. upstream, 'until') or 0)
+                local slots = p .. 'slots:' .. upstream
+                local active = p .. 'sessions:' .. upstream
+                local lacks_key = p .. 'lacks:' .. key
+                local lacks = tonumber(redis.call('ZSCORE', lacks_key, ARGV[4]) or 0)
+                local missing = {}
+                if ARGV[4] == '' then
+                    missing = redis.call('ZRANGEBYSCORE', lacks_key, '(' .. now, '+inf', 'WITHSCORES')
+                end
+                rows[#rows+1] = {
+                    cool > now and cool or 0, lacks > now and 1 or 0,
+                    breaker > now and 1 or 0, redis.call('ZCOUNT', slots, '(' .. now, '+inf'),
+                    redis.call('ZCOUNT', active, '(' .. (now - tonumber(ARGV[3])), '+inf'), missing
+                }
+            end
+            return {{bound[1] or false, bound[2] or false}, rows}
+        ",
+    )
+});
+static BIND: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+            local time = redis.call('TIME')
+            local now = time[1] * 1000 + math.floor(time[2] / 1000)
+            local p, session = KEYS[1], ARGV[1]
+            local binding = p .. 'binding:' .. session
+            local old = redis.call('HGET', binding, 'upstream')
+            if old and old ~= ARGV[2] then
+                redis.call('ZREM', p .. 'sessions:' .. old, session)
+            end
+            redis.call('HSET', binding, 'upstream', ARGV[2], 'key', ARGV[3])
+            redis.call('PEXPIRE', binding, ARGV[4])
+            local active = p .. 'sessions:' .. ARGV[2]
+            redis.call('ZREMRANGEBYSCORE', active, '-inf', now - tonumber(ARGV[5]))
+            redis.call('ZADD', active, now, session)
+            redis.call('PEXPIRE', active, ARGV[5])
+        ",
+    )
+});
+static DUE_FOR_PROBE: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+            local time = redis.call('TIME')
+            local now = time[1] * 1000 + math.floor(time[2] / 1000)
+            local due = {}
+            for _, id in ipairs(ARGV) do
+                local until_at = tonumber(redis.call('HGET', KEYS[1] .. 'cool:' .. id, 'until') or 0)
+                if until_at > 0 and until_at <= now then due[#due+1] = id end
+            end
+            return due
+        ",
+    )
+});
+static CLAIM: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+            if ARGV[1] == '1' then return 1 end
+            local time = redis.call('TIME')
+            local now = time[1] * 1000 + math.floor(time[2] / 1000)
+            local deadline = tonumber(redis.call('HGET', KEYS[1], 'until') or 0)
+            if deadline == 0 then return 1 end
+            if deadline > now then return 0 end
+            redis.call('HSET', KEYS[1], 'until', now + 60000)
+            redis.call('PEXPIRE', KEYS[1], 3600000)
+            return 1
+        ",
+    )
+});
+static RECORD: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+            local time = redis.call('TIME')
+            local now = time[1] * 1000 + math.floor(time[2] / 1000)
+            local kind = ARGV[1]
+            if kind == 'lacks' then
+                redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now)
+                redis.call('ZADD', KEYS[2], now + 21600000, ARGV[3])
+                redis.call('PEXPIRE', KEYS[2], 21600000)
+                return
+            end
+            if kind == 'reachable' then
+                redis.call('DEL', KEYS[1])
+                return
+            end
+            if kind == 'ok' then
+                redis.call('DEL', KEYS[1])
+                redis.call('ZREM', KEYS[2], ARGV[3])
+            else
+                local wait = tonumber(ARGV[2])
+                if kind == 'transient' then
+                    local strikes = redis.call('HINCRBY', KEYS[1], 'strikes', 1)
+                    wait = math.min(5000 * 2 ^ math.min(strikes - 1, 16), 300000)
+                end
+                local old = tonumber(redis.call('HGET', KEYS[1], 'until') or 0)
+                redis.call('HSET', KEYS[1], 'until', math.max(old, now + wait))
+                redis.call('PEXPIRE', KEYS[1], 3600000)
+            end
+            local values = redis.call('HMGET', KEYS[3], 'start', 'until')
+            local start, until_open = tonumber(values[1] or 0), tonumber(values[2] or 0)
+            if now - start >= 60000 then
+                redis.call('HSET', KEYS[3], 'start', now, 'ok', 0, 'fail', 0)
+            end
+            if kind == 'ok' then
+                redis.call('HINCRBY', KEYS[3], 'ok', 1)
+            else
+                local fails = redis.call('HINCRBY', KEYS[3], 'fail', 1)
+                local total = fails + tonumber(redis.call('HGET', KEYS[3], 'ok') or 0)
+                if total >= 5 and fails * 2 > total and until_open <= now then
+                    redis.call('HSET', KEYS[3], 'until', now + 30000, 'start', now + 30000, 'ok', 0, 'fail', 0)
+                end
+            end
+            redis.call('PEXPIRE', KEYS[3], 120000)
+        ",
+    )
+});
+static CLAIM_WAITER: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+            local time = redis.call('TIME')
+            local now = time[1] * 1000 + math.floor(time[2] / 1000)
+            redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+            if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then return 0 end
+            redis.call('ZADD', KEYS[1], now + tonumber(ARGV[3]), ARGV[1])
+            redis.call('PEXPIRE', KEYS[1], ARGV[3])
+            return 1
+        ",
+    )
+});
+static OBSERVE: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+                local time = redis.call('TIME')
+                local now = time[1] * 1000 + math.floor(time[2] / 1000)
+                redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+                redis.call('ZADD', KEYS[1], now + tonumber(ARGV[2]), ARGV[1])
+                redis.call('PEXPIRE', KEYS[1], ARGV[2])
+            ",
+    )
+});
 
 #[cfg(test)]
 mod tests {

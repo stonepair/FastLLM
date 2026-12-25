@@ -59,6 +59,7 @@ export type LogFilters = {
   member?: number
   api_key?: number
   upstream?: number
+  group?: number
   /** Unix milliseconds, `[since, until)`. */
   since?: number
   until?: number
@@ -73,6 +74,18 @@ export const requestLogsQuery = (where: Where, f: LogFilters) =>
     where === "portal" ? "/portal/logs" : "/logs",
     f
   )
+
+/** The latest completed client requests that considered a channel in the group. */
+export const recentGroupRoutesQuery = (group: number, since: number) =>
+  queryOptions({
+    queryKey: [...keys.logs({ group, since }), "recent-routes"],
+    queryFn: ({ signal }) =>
+      api<RequestLog[]>("/logs", {
+        query: { group, since, origin: "client", limit: 12 },
+        signal,
+      }),
+    refetchInterval: 10_000,
+  })
 
 /** Whether an actual client has completed a request through the gateway. */
 export const firstClientRequestQuery = queryOptions({
@@ -92,7 +105,7 @@ export const logFacetsQuery = (
   where: Where,
   f: Pick<
     LogFilters,
-    "since" | "until" | "account" | "member" | "api_key" | "upstream"
+    "since" | "until" | "account" | "member" | "api_key" | "upstream" | "group"
   >
 ) =>
   queryOptions({

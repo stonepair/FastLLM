@@ -169,6 +169,8 @@ pub(crate) async fn run(
         claude_safeguards: false,
         claude_review_deadline: None,
         approval_id: None,
+        user_agent: super::client_user_agent(&headers),
+        client_hint: None,
     };
     let attempt = Attempt {
         upstream,

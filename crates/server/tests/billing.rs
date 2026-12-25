@@ -1550,6 +1550,54 @@ async fn api_key_rpm_is_shared_across_redis_gateways() {
 
 #[tokio::test]
 #[ignore = "requires FASTLLM_TEST_REDIS_URL pointing to a standalone Redis"]
+async fn redis_replicas_apply_api_key_changes_and_fall_back_to_database_poll() {
+    let (settings, _) = redis_settings();
+    let store = billing_store().await;
+    let a = start_gateway(store.clone(), settings.clone()).await;
+    let (id, key) = a
+        .state
+        .api_key_for_test("pushed", SEED_ACCOUNT, &[EVERYONE], None)
+        .await
+        .unwrap();
+    let b = start_gateway(store.clone(), settings).await;
+    assert_eq!(b.chat(&key, "free").await.0, 200);
+    // An admin change on another replica is pushed over Redis Pub/Sub, so
+    // the replica refreshes its snapshot without waiting for its poll.
+    let disabled = a
+        .admin(
+            reqwest::Method::PATCH,
+            &format!("/api-keys/{id}"),
+            Some(json!({"enabled": false})),
+        )
+        .await;
+    assert_eq!(disabled["enabled"], false);
+    tokio::time::timeout(Duration::from_secs(1), async {
+        loop {
+            if b.chat(&key, "free").await.0 == 401 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    // A change written straight to the database sends no notification; the
+    // per-request revision check picks it up once its interval has passed.
+    store.api_keys().set_enabled(id, true).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            if b.chat(&key, "free").await.0 == 200 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires FASTLLM_TEST_REDIS_URL pointing to a standalone Redis"]
 async fn redis_tpm_is_settled_before_the_response_completes() {
     let (settings, url) = redis_settings();
     let store = billing_store().await;
@@ -1719,6 +1767,11 @@ async fn redis_gateways_share_upstream_concurrency_slots() {
         .settings
         .insert("max_concurrency".to_owned(), json!(1));
     store.update(upstream.id, &input).await.unwrap();
+    // The settings were written straight to the database. A management
+    // request checks the shared configuration immediately; relay requests
+    // check it at most once per second.
+    a.admin(reqwest::Method::GET, "/info", None).await;
+    b.admin(reqwest::Method::GET, "/info", None).await;
     let (left, right) = tokio::join!(burst(&a, &left, 1, 20), burst(&b, &right, 1, 20));
     let mut statuses = [left[0], right[0]];
     statuses.sort_unstable();

@@ -113,6 +113,16 @@ ts: $(WEB)/node_modules ## Regenerate the admin API's TypeScript types
 ts-check: $(WEB)/node_modules ## Fail if the TypeScript types are stale
 	$(CARGO) xtask gen-ts --check
 
+## ---------------------------------------------------------------- benchmarks
+
+.PHONY: bench
+bench: ## Run the protocol benchmarks (criterion)
+	$(CARGO) bench -p fastllm-protocol
+
+.PHONY: load
+load: ## Run the end-to-end relay load harness; ARGS, e.g. --requests 2000 --mode stream
+	$(CARGO) run --release -p fastllm-server --example relay_load -- $(ARGS)
+
 .PHONY: specs
 specs: ## Download the official API specs into reference/official
 	scripts/fetch-official-specs.sh

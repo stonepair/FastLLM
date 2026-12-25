@@ -2761,3 +2761,11 @@ CREATE TABLE request_log_approvals (
     summary TEXT NOT NULL
 );
 CREATE INDEX request_log_approvals_by_created ON request_log_approvals (created_at, id);
+
+-- fastllm-migration: 0094_request_log_user_agent.sql
+ALTER TABLE request_logs ADD COLUMN user_agent TEXT;
+ALTER TABLE request_logs ADD COLUMN client_hint TEXT;
+
+-- fastllm-migration: 0095_request_log_route.sql
+ALTER TABLE request_logs ADD COLUMN route_groups TEXT;
+ALTER TABLE request_logs ADD COLUMN route_trace TEXT;

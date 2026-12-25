@@ -340,8 +340,7 @@ const zhCN = {
   },
   groupModels: {
     help: "价格和可用怎么算",
-    helpPrice:
-      "分组倍率只应用于网关计费价。供应商公布的渠道报价与渠道页一致。",
+    helpPrice: "分组倍率只应用于网关计费价。供应商公布的渠道报价与渠道页一致。",
     unpriced: "{{count}} 个模型没有网关计费价格",
     unpricedHint: "计费的 API 密钥请求这些模型会被拒绝：",
     unpricedRow: "没有价格，计费的 API 密钥请求会被拒绝",
@@ -356,6 +355,44 @@ const zhCN = {
     col: { channelVendor: "渠道厂商" },
   },
 
+  routing: {
+    tab: "路由",
+    channels: "渠道状态",
+    defaultOrder: "按分组默认级别排列。模型可配置单独的顺序。",
+    noChannels: "此分组还没有渠道",
+    unavailable: "不可用",
+    inFlight: "{{count}} 个进行中",
+    coolingUntil: "{{time}}恢复",
+    recent: "近期请求",
+    recentHint: "近 24 小时最新 12 条已结束的请求，每 10 秒刷新。",
+    viewAll: "查看请求日志",
+    viewRequest: "在日志中打开",
+    forGroup: "分组 {{name}}",
+    empty: "此分组还没有可查看的路由记录",
+    details: "路由详情",
+    picked: "最终渠道",
+    result: "请求结果",
+    sticky: "会话绑定",
+    omitted: "另有 {{count}} 个跳过的候选",
+    reason: {
+      key_unavailable: "密钥冷却或正在探测，已跳过",
+      busy: "渠道并发已满，已跳过",
+      missing_model: "密钥不提供此模型，尝试下一候选",
+      out_of_credit: "上游额度不足",
+      retry_status: "上游返回可重试状态",
+      response: "收到上游响应",
+      stream_error: "流式响应在输出前返回错误",
+      stream_closed: "流式响应在输出前中断",
+      stream_timeout: "等待首个有效流式事件超时",
+      connect: "连接上游失败",
+      timeout: "等待上游响应超时",
+      read: "读取上游响应失败",
+      invalid_response: "上游响应格式无效",
+      auth: "上游认证失败",
+      config: "上游配置不可用",
+      other: "上游请求失败",
+    },
+  },
   groupDetail: {
     noDescription: "没有说明",
     upstreams: "渠道",
@@ -807,7 +844,6 @@ const zhCN = {
     requests: "{{count}} 次请求",
     failRate: "失败 {{rate}}",
     ttfb: "首字 {{ms}}",
-    idle: "无请求",
     actions: "操作",
     edit: "编辑",
     test: "测试模型",
@@ -1807,7 +1843,8 @@ const zhCN = {
     noMatch: "没有找到",
   },
   prices: {
-    description: "按厂商查看模型价格。实际费用按已配置的费率、用量和分组倍率计算。",
+    description:
+      "按厂商查看模型价格。实际费用按已配置的费率、用量和分组倍率计算。",
     catalog: {
       title: "官方价格目录",
       manage: "价格目录",
@@ -1854,8 +1891,7 @@ const zhCN = {
     restore: "恢复官方价格",
     restored: "{{model}} 已恢复官方价格",
     restoreTitle: "恢复 {{model}} 的官方价格？",
-    restoreDescription:
-      "移除自定义费率，后续请求采用当前官方目录的费率",
+    restoreDescription: "移除自定义费率，后续请求采用当前官方目录的费率",
     create: "新建价格",
     searchPlaceholder: "搜索模型",
     sellers: "{{count}} 个价格",
@@ -2002,7 +2038,8 @@ const zhCN = {
       rate: "费率项目",
       description: {
         single: "采用 LiteLLM 对应渠道的公开费率",
-        match: "LiteLLM 和 Models.dev 对同一渠道的基础报价一致，金额为 USD / 百万 Token",
+        match:
+          "LiteLLM 和 Models.dev 对同一渠道的基础报价一致，金额为 USD / 百万 Token",
         conflict: "采用 LiteLLM 费率，以下为双方报价，单位为 USD / 百万 Token",
         off_peak: "Models.dev 的报价与目录空闲档相符，金额为 USD / 百万 Token",
         incomplete: "Models.dev 仅提供部分对照费率，金额为 USD / 百万 Token",
@@ -2047,7 +2084,8 @@ const zhCN = {
       peak: "高峰",
       offPeak: "空闲",
       perMillion: "每百万 Token",
-      deepSeekHours: "高峰：北京时间周一至周五 {{hours}}（节假日除外）。其余为空闲。",
+      deepSeekHours:
+        "高峰：北京时间周一至周五 {{hours}}（节假日除外）。其余为空闲。",
       standaloneToolsUnit: "DeepSeek 独立 API，每千次成功请求",
       specialTokens: "模态与推理",
       specialTokensUnit: "美元 / 百万 Token",
@@ -2130,9 +2168,11 @@ const zhCN = {
     },
     mode: { sync: "同步", stream: "流式" },
     webSearch: "WebSearch x {{count}}",
-    webSearchHint: "上游报告或响应中记录的搜索次数，统计口径因上游而异，可能包含失败的搜索",
+    webSearchHint:
+      "上游报告或响应中记录的搜索次数，统计口径因上游而异，可能包含失败的搜索",
     webFetch: "WebFetch x {{count}}",
-    webFetchHint: "上游抓取 {{server}} 次，客户端工具调用 {{client}} 次；次数不代表抓取成功",
+    webFetchHint:
+      "上游抓取 {{server}} 次，客户端工具调用 {{client}} 次；次数不代表抓取成功",
     statusName: {
       ok: "成功",
       brokeOff: "上游中途出错",
@@ -2458,8 +2498,17 @@ const zhCN = {
     noOrders: "没有匹配的支付订单",
     orderDetail: "支付订单详情",
     method: { stripe: "Stripe", alipay: "支付宝", wxpay: "微信支付" },
-    status: { pending: "待支付", credited: "已到账", expired: "已过期", paid_uncredited: "已付未到账" },
-    refundStatus: { pending: "处理中", succeeded: "已退款", failed: "退款失败" },
+    status: {
+      pending: "待支付",
+      credited: "已到账",
+      expired: "已过期",
+      paid_uncredited: "已付未到账",
+    },
+    refundStatus: {
+      pending: "处理中",
+      succeeded: "已退款",
+      failed: "退款失败",
+    },
     paidUncredited: "已付未到账 {{count}} 笔",
     staleRefunds: "退款超 24 小时未确认 {{count}} 笔",
     refund: "退款状态",
@@ -2484,8 +2533,10 @@ const zhCN = {
     noCash: "该日期范围内没有支付活动",
     confirmRefund: "向原付款方式退回 {{cash}}，从钱包扣回 {{credit}}。",
     resolve: "登记商户核对结果",
-    resolveHelp: "请先核对易支付商户后台。确认失败后，系统会恢复原先扣回的余额。",
-    releaseStripeHelp: "先在 Stripe 商户后台核实。系统会再次查询，只有 Stripe 没有退款记录时才会恢复扣回的余额。",
+    resolveHelp:
+      "请先核对易支付商户后台。确认失败后，系统会恢复原先扣回的余额。",
+    releaseStripeHelp:
+      "先在 Stripe 商户后台核实。系统会再次查询，只有 Stripe 没有退款记录时才会恢复扣回的余额。",
     releaseStripe: "核对并恢复余额",
     selectResult: "选择最终状态",
     evidence: "商户退款单号或核对依据",

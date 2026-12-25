@@ -33,6 +33,9 @@ fn scope(q: &LogQuery) -> String {
             let _ = write!(conditions, " AND {clause} {value}");
         }
     }
+    if let Some(group) = q.group_id {
+        let _ = write!(conditions, " AND route_groups LIKE '%,{group},%'");
+    }
     if !q.account_id.is_empty() {
         let _ = write!(conditions, " AND user_id IN ({})", csv(&q.account_id));
     }
