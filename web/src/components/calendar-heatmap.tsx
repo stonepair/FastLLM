@@ -74,7 +74,7 @@ const getLevelFill = (
   if (level === 0) return emptyColor
   const steps = colorStepCount(levels, isNormalized)
   const opacity =
-    steps === 1 ? 100 : Math.round(20 + ((level - 1) * 80) / (steps - 1))
+    steps === 1 ? 100 : Math.round(40 + ((level - 1) * 60) / (steps - 1))
   const finalOpacity = highlighted ? Math.round(opacity * 0.6) : opacity
   return `color-mix(in oklch, ${scaleColor} ${finalOpacity}%, transparent)`
 }
@@ -694,6 +694,8 @@ export const CalendarHeatmapBody = ({
   } = useCalendarHeatmap()
 
   const weekdayLabelWidth = hideWeekdayLabels ? 0 : 40
+  // Blocks include the month row in their y coordinates. Crop it when hidden.
+  const top = hideMonthLabels ? labelHeight : 0
   const strokePadding = 3
 
   const rowData = useMemo(() => {
@@ -755,8 +757,8 @@ export const CalendarHeatmapBody = ({
               labels.heatmapLabel ?? "Contribution heatmap for {{year}}"
             ).replaceAll("{{year}}", String(yearRow.year))}
             className="block overflow-visible rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            height={height + strokePadding * 2}
-            viewBox={`0 0 ${totalWidth} ${height + strokePadding * 2}`}
+            height={height - top + strokePadding * 2}
+            viewBox={`0 ${top} ${totalWidth} ${height - top + strokePadding * 2}`}
             width={totalWidth}
           >
             <g transform={`translate(0, ${strokePadding})`}>

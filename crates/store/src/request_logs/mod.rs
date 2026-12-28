@@ -32,7 +32,8 @@ pub(crate) use spend::{remove_spend_placeholder, write_spend_deltas};
 
 pub use usage::{
     ApiKeyUsage, DailyUsage, GroupUsage, Latency, ModelUsage, SpendBy, SpendRow, SpendScope,
-    UpstreamModelUsage, UpstreamUsage, UpstreamUsageReport, UsageReport, UsageSubject,
+    UpstreamModelUsage, UpstreamUsage, UpstreamUsageReport, UsageBucket, UsageReport, UsageSubject,
+    UsageWindow,
 };
 
 use sqlx::Connection;

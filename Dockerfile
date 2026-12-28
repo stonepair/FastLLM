@@ -11,10 +11,7 @@
 # Mount a volume at /data to persist the database and its master key.
 # For configuration, see the FASTLLM_* variables in crates/server/src/config.rs.
 
-ARG RUST_VERSION=1.100
-ARG NODE_VERSION=24
-
-FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS web
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS web
 ARG BUILDARCH
 WORKDIR /src/web
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
@@ -24,7 +21,7 @@ RUN --mount=type=cache,id=fastllm-pnpm-${BUILDARCH},target=/root/.local/share/pn
 COPY web/ ./
 RUN pnpm build
 
-FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-slim-bookworm AS build
+FROM --platform=$BUILDPLATFORM rust:1.100-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS build
 ARG BUILDARCH
 ARG TARGETOS
 ARG TARGETARCH
@@ -55,7 +52,7 @@ RUN --mount=type=cache,id=fastllm-cargo-registry-${BUILDARCH}-${TARGETARCH},targ
     && cp "target/$target/release/fastllm" /fastllm \
     && mkdir /data
 
-FROM gcr.io/distroless/cc-debian12:nonroot
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
 COPY --from=build /fastllm /usr/local/bin/fastllm
 COPY --from=build --chown=nonroot:nonroot /data /data
 ENV FASTLLM_LISTEN=0.0.0.0:8080 \

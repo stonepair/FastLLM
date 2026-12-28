@@ -40,6 +40,7 @@ impl LogDestination {
     reads! {
         fn list(q: &LogQuery) -> Vec<RequestLogRecord>;
         fn facets(q: &LogQuery) -> Vec<LogFacet>;
+        fn usage_buckets(window: super::UsageWindow) -> Vec<super::UsageBucket>;
         fn daily_usage(since: i64, offset: i32, account: Option<i64>) -> Vec<DailyUsage>;
         fn usage_by_model(since: i64, subject: Option<UsageSubject>) -> Vec<ModelUsage>;
         fn usage_report(subject: UsageSubject, since: i64, offset: i32, sample: u32) -> UsageReport;

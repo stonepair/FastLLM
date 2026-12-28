@@ -170,7 +170,7 @@ export function UsageOverview({
           {loading || !report ? (
             <Skeleton className="h-44 w-full" />
           ) : (
-            <Activity report={report} metric={metric} />
+            <Activity report={report} metric={metric} showStats />
           )}
         </CardContent>
       </Card>
@@ -381,12 +381,16 @@ export function UsageBars({
 }
 
 /** A year of daily activity, with its streak and averages. */
-function Activity({
+export function Activity({
   report,
   metric,
+  showStats = false,
+  gridOnly = false,
 }: {
   report: DailyUsageReport
   metric: Metric
+  showStats?: boolean
+  gridOnly?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const fig = useFigure(metric)
@@ -400,6 +404,7 @@ function Activity({
     }
     const days = daysBetween(start, report.today)
     const cells = days.map((d) => ({ date: d, value: byDay.get(d) ?? 0 }))
+    if (!showStats) return { cells, stats: null }
     let total = 0
     let streak = 0
     let run = 0
@@ -417,9 +422,18 @@ function Activity({
         perWeek: Math.round((total / days.length) * 7),
       },
     }
-  }, [report, metric, start])
+  }, [report, metric, start, showStats])
 
   const zh = i18n.language.startsWith("zh")
+  // Date-only ISO strings parse at UTC midnight. Keep the gateway calendar day.
+  const weekday = useMemo(
+    () =>
+      new Intl.DateTimeFormat(i18n.language, {
+        weekday: "long",
+        timeZone: "UTC",
+      }),
+    [i18n.language]
+  )
   // The heatmap fills in `{{date}}` and `{{value}}` itself: passed
   // through i18next as values, they stay as written.
   const labels = useMemo(
@@ -438,25 +452,33 @@ function Activity({
   // Fit the 53 weeks after the labels and padding. Narrow cards scroll
   // the heatmap to keep the cells usable.
   const [width, setWidth] = useState(0)
-  const span = Math.max(0, width - 46)
+  const span = Math.max(0, width - 6 - (gridOnly ? 0 : 40))
   const block = width === 0 ? 12 : Math.max(6, Math.floor((span + 3) / 53) - 3)
   const remaining = span - 53 * block
   const gap = width === 0 ? 3 : Math.max(0, remaining / 52)
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap gap-x-8 gap-y-3">
-        <Stat
-          label={t("overview.streak")}
-          value={t("overview.streakDays", { count: stats.streak })}
-        />
-        <Separator orientation="vertical" className="h-10" />
-        <Stat label={t("overview.perDay")} value={fig.short(stats.perDay)} />
-        <Separator orientation="vertical" className="h-10" />
-        <Stat label={t("overview.perWeek")} value={fig.short(stats.perWeek)} />
-        <Separator orientation="vertical" className="h-10" />
-        <Stat label={t("overview.yearTotal")} value={fig.short(stats.total)} />
-      </div>
+      {stats && (
+        <div className="flex flex-wrap gap-x-8 gap-y-3">
+          <Stat
+            label={t("overview.streak")}
+            value={t("overview.streakDays", { count: stats.streak })}
+          />
+          <Separator orientation="vertical" className="h-10" />
+          <Stat label={t("overview.perDay")} value={fig.short(stats.perDay)} />
+          <Separator orientation="vertical" className="h-10" />
+          <Stat
+            label={t("overview.perWeek")}
+            value={fig.short(stats.perWeek)}
+          />
+          <Separator orientation="vertical" className="h-10" />
+          <Stat
+            label={t("overview.yearTotal")}
+            value={fig.short(stats.total)}
+          />
+        </div>
+      )}
       <div
         className="min-w-0"
         ref={(el) => {
@@ -470,6 +492,14 @@ function Activity({
       >
         <CalendarHeatmap
           data={cells}
+          colors={{
+            empty: gridOnly
+              ? "color-mix(in srgb, var(--foreground) 11%, transparent)"
+              : "color-mix(in srgb, var(--foreground) 14%, transparent)",
+            scale: gridOnly
+              ? "color-mix(in srgb, var(--color-chart-1) 85%, transparent)"
+              : undefined,
+          }}
           rolling
           weekStart={1}
           blockSize={block}
@@ -481,6 +511,8 @@ function Activity({
         >
           <CalendarHeatmapBody
             hideYearLabels
+            hideMonthLabels={gridOnly}
+            hideWeekdayLabels={gridOnly}
             fit={width === 0 || remaining >= 0}
             className="py-0"
           >
@@ -496,15 +528,18 @@ function Activity({
                 <TooltipContent>
                   {t("overview.cellTip", {
                     date: activity.date,
+                    weekday: weekday.format(Date.parse(activity.date)),
                     value: fig.full(activity.value),
                   })}
                 </TooltipContent>
               </Tooltip>
             )}
           </CalendarHeatmapBody>
-          <CalendarHeatmapLegend
-            labels={{ less: t("overview.less"), more: t("overview.more") }}
-          />
+          {!gridOnly && (
+            <CalendarHeatmapLegend
+              labels={{ less: t("overview.less"), more: t("overview.more") }}
+            />
+          )}
         </CalendarHeatmap>
       </div>
     </div>

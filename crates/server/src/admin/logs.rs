@@ -739,6 +739,71 @@ pub(crate) struct DailyUsageReport {
 /// the one before it.
 const MAX_DAYS: i64 = 400;
 
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub(crate) struct UsageBucketView {
+    bucket: i64,
+    model: String,
+    key: Option<i64>,
+    requests: i64,
+    cost: i64,
+    cached: i64,
+    input: i64,
+    output: i64,
+}
+
+pub(super) async fn usage_buckets(
+    _: Admin,
+    State(st): State<Arc<AppState>>,
+    RawQuery(q): RawQuery,
+) -> Result<Json<Vec<UsageBucketView>>, AdminError> {
+    use chrono::TimeZone as _;
+    let p = params(q.as_deref());
+    let tz = st.time_zone();
+    let date = |name| {
+        decoded(&p, name)
+            .and_then(|v| v.parse::<chrono::NaiveDate>().ok())
+            .and_then(|d| tz.from_local_datetime(&d.and_hms_opt(0, 0, 0)?).single())
+            .map(|d| d.timestamp_millis())
+            .ok_or_else(|| AdminError::BadRequest(format!("invalid {name}")))
+    };
+    let since = date("from")?;
+    let until = date("to")? + 86_400_000;
+    if !(1..=90 * 86_400_000_i64).contains(&(until - since)) {
+        return Err(AdminError::BadRequest(
+            "expected a range of 1 to 90 days".into(),
+        ));
+    }
+    let rows = st
+        .request_logs()
+        .usage_buckets(fastllm_store::UsageWindow {
+            since,
+            until,
+            hourly: until - since == 86_400_000,
+            project: int(&p, "project")?,
+            key: int(&p, "api_key")?,
+            by_key: decoded(&p, "by").as_deref() == Some("key"),
+        })
+        .await
+        .map_err(store_error)?;
+    Ok(Json(
+        rows.into_iter()
+            .map(
+                |(bucket, model, key, requests, cost, cached, input, output)| UsageBucketView {
+                    bucket,
+                    model,
+                    key,
+                    requests,
+                    cost,
+                    cached,
+                    input,
+                    output,
+                },
+            )
+            .collect(),
+    ))
+}
+
 async fn daily(
     st: &AppState,
     p: &[(&str, &str)],
