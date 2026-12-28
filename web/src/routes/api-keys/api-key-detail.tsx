@@ -145,7 +145,7 @@ function Detail({
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <DetailHeader
-        icon={<KeyRound className="size-5 text-muted-foreground" aria-hidden />}
+        icon={<KeyRound aria-hidden />}
         title={tk.name}
         badges={<StatusBadge status={statusOf(tk, now)} />}
         subtitle={

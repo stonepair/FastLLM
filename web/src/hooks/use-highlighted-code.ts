@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { loadHighlighter } from "@/lib/highlighter"
+import type { loadHighlighter } from "@/lib/highlighter"
 
 export function useHighlightedCode(value: string, language: string) {
   // A trailing newline would render as an extra empty line.
@@ -14,7 +14,10 @@ export function useHighlightedCode(value: string, language: string) {
   React.useEffect(() => {
     let cancelled = false
 
-    loadHighlighter(language)
+    // Older tabs can lose access to hashed chunks after a deployment.
+    // Plain text remains readable and copyable when highlighting is unavailable.
+    import("@/lib/highlighter")
+      .then(({ loadHighlighter }) => loadHighlighter(language))
       .then((next) => {
         if (!cancelled) {
           setLoaded({ language, highlighter: next })

@@ -28,7 +28,6 @@ import {
   type AccountTab,
   AccountDetailPage,
 } from "@/routes/accounts/account-detail"
-import { AccountEditorPage } from "@/routes/accounts/account-editor"
 import { AccountsPage } from "@/routes/accounts/accounts-page"
 import { UpstreamDetailPage } from "@/routes/upstreams/upstream-detail"
 import { UpstreamEditorPage } from "@/routes/upstreams/upstream-editor"
@@ -677,22 +676,36 @@ const editApiKeyRoute = createRoute({
   },
 })
 
+const accountListSearch = (
+  search: Record<string, unknown>
+): { create?: "1" } => (search.create === "1" ? { create: "1" } : {})
+
 const usersRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/users",
-  component: () => <AccountsPage kind="personal" />,
+  validateSearch: accountListSearch,
+  component: function Users() {
+    const { create } = usersRoute.useSearch()
+    return <AccountsPage kind="personal" creating={create === "1"} />
+  },
 })
 
 const teamsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/teams",
-  component: () => <AccountsPage kind="team" />,
+  validateSearch: accountListSearch,
+  component: function Teams() {
+    const { create } = teamsRoute.useSearch()
+    return <AccountsPage kind="team" creating={create === "1"} />
+  },
 })
 
 const newUserRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/users/new",
-  component: () => <AccountEditorPage kind="personal" />,
+  beforeLoad: () => {
+    throw redirect({ to: "/users", search: { create: "1" }, replace: true })
+  },
 })
 
 const projectsRoute = createRoute({
@@ -829,7 +842,9 @@ const orgRoute = createRoute({
 const newTeamRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/teams/new",
-  component: () => <AccountEditorPage kind="team" />,
+  beforeLoad: () => {
+    throw redirect({ to: "/teams", search: { create: "1" }, replace: true })
+  },
 })
 
 const userRoute = createRoute({

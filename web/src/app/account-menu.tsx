@@ -130,9 +130,9 @@ export function AccountMenu() {
                 {name.charAt(0)}
               </span>
             )}
-            <span className="flex min-w-0 flex-1 flex-col text-left leading-tight">
-              <span className="truncate text-sm font-medium">{name}</span>
-              <span className="truncate text-xs text-muted-foreground">
+            <span className="flex min-w-0 flex-1 flex-col text-left">
+              <span className="truncate text-sm/4 font-medium">{name}</span>
+              <span className="truncate text-xs/4 text-muted-foreground">
                 {role}
               </span>
             </span>

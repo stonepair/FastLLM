@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { apiKeyModelsQuery, apiKeySecret } from "@/api/api-keys"
 import { preferredModel, type ConversationProtocol } from "@/api/api-key-models"
 import type { ApiKey } from "@/api/types"
-import { ConnectExamples, preloadConnectExamples } from "@/components/connect"
+import { ConnectExamples } from "@/components/connect"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -65,7 +65,6 @@ export function ApiKeyConnectDialog({
       onOpenChange={(next) => {
         setOpen(next)
         if (next) {
-          preloadConnectExamples()
           if (canFill) void loadSecret()
         } else {
           request.current?.abort()

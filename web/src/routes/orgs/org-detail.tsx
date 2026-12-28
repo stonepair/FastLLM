@@ -177,11 +177,7 @@ function Detail({
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <DetailHeader
-        icon={
-          <span className="flex size-8 items-center justify-center rounded-md border bg-card">
-            <Landmark className="size-4 text-muted-foreground" />
-          </span>
-        }
+        icon={<Landmark aria-hidden />}
         title={org.name}
         subtitle={org.remark ?? t("orgs.noRemark")}
         actions={

@@ -41,6 +41,7 @@ import {
 import { cn } from "@/lib/utils"
 import { showFrom, stickyEnd } from "@/components/responsive"
 import { FacetFilter } from "@/components/facet-filter"
+import { CreateAccountDialog } from "./account-editor"
 import { AccountRow } from "./account-row"
 import { TopUpDialog, DeleteAccountDialog } from "./account-dialogs"
 import { RedeemCodesSection } from "./redeem-codes-section"
@@ -69,8 +70,10 @@ function orgKey(u: User): string {
  */
 export function AccountsPage({
   kind = "personal",
+  creating = false,
 }: {
   kind?: "personal" | "team"
+  creating?: boolean
 }) {
   const { t } = useTranslation()
   const canWrite = useCanWrite("accounts")
@@ -149,12 +152,15 @@ export function AccountsPage({
       params: { id: u.sid },
       search: { edit: "1" },
     })
+  const setCreating = (open: boolean) =>
+    void navigate({
+      to: kind === "team" ? "/teams" : "/users",
+      search: open ? { create: "1" } : {},
+      replace: true,
+      resetScroll: false,
+    })
   const create = (
-    <Button
-      onClick={() =>
-        void navigate({ to: kind === "team" ? "/teams/new" : "/users/new" })
-      }
-    >
+    <Button onClick={() => setCreating(true)}>
       <Plus data-icon="inline-start" />
       {t(kind === "team" ? "accounts.createTeam" : "accounts.create")}
     </Button>
@@ -357,6 +363,9 @@ export function AccountsPage({
           </div>
           <Pager pages={page} />
         </div>
+      )}
+      {canWrite && creating && (
+        <CreateAccountDialog kind={kind} onClose={() => setCreating(false)} />
       )}
       {topping && (
         <TopUpDialog account={topping} onClose={() => setTopping(null)} />

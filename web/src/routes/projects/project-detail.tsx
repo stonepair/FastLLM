@@ -291,11 +291,7 @@ function Detail({
     >
       {!inSheet && <Crumbs name={p.name} />}
       <DetailHeader
-        icon={
-          <span className="flex size-8 items-center justify-center rounded-md border bg-card">
-            <FolderKanban className="size-4 text-muted-foreground" />
-          </span>
-        }
+        icon={<FolderKanban aria-hidden />}
         title={p.name}
         badges={
           <>

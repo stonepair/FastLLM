@@ -35,7 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { percent, usd } from "@/lib/format"
+import { usd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { FacetFilter } from "@/components/facet-filter"
 import { SearchFilter } from "@/components/search-filter"
@@ -124,22 +124,19 @@ export function ApiKeysPage({
     filters.q.trim() !== "" ||
     filters.status.size + filters.account.size + filters.group.size > 0
 
-  // The tiles: how many serve, what they did today, what needs a look.
   const summary = useMemo(() => {
-    let active = 0
     let blocked = 0
     let requests = 0
     let failed = 0
     let cost = 0
     for (const tk of all) {
       const s = statusOf(tk, now)
-      if (s === "active") active++
       if (BLOCKED.has(s)) blocked++
       requests += tk.usage.requests
       failed += tk.usage.failed
       cost += tk.usage.cost
     }
-    return { active, blocked, requests, failed, cost }
+    return { blocked, requests, failed, cost }
   }, [all, now])
 
   // Only what the filters show can be acted on: a hidden ticked API key is
@@ -197,22 +194,10 @@ export function ApiKeysPage({
         </Empty>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 rounded-md border bg-card @2xl/main:grid-cols-4 @2xl/main:divide-x">
-            <Tile
-              label={t("apiKeys.tile.active")}
-              value={`${summary.active} / ${all.length}`}
-              hint={t("apiKeys.tile.activeHint")}
-            />
+          <div className="grid divide-y rounded-md border bg-card @lg/main:grid-cols-3 @lg/main:divide-x @lg/main:divide-y-0">
             <Tile
               label={t("apiKeys.tile.requests")}
               value={summary.requests.toLocaleString(lang)}
-              hint={
-                summary.requests > 0
-                  ? t("apiKeys.failRate", {
-                      rate: percent(summary.failed, summary.requests),
-                    })
-                  : t("apiKeys.idle")
-              }
               warn={
                 summary.requests > 0 && summary.failed / summary.requests > 0.05
               }
@@ -220,16 +205,10 @@ export function ApiKeysPage({
             <Tile
               label={t("apiKeys.tile.cost")}
               value={usd(summary.cost, lang)}
-              hint={t("apiKeys.tile.costHint")}
             />
             <Tile
               label={t("apiKeys.tile.blocked")}
               value={String(summary.blocked)}
-              hint={t(
-                summary.blocked > 0
-                  ? "apiKeys.tile.blockedHint"
-                  : "apiKeys.tile.blockedNone"
-              )}
               warn={summary.blocked > 0}
               onClick={
                 summary.blocked > 0
@@ -412,13 +391,11 @@ export function ApiKeysPage({
 function Tile({
   label,
   value,
-  hint,
   warn,
   onClick,
 }: {
   label: string
   value: string
-  hint: string
   warn?: boolean
   onClick?: () => void
 }) {
@@ -427,20 +404,11 @@ function Tile({
       <span className="text-xs text-muted-foreground">{label}</span>
       <span
         className={cn(
-          "text-xl font-semibold tracking-tight tabular-nums",
+          "text-xl font-semibold tracking-tight wrap-anywhere tabular-nums",
           warn && "text-warning"
         )}
       >
         {value}
-      </span>
-      <span
-        className={cn(
-          "truncate text-xs text-muted-foreground",
-          onClick &&
-            "text-primary underline-offset-2 group-hover/tile:underline"
-        )}
-      >
-        {hint}
       </span>
     </>
   )
@@ -449,7 +417,7 @@ function Tile({
     <button
       type="button"
       onClick={onClick}
-      className={cn(cls, "group/tile hover:bg-muted/50")}
+      className={cn(cls, "cursor-pointer hover:bg-muted/50")}
     >
       {body}
     </button>

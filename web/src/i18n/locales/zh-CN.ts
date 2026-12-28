@@ -1170,14 +1170,9 @@ const zhCN = {
       "没有 API 密钥时，只有本机可以无认证访问网关。新建一个 API 密钥给客户端使用",
     count: "{{shown}} / {{total}} 个 API 密钥",
     tile: {
-      active: "可用",
-      activeHint: "正在服务的 API 密钥 / 全部",
       requests: "近 24 小时请求",
       cost: "近 24 小时扣费",
-      costHint: "计费 API 密钥的合计",
       blocked: "需要处理",
-      blockedHint: "查看这些 API 密钥",
-      blockedNone: "没有用不了的 API 密钥",
     },
     filter: {
       status: "状态",

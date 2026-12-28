@@ -183,6 +183,7 @@ function Detail({
             provider={c.provider}
             baseUrl={c.base_url}
             size="lg"
+            className="size-full rounded-none border-0"
           />
         }
         title={c.name}

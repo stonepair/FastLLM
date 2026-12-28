@@ -17,6 +17,7 @@ import { usageBucketsQuery } from "@/api/prices"
 import { projectsQuery } from "@/api/projects"
 import {
   modelBreakdown,
+  spendSeries,
   usageTotals,
   type SummaryMetric,
   usageCsv,
@@ -34,6 +35,7 @@ import {
 import { UsageDateFilter, UsageFilter } from "./usage-filters"
 import { QueryError } from "./query-error"
 import { Button } from "./ui/button"
+import { Spinner } from "./ui/spinner"
 import { Skeleton } from "./ui/skeleton"
 import { ChartContainer, ChartTooltip } from "./ui/chart"
 const panel = "min-w-0 rounded-[16px] bg-muted/80 p-4 @2xl:p-5"
@@ -329,7 +331,14 @@ export function DashboardUsage({
     project: project === "all" ? undefined : Number(project),
     api_key: key === "all" ? undefined : Number(key),
   }
-  const query = useQuery(usageBucketsQuery({ from, to, by, ...filters }))
+  // Only the spend chart and CSV depend on the key breakdown.
+  const windowFilters = { from, to, ...filters }
+  const query = useQuery(usageBucketsQuery({ ...windowFilters, by: "model" }))
+  const keyQuery = useQuery({
+    ...usageBucketsQuery({ ...windowFilters, by: "key" }),
+    enabled: by === "key",
+  })
+  const exportRows = by === "key" ? keyQuery.data : query.data
   const previous = previousWindow(from, to)
   const prior = useQuery({
     ...usageBucketsQuery({ ...previous, by: "model", ...filters }),
@@ -337,10 +346,17 @@ export function DashboardUsage({
   })
   const labels = useMemo(() => usageLabels(from, to), [from, to])
   const series = useMemo(
-    () => usageSeries(query.data ?? [], labels, by),
-    [query.data, labels, by]
+    () => usageSeries(query.data ?? [], labels, "model"),
+    [query.data, labels]
   )
-  const { total, models, groups, costs, other } = series
+  const { total, models } = series
+  const keyRows = by === "key" ? keyQuery.data : undefined
+  const keySpend = useMemo(
+    () => keyRows && spendSeries(keyRows, labels, "key"),
+    [keyRows, labels]
+  )
+  const { groups, costs, other } = keySpend ?? series
+  const loadingKeys = by === "key" && keyQuery.isPending
   const baseline = prior.data?.[metric]
   const change = baseline
     ? new Intl.NumberFormat(lang, {
@@ -361,12 +377,11 @@ export function DashboardUsage({
   const spendLines: Line[] = groups.map((g, i) => ({
     key: "s" + i,
     color: colors[i],
-    label:
-      by === "model"
-        ? g || t("overview.noModel")
-        : g === null
-          ? t("dashboard.noKey")
-          : (keyNames.get(g) ?? "#" + g),
+    label: !keySpend
+      ? g || t("overview.noModel")
+      : g === null
+        ? t("dashboard.noKey")
+        : (keyNames.get(g) ?? "#" + g),
   }))
   if (other)
     spendLines.push({ key: "s5", label: t("overview.other"), color: colors[5] })
@@ -376,7 +391,7 @@ export function DashboardUsage({
     { key: "cached", label: t("dashboard.cached"), color: "#99dafa" },
   ]
   const download = () => {
-    const csv = usageCsv(query.data ?? [], labels, from)
+    const csv = usageCsv(exportRows ?? [], labels, from)
     const link = document.createElement("a")
     link.href = URL.createObjectURL(
       new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" })
@@ -432,7 +447,7 @@ export function DashboardUsage({
         <Button
           className="ml-auto h-9 rounded-full bg-foreground px-4 text-background hover:bg-foreground/85 @max-xl:order-first"
           onClick={download}
-          disabled={!query.data?.length}
+          disabled={!exportRows?.length}
         >
           <Download />
           {t("dashboard.export")}
@@ -485,8 +500,19 @@ export function DashboardUsage({
                 ))}
               </div>
             </div>
-            {models.length ? (
-              <Plot data={costs} kind="cost" lines={spendLines} />
+            {by === "key" && keyQuery.error && !keySpend ? (
+              <div className="mt-5 h-56 @2xl:h-64">
+                <QueryError error={keyQuery.error} retry={keyQuery.refetch} />
+              </div>
+            ) : models.length ? (
+              <div className="relative flow-root" aria-busy={loadingKeys}>
+                <Plot data={costs} kind="cost" lines={spendLines} />
+                {loadingKeys && (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <Spinner className="size-6 rounded-full bg-background p-1 shadow-sm" />
+                  </div>
+                )}
+              </div>
             ) : (
               <p className="py-20 text-center text-sm text-muted-foreground">
                 {t("overview.noUsage")}
