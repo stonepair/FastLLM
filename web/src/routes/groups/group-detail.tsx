@@ -196,6 +196,7 @@ function Detail({
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <DetailHeader
         icon={<GroupModelsIcon group={g} upstreams={upstreams} />}
+        iconClassName="px-2"
         title={g.name}
         badges={
           <>

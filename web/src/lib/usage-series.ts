@@ -30,7 +30,6 @@ export function usageSeries(
     string,
     { requests: number; tokens: number; points: ReturnType<typeof makeSeries> }
   >()
-  const spend = new Map<string | null, number>()
   const total = { requests: 0, tokens: 0, cost: 0 }
   for (const r of rows) {
     const m = models.get(r.model) ?? {
@@ -50,6 +49,21 @@ export function usageSeries(
     total.requests += r.requests
     total.tokens += tokens
     total.cost += r.cost
+  }
+  return {
+    total,
+    models: [...models].sort((a, b) => b[1].requests - a[1].requests),
+    ...spendSeries(rows, labels, by),
+  }
+}
+
+export function spendSeries(
+  rows: UsageBucketView[],
+  labels: string[],
+  by: "key" | "model"
+) {
+  const spend = new Map<string | null, number>()
+  for (const r of rows) {
     const group = by === "key" ? (r.key?.toString() ?? null) : r.model
     spend.set(group, (spend.get(group) ?? 0) + r.cost)
   }
@@ -70,11 +84,9 @@ export function usageSeries(
     costs[r.bucket][`s${i < 0 ? 5 : i}`] += r.cost
   }
   return {
-    total,
     groups,
     other: ranked.length > 5,
     costs,
-    models: [...models].sort((a, b) => b[1].requests - a[1].requests),
   }
 }
 

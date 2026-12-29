@@ -9,7 +9,7 @@ import { groupsQuery } from "@/api/groups"
 import type { UsageReportView, User } from "@/api/types"
 import { useCanWrite, useIsPlatformOwner } from "@/app/can"
 import { useCrumbs } from "@/app/crumbs"
-import { AccountKindBadge, AccountKindTile } from "@/components/account-kind"
+import { AccountKindBadge, AccountKindIcon } from "@/components/account-kind"
 import {
   DeletePageButton,
   DetailHeader,
@@ -142,7 +142,12 @@ function Detail({
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <DetailHeader
-        icon={<AccountKindTile kind={a.kind} />}
+        icon={<AccountKindIcon kind={a.kind} />}
+        iconClassName={
+          a.kind === "team"
+            ? "border-transparent bg-primary/10"
+            : "border-transparent bg-muted"
+        }
         title={a.name}
         badges={
           <>

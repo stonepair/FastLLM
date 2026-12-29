@@ -1,9 +1,7 @@
 /**
  * How a client calls the gateway, for each protocol it speaks: a tab per
  * API (OpenAI Chat, Responses, Anthropic, Gemini), and in each the same
- * request as cURL, Python and Node, highlighted and copyable. Shown on
- * the overview while the gateway is set up, in its "Connect" sheet
- * after, and on an API key's page with that key filled in.
+ * request as cURL, Python and Node, highlighted and copyable.
  */
 
 import { useState } from "react"

@@ -1226,14 +1226,9 @@ const enUS: Messages = {
       "Without API keys, only this machine can reach the gateway, unauthenticated. Create one for a client",
     count: "{{shown}} / {{total}} API keys",
     tile: {
-      active: "Active",
-      activeHint: "API keys serving now / all",
       requests: "Requests, last 24 hours",
       cost: "Charged, last 24 hours",
-      costHint: "Across billed API keys",
       blocked: "Need attention",
-      blockedHint: "Show these API keys",
-      blockedNone: "Every enabled API key can serve",
     },
     filter: {
       status: "Status",

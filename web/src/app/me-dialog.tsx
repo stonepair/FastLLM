@@ -40,15 +40,14 @@ export function MeDialog() {
   const isOpen = useSyncExternalStore(subscribe, () => open)
   return (
     <Dialog open={isOpen} onOpenChange={set}>
-      <DialogContent className="flex max-h-[90svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
-        <DialogHeader className="border-b px-6 py-4">
+      <DialogContent className="flex h-[min(90dvh,41rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[min(64rem,calc(100%-2rem))]">
+        <DialogHeader className="h-12 shrink-0 justify-center border-b px-4 pr-12">
           <DialogTitle>{t("me.title")}</DialogTitle>
-          <DialogDescription>{t("me.description")}</DialogDescription>
+          <DialogDescription className="sr-only">
+            {t("me.description")}
+          </DialogDescription>
         </DialogHeader>
-        {/* The sections lay out as on a page: label on the left. */}
-        <div className="@container/main min-h-0 flex-1 overflow-y-auto px-6 pb-6">
-          {isOpen && <MeSettings />}
-        </div>
+        {isOpen && <MeSettings />}
       </DialogContent>
     </Dialog>
   )

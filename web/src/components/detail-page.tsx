@@ -95,12 +95,14 @@ export function DetailSkeleton() {
  * a line under it, and the page's actions on the right. */
 export function DetailHeader({
   icon,
+  iconClassName,
   title,
   badges,
   subtitle,
   actions,
 }: {
   icon?: React.ReactNode
+  iconClassName?: string
   title: string
   badges?: React.ReactNode
   subtitle?: React.ReactNode
@@ -109,14 +111,24 @@ export function DetailHeader({
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
-        {icon}
+        {icon && (
+          // Match the title, gap and subtitle (7 + 1.5 + 5). A group can show several logos.
+          <div
+            className={cn(
+              "flex h-13.5 min-w-13.5 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-card text-muted-foreground [&>svg]:size-6",
+              iconClassName
+            )}
+          >
+            {icon}
+          </div>
+        )}
         <div className="flex min-w-0 flex-col gap-1.5">
           <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">
             <span className="truncate">{title}</span>
             {badges}
           </h1>
           {subtitle && (
-            <div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+            <div className="flex min-h-5 flex-wrap items-center gap-1 text-sm wrap-anywhere text-muted-foreground">
               {subtitle}
             </div>
           )}

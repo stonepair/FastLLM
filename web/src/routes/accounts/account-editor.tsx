@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
 import { TriangleAlert } from "lucide-react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -10,17 +9,20 @@ import {
   createUser,
   tagKeysQuery,
   updateUser,
-  usersQuery,
   checkLogin,
 } from "@/api/accounts"
 import { groupsQuery } from "@/api/groups"
 import { useCanWrite } from "@/app/can"
-import { useCrumbs } from "@/app/crumbs"
-import { listView } from "@/app/last-list"
 import { FormSection } from "@/components/form-section"
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
-import { QueryError } from "@/components/query-error"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import {
   Field,
@@ -30,7 +32,6 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
@@ -56,40 +57,22 @@ import { GroupModelsTag } from "@/routes/groups/group-models"
 /** The select's value for "no organization" (a select needs one). */
 const NO_ORG = "none"
 
-/**
- * `/users/new` and `/teams/new`. An account is edited on its own page
- * (`account-settings.tsx`), not through this form.
- */
-export function AccountEditorPage({ kind }: { kind: "personal" | "team" }) {
-  const users = useQuery(usersQuery)
-  if (users.error)
-    return <QueryError error={users.error} retry={users.refetch} />
-  if (!users.data)
-    return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    )
-  return <AccountForm kind={kind} />
-}
-
-/** The new-account form: every part at once, with its owner's login. */
-function AccountForm({ kind: startKind }: { kind: "personal" | "team" }) {
+export function CreateAccountDialog({
+  kind: startKind,
+  onClose,
+}: {
+  kind: "personal" | "team"
+  onClose: () => void
+}) {
   const { t } = useTranslation()
-  // A new account's kind is fixed by where it is made (`/users/new` or
-  // `/teams/new`) and never changes after.
   const team = startKind === "team"
-  const list = team ? "/teams" : "/users"
   const createTitle = t(
     team ? "accounts.form.createTeamTitle" : "accounts.form.createTitle"
   )
-  useCrumbs({ label: createTitle })
   const canWrite = useCanWrite("accounts")
-  const navigate = useNavigate()
   const groups = useQuery(groupsQuery)
   const tagKeys = useQuery(tagKeysQuery)
-  const orgs = useQuery(orgsQuery("platform"))
+  const orgs = useQuery({ ...orgsQuery("platform"), enabled: team })
   const form = useForm<Values>({
     resolver: zodResolver(schema(true)),
     defaultValues: { ...defaults(), kind: startKind },
@@ -108,8 +91,6 @@ function AccountForm({ kind: startKind }: { kind: "personal" | "team" }) {
     (period === "none" || periodQuota === "") &&
     quota === ""
 
-  // Up a level: back to the list as it was left.
-  const back = () => void navigate(listView(list))
   // Leaving with changes asks first; saving lets the page go.
   const unsaved = useUnsavedChanges(formState.isDirty)
 
@@ -145,14 +126,10 @@ function AccountForm({ kind: startKind }: { kind: "personal" | "team" }) {
       void _
       return updateUser(made.id, rest)
     },
-    onSuccess: async (saved) => {
+    onSuccess: (saved) => {
       unsaved.release()
       toast.success(t("accounts.created", { name: saved.name }))
-      await navigate({
-        to: "/users/$id",
-        params: { id: saved.sid },
-        replace: true,
-      })
+      onClose()
     },
   })
 
@@ -160,23 +137,8 @@ function AccountForm({ kind: startKind }: { kind: "personal" | "team" }) {
     (g) => g.visibility === "public"
   )
 
-  return (
-    <form
-      noValidate
-      className="mx-auto flex w-full max-w-5xl flex-col"
-      onSubmit={form.handleSubmit((v) => save.mutate(v))}
-    >
-      <div className="flex flex-col gap-1 pb-6">
-        <h1 className="truncate text-xl font-semibold tracking-tight">
-          {createTitle}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {t(
-            team ? "accounts.form.descriptionTeam" : "accounts.form.description"
-          )}
-        </p>
-      </div>
-
+  const fields = (
+    <>
       <FormSection
         id="section-basics"
         title={t("accounts.form.sectionBasics")}
@@ -578,35 +540,69 @@ function AccountForm({ kind: startKind }: { kind: "personal" | "team" }) {
           )}
         </Field>
       </FormSection>
-
-      {canWrite && (
-        <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t bg-background/95 py-3 backdrop-blur">
-          {save.error && (
-            <p
-              role="alert"
-              className="mr-auto line-clamp-2 text-sm text-destructive"
-            >
-              {errorText(t, save.error)}
-            </p>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              unsaved.release()
-              back()
-            }}
-          >
-            {t("common.cancel")}
-          </Button>
-          <Button type="submit" disabled={save.isPending}>
-            {save.isPending && <Spinner data-icon="inline-start" />}
-            {t("accounts.create")}
-          </Button>
-        </div>
+    </>
+  )
+  const actions = canWrite && (
+    <div className="flex shrink-0 items-center justify-end gap-2 border-t px-4 py-3 sm:px-6">
+      {save.error && (
+        <p
+          role="alert"
+          className="mr-auto line-clamp-2 text-sm text-destructive"
+        >
+          {errorText(t, save.error)}
+        </p>
       )}
-
-      {unsaved.guard}
-    </form>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={save.isPending}
+        onClick={() => {
+          unsaved.release()
+          onClose()
+        }}
+      >
+        {t("common.cancel")}
+      </Button>
+      <Button type="submit" disabled={save.isPending}>
+        {save.isPending && <Spinner data-icon="inline-start" />}
+        {t(team ? "accounts.createTeam" : "accounts.create")}
+      </Button>
+    </div>
+  )
+  const submit = form.handleSubmit((v) => save.mutate(v))
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !save.isPending) onClose()
+      }}
+    >
+      <DialogContent
+        className="max-h-[90svh] gap-0 overflow-hidden p-0 sm:max-w-3xl"
+        showCloseButton={!save.isPending}
+      >
+        <form
+          noValidate
+          onSubmit={submit}
+          className="flex max-h-[90svh] min-w-0 flex-col"
+        >
+          <DialogHeader className="shrink-0 border-b p-4 pr-12 sm:px-6">
+            <DialogTitle>{createTitle}</DialogTitle>
+            <DialogDescription>
+              {t(
+                team
+                  ? "accounts.form.descriptionTeam"
+                  : "accounts.form.description"
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 overflow-y-auto px-4 py-3 sm:px-6 [&>section]:py-5 [&>section:first-child]:pt-1 [&>section:last-child]:pb-2">
+            {fields}
+          </div>
+          {actions}
+          {unsaved.guard}
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
