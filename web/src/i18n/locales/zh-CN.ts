@@ -1593,6 +1593,10 @@ const zhCN = {
     payInDescription:
       "后付账户收到款项时在这里记一笔，未付金额随之减少；负数用于冲正。当前 {{balance}}",
     form: {
+      limits: "额度与限流",
+      more: "更多设置",
+      publicAccess: "公开 · 默认可用",
+      addNote: "添加备注",
       createTeamTitle: "新建团队",
       descriptionTeam:
         "团队由多人共用余额、分组和 API 密钥。保存后立即生效，所有者可以再邀请或添加成员",

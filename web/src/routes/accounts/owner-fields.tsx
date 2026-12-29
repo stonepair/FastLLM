@@ -15,15 +15,14 @@ import { toast } from "sonner"
 
 import { checkLogin, suggestLogin } from "@/api/accounts"
 import { Button } from "@/components/ui/button"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { errorText } from "@/i18n/errors"
-import { cn } from "@/lib/utils"
 import type { Values } from "./account-form"
 
 /**
@@ -150,18 +149,11 @@ export function OwnerFields({
           {t("accounts.form.copyLogin")}
         </Button>
       </div>
-      <FieldDescription>
-        {t(
-          team
-            ? "accounts.form.sectionOwnerTeamHint"
-            : "accounts.form.sectionOwnerHint"
-        )}
-      </FieldDescription>
       <div className="grid gap-4 sm:max-w-2xl sm:grid-cols-2">
         <Field data-invalid={Boolean(errors.ownerUsername || taken)}>
           <FieldLabel htmlFor="a-owner">{t("auth.username")}</FieldLabel>
-          <div className="flex gap-2">
-            <Input
+          <InputGroup>
+            <InputGroupInput
               id="a-owner"
               autoComplete="off"
               spellCheck={false}
@@ -169,40 +161,37 @@ export function OwnerFields({
               aria-invalid={Boolean(errors.ownerUsername || taken)}
               {...register("ownerUsername")}
             />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              disabled={fresh.isPending}
-              aria-label={t("accounts.form.regenerate")}
-              title={t("accounts.form.regenerate")}
-              onClick={() => fill("username")}
-            >
-              <RefreshCw />
-            </Button>
-          </div>
+            <InputGroupAddon align="inline-end">
+              {free && (
+                <Check
+                  className="size-3.5 text-success"
+                  aria-label={t("accounts.form.usernameFree")}
+                />
+              )}
+              <InputGroupButton
+                size="icon-xs"
+                disabled={fresh.isPending}
+                aria-label={t("accounts.form.regenerate")}
+                title={t("accounts.form.regenerate")}
+                onClick={() => fill("username")}
+              >
+                <RefreshCw />
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
           {errors.ownerUsername ? (
             <FieldError>{err(errors.ownerUsername.message)}</FieldError>
           ) : taken ? (
             <FieldError>{taken}</FieldError>
-          ) : (
-            <FieldDescription className={cn(free && "text-success")}>
-              {free && <Check className="mr-1 inline size-3.5" />}
-              {t(
-                free
-                  ? "accounts.form.usernameFree"
-                  : "members.form.usernameHint"
-              )}
-            </FieldDescription>
-          )}
+          ) : null}
         </Field>
         <Field data-invalid={Boolean(errors.ownerPassword)}>
           <FieldLabel htmlFor="a-owner-pw">
             {t("accounts.form.ownerPassword")}
           </FieldLabel>
-          <div className="flex gap-2">
+          <InputGroup>
             {/* Shown: it is made to be read out or copied to the person. */}
-            <Input
+            <InputGroupInput
               id="a-owner-pw"
               autoComplete="off"
               spellCheck={false}
@@ -210,25 +199,21 @@ export function OwnerFields({
               aria-invalid={Boolean(errors.ownerPassword)}
               {...register("ownerPassword")}
             />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              disabled={fresh.isPending}
-              aria-label={t("accounts.form.regenerate")}
-              title={t("accounts.form.regenerate")}
-              onClick={() => fill("password")}
-            >
-              <RefreshCw />
-            </Button>
-          </div>
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="icon-xs"
+                disabled={fresh.isPending}
+                aria-label={t("accounts.form.regenerate")}
+                title={t("accounts.form.regenerate")}
+                onClick={() => fill("password")}
+              >
+                <RefreshCw />
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
           {errors.ownerPassword ? (
             <FieldError>{err(errors.ownerPassword.message)}</FieldError>
-          ) : (
-            <FieldDescription>
-              {t("accounts.form.ownerPasswordHint")}
-            </FieldDescription>
-          )}
+          ) : null}
         </Field>
       </div>
     </Field>

@@ -71,7 +71,11 @@ export function ClientAgent({
   if (system) {
     return (
       <span className="inline-flex items-center gap-1.5 text-sm whitespace-nowrap">
-        <img src={fastllm} alt="" className="size-4 shrink-0 object-contain" />
+        <img
+          src={fastllm}
+          alt=""
+          className="size-4 shrink-0 object-contain dark:invert"
+        />
         FastLLM
       </span>
     )

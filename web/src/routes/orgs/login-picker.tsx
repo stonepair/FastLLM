@@ -5,22 +5,27 @@
  * platform's and an organization admin's alike.
  */
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { RefreshCw } from "lucide-react"
+import { Copy, RefreshCw } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
+import { toast } from "sonner"
 import { checkLogin, suggestLogin } from "@/api/accounts"
 import { checkMemberLogin, suggestMemberLogin } from "@/api/portal"
 import type { LoginCheck, NewAccountOwner } from "@/api/types"
-import { Button } from "@/components/ui/button"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
 } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 export type LoginPick = {
@@ -87,16 +92,21 @@ export function LoginPicker({
     gcTime: 0,
     enabled: value.mode === "new",
   })
-  const [filled, setFilled] = useState(false)
-  if (!filled && first.data && value.mode === "new") {
-    setFilled(true)
+  const filled = useRef(false)
+  useEffect(() => {
+    if (value.mode !== "new") {
+      filled.current = false
+      return
+    }
+    if (filled.current || !first.data) return
+    filled.current = true
     if (value.username === "" && value.password === "")
       onChange({
         ...value,
         username: first.data.username,
         password: first.data.password,
       })
-  }
+  }, [first.data, value, onChange])
   // The username, checked a moment after typing stops.
   const name = value.username.trim()
   const [debounced, setDebounced] = useState(name)
@@ -151,8 +161,8 @@ export function LoginPicker({
       </Field>
       <Field data-invalid={showErrors && problem !== null}>
         <FieldLabel htmlFor="org-login">{t("auth.username")}</FieldLabel>
-        <div className="flex gap-2">
-          <Input
+        <InputGroup>
+          <InputGroupInput
             id="org-login"
             autoComplete="off"
             className="font-mono"
@@ -161,18 +171,18 @@ export function LoginPicker({
             onChange={(e) => onChange({ ...value, username: e.target.value })}
           />
           {value.mode === "new" && (
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label={t("accounts.form.regenerate")}
-              title={t("accounts.form.regenerate")}
-              onClick={regenerate}
-            >
-              <RefreshCw />
-            </Button>
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="icon-xs"
+                aria-label={t("accounts.form.regenerate")}
+                title={t("accounts.form.regenerate")}
+                onClick={regenerate}
+              >
+                <RefreshCw />
+              </InputGroupButton>
+            </InputGroupAddon>
           )}
-        </div>
+        </InputGroup>
         {showErrors && problem ? (
           <FieldError>
             {t(problem as "auth.passwordInvalid", { name })}
@@ -192,13 +202,32 @@ export function LoginPicker({
           <FieldLabel htmlFor="org-password">
             {t("accounts.form.ownerPassword")}
           </FieldLabel>
-          <Input
-            id="org-password"
-            autoComplete="new-password"
-            className="font-mono"
-            value={value.password}
-            onChange={(e) => onChange({ ...value, password: e.target.value })}
-          />
+          <InputGroup>
+            <InputGroupInput
+              id="org-password"
+              autoComplete="new-password"
+              className="font-mono"
+              value={value.password}
+              onChange={(e) => onChange({ ...value, password: e.target.value })}
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="icon-xs"
+                aria-label={t("common.copy")}
+                disabled={!value.password}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(value.password)
+                    toast.success(t("common.copied"))
+                  } catch {
+                    toast.error(t("common.copyFailed"))
+                  }
+                }}
+              >
+                <Copy />
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
         </Field>
       )}
     </>
