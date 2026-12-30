@@ -37,8 +37,9 @@ jobs:
           printf '  %s\n' "${changed[@]}"
 
           # Console checks cover web/ changes. Gateway checks cover everything
-          # else, plus the generated API types under web/. An empty diff runs
-          # both so a misclassified change never skips validation silently.
+          # else, plus the generated API types and Prettier toolchain under
+          # web/. An empty diff runs both so a misclassified change never
+          # skips validation silently.
           gateway=true
           console=false
           if [ "${#changed[@]}" -eq 0 ]; then
@@ -49,7 +50,14 @@ jobs:
               case "$path" in
                 web/*)
                   console=true
-                  if [ "$path" = "web/src/api/types.ts" ]; then
+                  if [[ "$path" == "web/src/api/types.ts" ||
+                        "$path" == web/.prettierrc ||
+                        "$path" == web/.prettierrc.* ||
+                        "$path" == web/prettier.config.* ||
+                        "$path" == web/.prettierignore ||
+                        "$path" == web/.editorconfig ||
+                        "$path" == web/package.json ||
+                        "$path" == web/pnpm-lock.yaml ]]; then
                     web_only=false
                   fi
                   ;;
