@@ -10,8 +10,65 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      gateway: ${{ steps.classify.outputs.gateway }}
+      console: ${{ steps.classify.outputs.console }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changed files
+        id: classify
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          base="origin/${BASE_REF}"
+          if ! git rev-parse --verify --quiet "$base" >/dev/null; then
+            git fetch --no-tags origin "refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          fi
+          mapfile -t changed < <(git diff --name-only "${base}...HEAD")
+          echo "Changed files (${#changed[@]}):"
+          printf '  %s\n' "${changed[@]}"
+
+          # Console checks cover web/ changes. Gateway checks cover everything
+          # else, plus the generated API types under web/. An empty diff runs
+          # both so a misclassified change never skips validation silently.
+          gateway=true
+          console=false
+          if [ "${#changed[@]}" -eq 0 ]; then
+            console=true
+          else
+            web_only=true
+            for path in "${changed[@]}"; do
+              case "$path" in
+                web/*)
+                  console=true
+                  if [ "$path" = "web/src/api/types.ts" ]; then
+                    web_only=false
+                  fi
+                  ;;
+                *)
+                  web_only=false
+                  ;;
+              esac
+            done
+            if [ "$web_only" = true ]; then
+              gateway=false
+            fi
+          fi
+          echo "gateway=${gateway}" >> "$GITHUB_OUTPUT"
+          echo "console=${console}" >> "$GITHUB_OUTPUT"
+
   gateway:
     name: Gateway and API types
+    needs: changes
+    if: needs.changes.outputs.gateway == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -29,11 +86,14 @@ jobs:
           rustup default 1.100.0
           npm install --global pnpm@10.28.0
           pnpm --dir web install --frozen-lockfile
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Check the gateway and generated API types
         run: make fmt-check clippy test ts-check
 
   console:
     name: Console
+    needs: changes
+    if: needs.changes.outputs.console == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -56,15 +116,19 @@ jobs:
 
   public-check:
     name: public-check
-    needs: [gateway, console]
+    needs: [changes, gateway, console]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require both checks to pass
+      - name: Require every selected check to pass
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
           GATEWAY_RESULT: ${{ needs.gateway.result }}
           CONSOLE_RESULT: ${{ needs.console.result }}
         run: |
-          printf 'Gateway: %s\nConsole: %s\n' "$GATEWAY_RESULT" "$CONSOLE_RESULT"
-          test "$GATEWAY_RESULT" = success && test "$CONSOLE_RESULT" = success
+          printf 'Changes: %s\nGateway: %s\nConsole: %s\n' "$CHANGES_RESULT" "$GATEWAY_RESULT" "$CONSOLE_RESULT"
+          test "$CHANGES_RESULT" = success
+          case "$GATEWAY_RESULT" in success|skipped) ;; *) exit 1 ;; esac
+          case "$CONSOLE_RESULT" in success|skipped) ;; *) exit 1 ;; esac
+          ! { test "$GATEWAY_RESULT" = skipped && test "$CONSOLE_RESULT" = skipped; }
