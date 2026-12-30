@@ -128,7 +128,7 @@ export function AppSidebar({
               // The menu button sizes its icons to 16px; the logo is
               // 24px tall. Collapsed, the button is a 32px square with
               // 8px padding: no padding keeps the mark centred.
-              className="group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! hover:bg-transparent active:bg-transparent [&_svg]:h-6 [&_svg]:w-auto"
+              className="group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! hover:bg-transparent active:bg-transparent"
             >
               <Link to={home} aria-label={t("common.appName")}>
                 <Wordmark

@@ -1683,6 +1683,10 @@ const enUS: Messages = {
     payInDescription:
       "Record a payment from a postpaid account here and what it owes goes down; a negative amount corrects one. Now {{balance}}",
     form: {
+      limits: "Quotas and rate limits",
+      more: "More settings",
+      publicAccess: "Public · included",
+      addNote: "Add note",
       createTeamTitle: "New team",
       descriptionTeam:
         "A team shares one balance, its groups and API keys among its members. Takes effect on save; its owner can then invite or add members",

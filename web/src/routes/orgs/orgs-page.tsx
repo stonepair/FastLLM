@@ -55,7 +55,6 @@ import {
 } from "@/components/ui/empty"
 import {
   Field,
-  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -376,6 +375,7 @@ function CreateOrgDialog({
 }) {
   const { t } = useTranslation()
   const [name, setName] = useState("")
+  const [showNote, setShowNote] = useState(false)
   const [remark, setRemark] = useState("")
   const [admin, setAdmin] = useState<LoginPick>(emptyPick)
   const [check, setCheck] = useState<LoginCheck | undefined>()
@@ -402,13 +402,19 @@ function CreateOrgDialog({
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
-        <form noValidate className="flex flex-col gap-5" onSubmit={submit}>
-          <DialogHeader>
+      <DialogContent className="max-h-[85svh] overflow-hidden p-0 sm:max-w-[480px]">
+        <form
+          noValidate
+          className="flex max-h-[85svh] min-w-0 flex-col"
+          onSubmit={submit}
+        >
+          <DialogHeader className="shrink-0 border-b p-4 pr-12 sm:px-6">
             <DialogTitle>{t("orgs.create")}</DialogTitle>
-            <DialogDescription>{t("orgs.createHint")}</DialogDescription>
+            <DialogDescription className="sr-only">
+              {t("orgs.createHint")}
+            </DialogDescription>
           </DialogHeader>
-          <FieldGroup>
+          <FieldGroup className="min-h-0 gap-4 overflow-y-auto p-4 sm:px-6">
             <Field data-invalid={tried && nameBad}>
               <FieldLabel htmlFor="org-name">{t("orgs.form.name")}</FieldLabel>
               <Input
@@ -421,20 +427,7 @@ function CreateOrgDialog({
               />
               {tried && nameBad ? (
                 <FieldError>{t("orgs.form.nameRequired")}</FieldError>
-              ) : (
-                <FieldDescription>{t("orgs.form.nameHint")}</FieldDescription>
-              )}
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="org-remark">
-                {t("accounts.form.remark")}
-              </FieldLabel>
-              <Textarea
-                id="org-remark"
-                rows={2}
-                value={remark}
-                onChange={(e) => setRemark(e.target.value)}
-              />
+              ) : null}
             </Field>
             <LoginPicker
               value={admin}
@@ -443,13 +436,41 @@ function CreateOrgDialog({
               label={t("orgs.form.admin")}
               showErrors={tried}
             />
+            {showNote ? (
+              <Field>
+                <FieldLabel htmlFor="org-remark">
+                  {t("accounts.form.remark")}
+                </FieldLabel>
+                <Textarea
+                  id="org-remark"
+                  autoFocus
+                  rows={2}
+                  value={remark}
+                  onChange={(e) => setRemark(e.target.value)}
+                />
+              </Field>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-fit text-muted-foreground"
+                onClick={() => setShowNote(true)}
+              >
+                <Plus />
+                {t("accounts.form.addNote")}
+              </Button>
+            )}
           </FieldGroup>
           {save.error && (
-            <p role="alert" className="text-sm text-destructive">
+            <p
+              role="alert"
+              className="px-4 pb-2 text-sm text-destructive sm:px-6"
+            >
               {errorText(t, save.error)}
             </p>
           )}
-          <DialogFooter>
+          <DialogFooter className="m-0 shrink-0 bg-transparent px-4 py-3 sm:px-6">
             <Button type="button" variant="outline" onClick={onClose}>
               {t("common.cancel")}
             </Button>

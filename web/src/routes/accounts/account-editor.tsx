@@ -1,6 +1,7 @@
+import { useState, type ReactNode } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { TriangleAlert } from "lucide-react"
+import { TriangleAlert, ChevronDown, ChevronsUpDown } from "lucide-react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
@@ -13,7 +14,23 @@ import {
 } from "@/api/accounts"
 import { groupsQuery } from "@/api/groups"
 import { useCanWrite } from "@/app/can"
-import { FormSection } from "@/components/form-section"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
+import {
+  Command,
+  CommandInput,
+  CommandList,
+  CommandItem,
+  CommandEmpty,
+} from "@/components/ui/command"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
@@ -42,6 +59,7 @@ import { TagEditor } from "@/components/tag-editor"
 import { micro } from "@/lib/money"
 import { defaults, schema, toUpdate, type Values } from "./account-form"
 import { PERIODS } from "@/lib/quota-form"
+import { GroupModelsTag } from "@/routes/groups/group-models"
 import { OwnerFields } from "./owner-fields"
 import { orgsQuery } from "@/api/orgs"
 import {
@@ -52,7 +70,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { GroupModelsTag } from "@/routes/groups/group-models"
 
 /** The select's value for "no organization" (a select needs one). */
 const NO_ORG = "none"
@@ -133,18 +150,37 @@ export function CreateAccountDialog({
     },
   })
 
-  const publicGroups = (groups.data ?? []).filter(
-    (g) => g.visibility === "public"
+  const [limitsOpen, setLimitsOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [rpm, tpm, enabled, members, tags, remark] = useWatch({
+    control,
+    name: ["rpmLimit", "tpmLimit", "enabled", "memberLimit", "tags", "remark"],
+  })
+  const allGroups = groups.data ?? []
+  const available = allGroups.filter(
+    (g) => g.visibility === "public" || picked.includes(String(g.id))
   )
-
+  const limits = [
+    period !== "none" &&
+      t(`accounts.periodName.${period}`) + " $" + periodQuota,
+    quota && "$" + quota,
+    rpm && rpm + " RPM",
+    tpm && tpm + " TPM",
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  const more = [
+    enabled ? t("accounts.form.enabled") : t("accounts.disabled"),
+    team && members && t("accounts.form.memberLimit") + " " + members,
+    tags.length > 0 && t("tags.title"),
+    remark && t("accounts.form.remark"),
+  ]
+    .filter(Boolean)
+    .join(" · ")
   const fields = (
     <>
-      <FormSection
-        id="section-basics"
-        title={t("accounts.form.sectionBasics")}
-        description={t("accounts.form.sectionBasicsHint")}
-      >
-        <Field data-invalid={Boolean(errors.name)} className="sm:max-w-sm">
+      <div className={cn("grid gap-4", team && "sm:grid-cols-2")}>
+        <Field data-invalid={Boolean(errors.name)}>
           <FieldLabel htmlFor="a-name">
             {t(team ? "accounts.form.teamName" : "accounts.form.name")}
           </FieldLabel>
@@ -156,40 +192,10 @@ export function CreateAccountDialog({
           />
           {errors.name ? (
             <FieldError>{err(errors.name.message)}</FieldError>
-          ) : (
-            <FieldDescription>
-              {t(
-                team ? "accounts.form.teamNameHint" : "accounts.form.nameHint"
-              )}
-            </FieldDescription>
-          )}
+          ) : null}
         </Field>
         {kind === "team" && (
-          <Field
-            data-invalid={Boolean(errors.memberLimit)}
-            className="sm:max-w-56"
-          >
-            <FieldLabel htmlFor="a-members">
-              {t("accounts.form.memberLimit")}
-            </FieldLabel>
-            <Input
-              id="a-members"
-              inputMode="numeric"
-              className="tabular-nums"
-              aria-invalid={Boolean(errors.memberLimit)}
-              {...register("memberLimit")}
-            />
-            {errors.memberLimit ? (
-              <FieldError>{err(errors.memberLimit.message)}</FieldError>
-            ) : (
-              <FieldDescription>
-                {t("accounts.form.memberLimitNew")}
-              </FieldDescription>
-            )}
-          </Field>
-        )}
-        {kind === "team" && (
-          <Field className="sm:max-w-sm">
+          <Field>
             <FieldLabel htmlFor="a-org">{t("accounts.form.org")}</FieldLabel>
             <Controller
               control={control}
@@ -218,84 +224,55 @@ export function CreateAccountDialog({
                 </Select>
               )}
             />
-            <FieldDescription>{t("accounts.form.orgHint")}</FieldDescription>
           </Field>
         )}
-        <OwnerFields
-          control={control}
-          register={register}
-          errors={errors}
-          setValue={form.setValue}
-          team={kind === "team"}
-        />
+      </div>
+      <OwnerFields
+        control={control}
+        register={register}
+        errors={errors}
+        setValue={form.setValue}
+        team={kind === "team"}
+      />
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field>
-          <FieldLabel htmlFor="a-remark">
-            {t("accounts.form.remark")}
+          <FieldLabel id="billing-label">
+            {t("accounts.form.sectionBilling")}
           </FieldLabel>
-          <Textarea
-            id="a-remark"
-            rows={2}
-            placeholder={t("accounts.form.remarkPlaceholder")}
-            {...register("remark")}
-          />
-        </Field>
-        <Field>
-          <FieldLabel>{t("tags.title")}</FieldLabel>
           <Controller
             control={control}
-            name="tags"
+            name="billing"
             render={({ field }) => (
-              <TagEditor
+              <ToggleGroup
+                aria-labelledby="billing-label"
+                type="single"
+                variant="outline"
+                className="w-full"
                 value={field.value}
-                onChange={field.onChange}
-                suggestions={tagKeys.data}
-                disabled={!canWrite}
-              />
+                onValueChange={(v) => v && field.onChange(v)}
+              >
+                {(["prepaid", "postpaid"] as const).map((b) => (
+                  <ToggleGroupItem
+                    key={b}
+                    value={b}
+                    className="flex-1"
+                    title={t(`accounts.${b}Hint`)}
+                  >
+                    {t(`accounts.${b}`)}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
             )}
           />
-          <FieldDescription>{t("tags.accountHint")}</FieldDescription>
         </Field>
-      </FormSection>
-
-      <FormSection
-        id="section-billing"
-        title={t("accounts.form.sectionBilling")}
-        description={t("accounts.form.sectionBillingHint")}
-      >
-        <Controller
-          control={control}
-          name="billing"
-          render={({ field }) => (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {(["prepaid", "postpaid"] as const).map((b) => (
-                <button
-                  key={b}
-                  type="button"
-                  aria-pressed={field.value === b}
-                  onClick={() => field.onChange(b)}
-                  className={cn(
-                    "flex flex-col gap-1 rounded-md border bg-card p-3 text-left transition-colors hover:bg-muted/50",
-                    field.value === b && "border-primary bg-primary/5"
-                  )}
-                >
-                  <span className="text-sm font-medium">
-                    {t(`accounts.${b}`)}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {t(`accounts.${b}Hint`)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        />
-        {billing === "prepaid" && (
-          <Field data-invalid={Boolean(errors.balance)} className="sm:max-w-56">
+        {(billing === "prepaid" || errors.balance) && (
+          <Field data-invalid={Boolean(errors.balance)}>
             <FieldLabel htmlFor="a-balance">
               {t("accounts.form.initialBalance")}
             </FieldLabel>
             <Input
               id="a-balance"
+              placeholder="0.00"
               inputMode="decimal"
               className="tabular-nums"
               aria-invalid={Boolean(errors.balance)}
@@ -310,236 +287,325 @@ export function CreateAccountDialog({
             )}
           </Field>
         )}
-      </FormSection>
-
-      <FormSection
-        id="section-quota"
-        title={t("accounts.form.sectionQuota")}
-        description={t("accounts.form.sectionQuotaHint")}
-      >
-        {unlimited && (
-          <Alert>
-            <TriangleAlert />
-            <AlertDescription>
-              {t("accounts.form.postpaidUnlimited")}
-            </AlertDescription>
-          </Alert>
-        )}
-        <Field>
-          <FieldLabel>{t("accounts.form.period")}</FieldLabel>
-          <Controller
-            control={control}
-            name="period"
-            render={({ field }) => (
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                size="sm"
-                spacing={1.5}
-                className="justify-start"
-                value={field.value}
-                onValueChange={(v) => v && field.onChange(v)}
-              >
-                <ToggleGroupItem value="none">
-                  {t("accounts.form.periodNone")}
-                </ToggleGroupItem>
-                {PERIODS.map((p) => (
-                  <ToggleGroupItem key={p} value={p}>
-                    {t(`accounts.periodName.${p}`)}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            )}
-          />
-        </Field>
-        {period !== "none" && (
-          <Field
-            data-invalid={Boolean(errors.periodQuota)}
-            className="sm:max-w-56"
-          >
-            <FieldLabel htmlFor="a-pq">
-              {t("accounts.form.periodQuota")}
-            </FieldLabel>
-            <Input
-              id="a-pq"
-              inputMode="decimal"
-              className="tabular-nums"
-              aria-invalid={Boolean(errors.periodQuota)}
-              {...register("periodQuota")}
-            />
-            {errors.periodQuota ? (
-              <FieldError>{err(errors.periodQuota.message)}</FieldError>
-            ) : (
-              <FieldDescription>
-                {t("accounts.form.periodQuotaHint")}
-              </FieldDescription>
-            )}
-          </Field>
-        )}
-        <div className="grid gap-6 sm:grid-cols-2">
-          <Field data-invalid={Boolean(errors.quota)}>
-            <FieldLabel htmlFor="a-quota">
-              {t("accounts.form.totalQuota")}
-            </FieldLabel>
-            <Input
-              id="a-quota"
-              inputMode="decimal"
-              className="tabular-nums"
-              aria-invalid={Boolean(errors.quota)}
-              {...register("quota")}
-            />
-            {errors.quota ? (
-              <FieldError>{err(errors.quota.message)}</FieldError>
-            ) : (
-              <FieldDescription>
-                {t("accounts.form.totalQuotaHint")}
-              </FieldDescription>
-            )}
-          </Field>
-          <Field data-invalid={Boolean(errors.alertAt)}>
-            <FieldLabel htmlFor="a-alert">
-              {t("accounts.form.alertAt")}
-            </FieldLabel>
-            <div className="relative sm:max-w-32">
-              <Input
-                id="a-alert"
-                inputMode="numeric"
-                className="pr-7 tabular-nums"
-                aria-invalid={Boolean(errors.alertAt)}
-                {...register("alertAt")}
-              />
-              <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-muted-foreground">
-                %
-              </span>
-            </div>
-            {errors.alertAt ? (
-              <FieldError>{err(errors.alertAt.message)}</FieldError>
-            ) : (
-              <FieldDescription>
-                {t("accounts.form.alertAtHint")}
-              </FieldDescription>
-            )}
-          </Field>
-        </div>
-        <div className="grid gap-6 sm:grid-cols-2">
-          <Field data-invalid={Boolean(errors.rpmLimit)}>
-            <FieldLabel htmlFor="a-rpm">
-              {t("accounts.form.rpmLimit")}
-            </FieldLabel>
-            <Input
-              id="a-rpm"
-              inputMode="numeric"
-              className="tabular-nums"
-              aria-invalid={Boolean(errors.rpmLimit)}
-              {...register("rpmLimit")}
-            />
-            {errors.rpmLimit ? (
-              <FieldError>{err(errors.rpmLimit.message)}</FieldError>
-            ) : (
-              <FieldDescription>
-                {t("accounts.form.rpmLimitHint")}
-              </FieldDescription>
-            )}
-          </Field>
-          <Field data-invalid={Boolean(errors.tpmLimit)}>
-            <FieldLabel htmlFor="a-tpm">
-              {t("accounts.form.tpmLimit")}
-            </FieldLabel>
-            <Input
-              id="a-tpm"
-              inputMode="numeric"
-              className="tabular-nums"
-              aria-invalid={Boolean(errors.tpmLimit)}
-              {...register("tpmLimit")}
-            />
-            {errors.tpmLimit ? (
-              <FieldError>{err(errors.tpmLimit.message)}</FieldError>
-            ) : (
-              <FieldDescription>
-                {t("accounts.form.tpmLimitHint")}
-              </FieldDescription>
-            )}
-          </Field>
-        </div>
+      </div>
+      {unlimited && (
+        <Alert>
+          <TriangleAlert />
+          <AlertDescription>
+            {t("accounts.form.postpaidUnlimited")}
+          </AlertDescription>
+        </Alert>
+      )}
+      <Field>
+        <FieldLabel htmlFor="a-groups">
+          {t("accounts.form.sectionGroups")}
+        </FieldLabel>
         <Controller
           control={control}
-          name="enabled"
+          name="groups"
           render={({ field }) => (
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="a-enabled">
-                  {t("accounts.form.enabled")}
-                </FieldLabel>
-                <FieldDescription>
-                  {t("accounts.form.enabledHint")}
-                </FieldDescription>
-              </FieldContent>
-              <Switch
-                id="a-enabled"
-                checked={field.value}
-                onCheckedChange={field.onChange}
-              />
-            </Field>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  id="a-groups"
+                  type="button"
+                  variant="outline"
+                  className="w-full min-w-0 justify-between font-normal"
+                  disabled={!canWrite || !allGroups.length}
+                >
+                  <span className="truncate">
+                    {groups.isPending
+                      ? t("common.loading")
+                      : available
+                          .map((g) => g.name)
+                          .join(t("common.listSep")) ||
+                        t("accounts.form.groups")}
+                  </span>
+                  <ChevronsUpDown className="text-muted-foreground" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] gap-0 overflow-y-auto p-0"
+              >
+                <Command>
+                  <CommandInput placeholder={t("common.search")} />
+                  <CommandList className="max-h-52">
+                    <CommandEmpty>{t("common.noData")}</CommandEmpty>
+                    {allGroups.map((g) => {
+                      const id = String(g.id)
+                      const included = field.value.includes(id)
+                      const isPublic = g.visibility === "public"
+                      return (
+                        <CommandItem
+                          key={id}
+                          value={id}
+                          keywords={[g.name]}
+                          disabled={isPublic}
+                          className="data-[checked=true]:[&>svg]:opacity-100"
+                          data-checked={isPublic || included}
+                          onSelect={() =>
+                            field.onChange(
+                              included
+                                ? field.value.filter((v) => v !== id)
+                                : [...field.value, id]
+                            )
+                          }
+                        >
+                          <span className="truncate">{g.name}</span>
+                          {isPublic && (
+                            <span className="text-xs">
+                              {t("accounts.form.publicAccess")}
+                            </span>
+                          )}
+                        </CommandItem>
+                      )
+                    })}
+                  </CommandList>
+                </Command>
+                {available.length > 0 && (
+                  <div className="flex max-h-24 flex-wrap gap-1 overflow-auto border-t p-2">
+                    {available.map((g) => (
+                      <GroupModelsTag key={g.id} id={g.id} name={g.name} />
+                    ))}
+                  </div>
+                )}
+              </PopoverContent>
+            </Popover>
           )}
         />
-      </FormSection>
-
-      <FormSection
-        id="section-groups"
-        title={t("accounts.form.sectionGroups")}
-        description={t("accounts.form.sectionGroupsHint")}
-      >
-        <Field>
-          <FieldLabel>{t("accounts.form.groups")}</FieldLabel>
-          {groups.data && groups.data.some((g) => g.visibility !== "public") ? (
+        {groups.error ? (
+          <FieldError>{errorText(t, groups.error)}</FieldError>
+        ) : (
+          groups.data &&
+          !available.length && (
+            <FieldDescription>{t("accounts.form.groupsNone")}</FieldDescription>
+          )
+        )}
+      </Field>
+      <div className="divide-y border-t">
+        <Options
+          title={t("accounts.form.limits")}
+          summary={limits || t("accounts.unlimited")}
+          open={limitsOpen}
+          onOpenChange={setLimitsOpen}
+        >
+          <Field>
+            <FieldLabel>{t("accounts.form.period")}</FieldLabel>
             <Controller
               control={control}
-              name="groups"
+              name="period"
               render={({ field }) => (
                 <ToggleGroup
-                  type="multiple"
+                  type="single"
                   variant="outline"
                   size="sm"
-                  spacing={2}
-                  className="flex-wrap justify-start"
+                  spacing={1.5}
+                  className="justify-start"
                   value={field.value}
-                  onValueChange={field.onChange}
-                  disabled={!canWrite}
+                  onValueChange={(v) => v && field.onChange(v)}
                 >
-                  {groups.data
-                    .filter((g) => g.visibility !== "public")
-                    .map((g) => (
-                      <ToggleGroupItem
-                        key={g.id}
-                        value={String(g.id)}
-                        className="h-auto border-dashed p-0.5 opacity-60 data-[state=on]:border-solid data-[state=on]:border-transparent data-[state=on]:bg-transparent data-[state=on]:opacity-100"
-                      >
-                        <GroupModelsTag id={g.id} name={g.name} />
-                      </ToggleGroupItem>
-                    ))}
+                  <ToggleGroupItem value="none">
+                    {t("accounts.form.periodNone")}
+                  </ToggleGroupItem>
+                  {PERIODS.map((p) => (
+                    <ToggleGroupItem key={p} value={p}>
+                      {t(`accounts.periodName.${p}`)}
+                    </ToggleGroupItem>
+                  ))}
                 </ToggleGroup>
               )}
             />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {t("apiKeys.form.noGroupsYet")}
-            </p>
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(period !== "none" || errors.periodQuota) && (
+              <Field data-invalid={Boolean(errors.periodQuota)}>
+                <FieldLabel htmlFor="a-pq">
+                  {t("accounts.form.periodQuota")}
+                </FieldLabel>
+                <Input
+                  id="a-pq"
+                  inputMode="decimal"
+                  className="tabular-nums"
+                  aria-invalid={Boolean(errors.periodQuota)}
+                  {...register("periodQuota")}
+                />
+                {errors.periodQuota ? (
+                  <FieldError>{err(errors.periodQuota.message)}</FieldError>
+                ) : (
+                  <FieldDescription>
+                    {t("accounts.form.periodQuotaHint")}
+                  </FieldDescription>
+                )}
+              </Field>
+            )}
+            {(period !== "none" || errors.alertAt) && (
+              <Field data-invalid={Boolean(errors.alertAt)}>
+                <FieldLabel htmlFor="a-alert">
+                  {t("accounts.form.alertAt")}
+                </FieldLabel>
+                <div className="relative sm:max-w-32">
+                  <Input
+                    id="a-alert"
+                    inputMode="numeric"
+                    className="pr-7 tabular-nums"
+                    aria-invalid={Boolean(errors.alertAt)}
+                    {...register("alertAt")}
+                  />
+                  <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-muted-foreground">
+                    %
+                  </span>
+                </div>
+                {errors.alertAt ? (
+                  <FieldError>{err(errors.alertAt.message)}</FieldError>
+                ) : (
+                  <FieldDescription>
+                    {t("accounts.form.alertAtHint")}
+                  </FieldDescription>
+                )}
+              </Field>
+            )}
+            <Field data-invalid={Boolean(errors.quota)}>
+              <FieldLabel htmlFor="a-quota">
+                {t("accounts.form.totalQuota")}
+              </FieldLabel>
+              <Input
+                id="a-quota"
+                inputMode="decimal"
+                className="tabular-nums"
+                aria-invalid={Boolean(errors.quota)}
+                {...register("quota")}
+              />
+              {errors.quota ? (
+                <FieldError>{err(errors.quota.message)}</FieldError>
+              ) : (
+                <FieldDescription>
+                  {t("accounts.form.totalQuotaHint")}
+                </FieldDescription>
+              )}
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field data-invalid={Boolean(errors.rpmLimit)}>
+              <FieldLabel htmlFor="a-rpm">
+                {t("accounts.form.rpmLimit")}
+              </FieldLabel>
+              <Input
+                id="a-rpm"
+                inputMode="numeric"
+                className="tabular-nums"
+                aria-invalid={Boolean(errors.rpmLimit)}
+                {...register("rpmLimit")}
+              />
+              {errors.rpmLimit ? (
+                <FieldError>{err(errors.rpmLimit.message)}</FieldError>
+              ) : (
+                <FieldDescription>
+                  {t("accounts.form.rpmLimitHint")}
+                </FieldDescription>
+              )}
+            </Field>
+            <Field data-invalid={Boolean(errors.tpmLimit)}>
+              <FieldLabel htmlFor="a-tpm">
+                {t("accounts.form.tpmLimit")}
+              </FieldLabel>
+              <Input
+                id="a-tpm"
+                inputMode="numeric"
+                className="tabular-nums"
+                aria-invalid={Boolean(errors.tpmLimit)}
+                {...register("tpmLimit")}
+              />
+              {errors.tpmLimit ? (
+                <FieldError>{err(errors.tpmLimit.message)}</FieldError>
+              ) : (
+                <FieldDescription>
+                  {t("accounts.form.tpmLimitHint")}
+                </FieldDescription>
+              )}
+            </Field>
+          </div>
+        </Options>
+        <Options
+          title={t("accounts.form.more")}
+          summary={more}
+          open={moreOpen}
+          onOpenChange={setMoreOpen}
+        >
+          <Controller
+            control={control}
+            name="enabled"
+            render={({ field }) => (
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="a-enabled">
+                    {t("accounts.form.enabled")}
+                  </FieldLabel>
+                  <FieldDescription>
+                    {t("accounts.form.enabledHint")}
+                  </FieldDescription>
+                </FieldContent>
+                <Switch
+                  id="a-enabled"
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                />
+              </Field>
+            )}
+          />
+          {kind === "team" && (
+            <Field
+              data-invalid={Boolean(errors.memberLimit)}
+              className="sm:max-w-56"
+            >
+              <FieldLabel htmlFor="a-members">
+                {t("accounts.form.memberLimit")}
+              </FieldLabel>
+              <Input
+                id="a-members"
+                inputMode="numeric"
+                className="tabular-nums"
+                aria-invalid={Boolean(errors.memberLimit)}
+                {...register("memberLimit")}
+              />
+              {errors.memberLimit ? (
+                <FieldError>{err(errors.memberLimit.message)}</FieldError>
+              ) : (
+                <FieldDescription>
+                  {t("accounts.form.memberLimitNew")}
+                </FieldDescription>
+              )}
+            </Field>
           )}
-          <FieldDescription>
-            {picked.length === 0 && publicGroups.length === 0
-              ? t("accounts.form.groupsNone")
-              : t("accounts.form.groupsHint")}
-          </FieldDescription>
-          {publicGroups.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-              {t("accounts.form.publicGroups")}
-              {publicGroups.map((g) => (
-                <GroupModelsTag key={g.id} id={g.id} name={g.name} />
-              ))}
-            </div>
-          )}
-        </Field>
-      </FormSection>
+          <Field>
+            <FieldLabel htmlFor="a-remark">
+              {t("accounts.form.remark")}
+            </FieldLabel>
+            <Textarea
+              id="a-remark"
+              rows={2}
+              placeholder={t("accounts.form.remarkPlaceholder")}
+              {...register("remark")}
+            />
+          </Field>
+          <Field>
+            <FieldLabel>{t("tags.title")}</FieldLabel>
+            <Controller
+              control={control}
+              name="tags"
+              render={({ field }) => (
+                <TagEditor
+                  value={field.value}
+                  onChange={field.onChange}
+                  suggestions={tagKeys.data}
+                  disabled={!canWrite}
+                />
+              )}
+            />
+            <FieldDescription>{t("tags.accountHint")}</FieldDescription>
+          </Field>
+        </Options>
+      </div>
     </>
   )
   const actions = canWrite && (
@@ -569,7 +635,27 @@ export function CreateAccountDialog({
       </Button>
     </div>
   )
-  const submit = form.handleSubmit((v) => save.mutate(v))
+  const submit = form.handleSubmit(
+    (v) => save.mutate(v),
+    (invalid, event) => {
+      if (
+        invalid.periodQuota ||
+        invalid.quota ||
+        invalid.alertAt ||
+        invalid.rpmLimit ||
+        invalid.tpmLimit
+      )
+        setLimitsOpen(true)
+      if (invalid.memberLimit || invalid.tags) setMoreOpen(true)
+      const target = event?.target
+      if (target instanceof HTMLFormElement)
+        requestAnimationFrame(() =>
+          target
+            ?.querySelector<HTMLElement>('input[aria-invalid="true"]')
+            ?.focus()
+        )
+    }
+  )
   return (
     <Dialog
       open
@@ -578,17 +664,17 @@ export function CreateAccountDialog({
       }}
     >
       <DialogContent
-        className="max-h-[90svh] gap-0 overflow-hidden p-0 sm:max-w-3xl"
+        className="max-h-[85svh] gap-0 overflow-hidden p-0 sm:max-w-[560px]"
         showCloseButton={!save.isPending}
       >
         <form
           noValidate
           onSubmit={submit}
-          className="flex max-h-[90svh] min-w-0 flex-col"
+          className="flex max-h-[85svh] min-w-0 flex-col"
         >
           <DialogHeader className="shrink-0 border-b p-4 pr-12 sm:px-6">
             <DialogTitle>{createTitle}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="sr-only">
               {t(
                 team
                   ? "accounts.form.descriptionTeam"
@@ -596,7 +682,7 @@ export function CreateAccountDialog({
               )}
             </DialogDescription>
           </DialogHeader>
-          <div className="min-h-0 overflow-y-auto px-4 py-3 sm:px-6 [&>section]:py-5 [&>section:first-child]:pt-1 [&>section:last-child]:pb-2">
+          <div className="min-h-0 space-y-4 overflow-y-auto px-4 pt-4 pb-1 sm:px-6">
             {fields}
           </div>
           {actions}
@@ -604,5 +690,37 @@ export function CreateAccountDialog({
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function Options({
+  title,
+  summary,
+  open,
+  onOpenChange,
+  children,
+}: {
+  title: string
+  summary: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
+}) {
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange}>
+      <CollapsibleTrigger
+        type="button"
+        className="group flex w-full items-center gap-2 rounded-sm py-3 text-sm font-medium hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform group-data-[state=open]:rotate-0" />
+        <span className="shrink-0">{title}</span>
+        <span className="ml-auto truncate text-xs font-normal text-muted-foreground">
+          {summary}
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-4 pb-4">
+        {children}
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
