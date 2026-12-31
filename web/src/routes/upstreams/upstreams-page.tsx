@@ -14,7 +14,7 @@ import { Pager, usePages } from "@/components/pager"
 import { QueryError } from "@/components/query-error"
 import { Button } from "@/components/ui/button"
 import {
-  Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -22,7 +22,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -364,14 +363,8 @@ export function UpstreamsPage({
 
       {upstreams.error ? (
         <QueryError error={upstreams.error} retry={upstreams.refetch} />
-      ) : upstreams.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-14 w-full" />
-          ))}
-        </div>
-      ) : all.length === 0 ? (
-        <Empty className="border">
+      ) : upstreams.isPending || all.length === 0 ? (
+        <ListState loading={upstreams.isPending} className="py-5">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Waypoints />
@@ -382,7 +375,7 @@ export function UpstreamsPage({
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>{canWrite && create}</EmptyContent>
-        </Empty>
+        </ListState>
       ) : (
         <div className="flex flex-col gap-3">
           <FilterRoot
@@ -419,7 +412,7 @@ export function UpstreamsPage({
                 </>
               )}
             </div>
-            <FilterPanel sections={sections} />
+            <FilterPanel sections={sections} pending={groups.isPending} />
           </FilterRoot>
 
           {shown.length > 0 && scope !== null && (
@@ -431,7 +424,7 @@ export function UpstreamsPage({
             </p>
           )}
 
-          <div className="rounded-md border bg-card">
+          <div className="overflow-clip rounded-panel border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>

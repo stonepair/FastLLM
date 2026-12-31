@@ -25,7 +25,7 @@ import { QueryError } from "@/components/query-error"
 import { Button } from "@/components/ui/button"
 
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
@@ -66,7 +66,7 @@ export function MeSettings() {
   const [search, setSearch] = useState("")
   if (me.error) return <QueryError error={me.error} retry={me.refetch} />
   const person = me.data?.member
-  if (!me.data || !person) return <Skeleton className="h-64 w-full" />
+  if (!me.data || !person) return <LoadingBlock className="h-64 w-full" />
   const role = isPlatform(me.data)
     ? t(
         `members.role.${me.data.platform_role as "owner" | "operator" | "viewer"}`

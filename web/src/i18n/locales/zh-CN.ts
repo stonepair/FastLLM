@@ -1836,6 +1836,7 @@ const zhCN = {
   },
   filter: {
     title: "筛选",
+    empty: "暂无可用的筛选项",
     more: "还有 {{count}} 项",
     less: "收起",
     noMatch: "没有找到",

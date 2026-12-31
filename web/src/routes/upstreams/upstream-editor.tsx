@@ -723,105 +723,107 @@ function UpstreamForm({
         </Field>
       </FormSection>
 
-      <FormSection
-        id="section-models"
-        title={t("upstreams.form.sectionModels")}
-        description={t("upstreams.form.sectionModelsHint")}
-        aside={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!canFetch || fetchModels.isPending}
-              title={canFetch ? undefined : t("upstreams.form.fetchNeedsKey")}
-              onClick={() => fetchModels.mutate()}
-            >
-              {fetchModels.isPending ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <Download data-icon="inline-start" />
+      {hasKey && (
+        <FormSection
+          id="section-models"
+          title={t("upstreams.form.sectionModels")}
+          description={t("upstreams.form.sectionModelsHint")}
+          aside={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canFetch || fetchModels.isPending}
+                title={canFetch ? undefined : t("upstreams.form.fetchNeedsKey")}
+                onClick={() => fetchModels.mutate()}
+              >
+                {fetchModels.isPending ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <Download data-icon="inline-start" />
+                )}
+                {t("upstreams.form.fetchModels")}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={models.length === 0}
+                onClick={() => setValue("models", [], { shouldDirty: true })}
+              >
+                {t("upstreams.form.clearModels")}
+              </Button>
+            </>
+          }
+        >
+          <Field data-invalid={Boolean(errors.models)}>
+            <FieldLabel htmlFor="ch-models">
+              {t("upstreams.form.models")}
+            </FieldLabel>
+            <Controller
+              control={control}
+              name="models"
+              render={({ field }) => (
+                <ModelInput
+                  id="ch-models"
+                  value={field.value as UpstreamModel[]}
+                  onChange={field.onChange}
+                  invalid={Boolean(errors.models)}
+                />
               )}
-              {t("upstreams.form.fetchModels")}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={models.length === 0}
-              onClick={() => setValue("models", [], { shouldDirty: true })}
-            >
-              {t("upstreams.form.clearModels")}
-            </Button>
-          </>
-        }
-      >
-        <Field data-invalid={Boolean(errors.models)}>
-          <FieldLabel htmlFor="ch-models">
-            {t("upstreams.form.models")}
-          </FieldLabel>
-          <Controller
-            control={control}
-            name="models"
-            render={({ field }) => (
-              <ModelInput
-                id="ch-models"
-                value={field.value as UpstreamModel[]}
-                onChange={field.onChange}
-                invalid={Boolean(errors.models)}
-              />
+            />
+            {errors.models ? (
+              <FieldError>{err(errors.models.message)}</FieldError>
+            ) : (
+              <FieldDescription>
+                {t("upstreams.form.modelsHint")}
+              </FieldDescription>
             )}
-          />
-          {errors.models ? (
-            <FieldError>{err(errors.models.message)}</FieldError>
-          ) : (
-            <FieldDescription>
-              {t("upstreams.form.modelsHint")}
-            </FieldDescription>
-          )}
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="ch-test-model">
-            {t("upstreams.form.testModel")}
-          </FieldLabel>
-          <Controller
-            control={control}
-            name="test_model"
-            render={({ field }) => {
-              const names = (models as UpstreamModel[]).map((m) => m.model)
-              // A test model since removed from the list falls back to
-              // the first.
-              const value = names.includes(field.value) ? field.value : FIRST
-              return (
-                <Select
-                  value={value}
-                  onValueChange={(v) => field.onChange(v === FIRST ? "" : v)}
-                  disabled={names.length === 0}
-                >
-                  <SelectTrigger id="ch-test-model" className="w-full sm:w-80">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value={FIRST}>
-                        {t("upstreams.form.testModelFirst")}
-                      </SelectItem>
-                      {names.map((n) => (
-                        <SelectItem key={n} value={n} className="font-mono">
-                          {n}
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="ch-test-model">
+              {t("upstreams.form.testModel")}
+            </FieldLabel>
+            <Controller
+              control={control}
+              name="test_model"
+              render={({ field }) => {
+                const names = (models as UpstreamModel[]).map((m) => m.model)
+                // A test model since removed from the list falls back to
+                // the first.
+                const value = names.includes(field.value) ? field.value : FIRST
+                return (
+                  <Select
+                    value={value}
+                    onValueChange={(v) => field.onChange(v === FIRST ? "" : v)}
+                    disabled={names.length === 0}
+                  >
+                    <SelectTrigger id="ch-test-model" className="w-full sm:w-80">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value={FIRST}>
+                          {t("upstreams.form.testModelFirst")}
                         </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              )
-            }}
-          />
-          <FieldDescription>
-            {t("upstreams.form.testModelHint")}
-          </FieldDescription>
-        </Field>
-      </FormSection>
+                        {names.map((n) => (
+                          <SelectItem key={n} value={n} className="font-mono">
+                            {n}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                )
+              }}
+            />
+            <FieldDescription>
+              {t("upstreams.form.testModelHint")}
+            </FieldDescription>
+          </Field>
+        </FormSection>
+      )}
 
       <FormSection
         id="section-routing"

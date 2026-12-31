@@ -1,5 +1,10 @@
 import { useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { Download } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
@@ -15,6 +20,7 @@ import {
 import { refreshPaymentOrder, refundWalletOrder } from "@/api/wallet"
 import type { PaymentOperationsDetail } from "@/api/types"
 import { useCanWrite } from "@/app/can"
+import { QueryResults } from "@/components/query-results"
 import { PageHeader } from "@/components/page-header"
 import { QueryError } from "@/components/query-error"
 import { Button } from "@/components/ui/button"
@@ -34,7 +40,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import {
   Table,
   TableBody,
@@ -71,7 +77,10 @@ function PaymentOperations() {
   const [draft, setDraft] = useState(EMPTY)
   const [filters, setFilters] = useState(EMPTY)
   const [selected, setSelected] = useState("")
-  const orders = useQuery(paymentOperationsQuery(filters))
+  const orders = useQuery({
+    ...paymentOperationsQuery(filters),
+    placeholderData: keepPreviousData,
+  })
   const [fromDay, setFrom] = useState(() =>
     isoDay(Date.now() - 29 * 86_400_000)
   )
@@ -79,7 +88,10 @@ function PaymentOperations() {
   const from = dayStart(fromDay)
   const to = dayStart(toDay) + 86_400
   const validRange = Number.isFinite(from) && Number.isFinite(to) && from < to
-  const cash = useQuery(paymentCashQuery(from, to))
+  const cash = useQuery({
+    ...paymentCashQuery(from, to),
+    placeholderData: keepPreviousData,
+  })
   const applyIssue = (issue: string) => {
     const next = filters.issue === issue ? "" : issue
     setDraft({ ...EMPTY, issue: next })
@@ -101,29 +113,35 @@ function PaymentOperations() {
         className="flex flex-col gap-3"
         aria-label={t("paymentOps.orders")}
       >
-        {orders.data && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant={
-                filters.issue === "paid_uncredited" ? "default" : "outline"
-              }
-              aria-pressed={filters.issue === "paid_uncredited"}
-              onClick={() => applyIssue("paid_uncredited")}
-            >
-              {t("paymentOps.paidUncredited", {
-                count: orders.data.paid_uncredited,
-              })}
-            </Button>
-            <Button
-              variant={filters.issue === "stale_refund" ? "default" : "outline"}
-              aria-pressed={filters.issue === "stale_refund"}
-              onClick={() => applyIssue("stale_refund")}
-            >
-              {t("paymentOps.staleRefunds", {
-                count: orders.data.stale_refunds,
-              })}
-            </Button>
-          </div>
+        {orders.isPending ? (
+          <LoadingBlock className="h-8 w-64 max-w-full" />
+        ) : (
+          orders.data && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant={
+                  filters.issue === "paid_uncredited" ? "default" : "outline"
+                }
+                aria-pressed={filters.issue === "paid_uncredited"}
+                onClick={() => applyIssue("paid_uncredited")}
+              >
+                {t("paymentOps.paidUncredited", {
+                  count: orders.data.paid_uncredited,
+                })}
+              </Button>
+              <Button
+                variant={
+                  filters.issue === "stale_refund" ? "default" : "outline"
+                }
+                aria-pressed={filters.issue === "stale_refund"}
+                onClick={() => applyIssue("stale_refund")}
+              >
+                {t("paymentOps.staleRefunds", {
+                  count: orders.data.stale_refunds,
+                })}
+              </Button>
+            </div>
+          )
         )}
         <form
           className="flex flex-wrap items-end gap-3"
@@ -208,11 +226,12 @@ function PaymentOperations() {
         </form>
         {orders.error ? (
           <QueryError error={orders.error} retry={orders.refetch} />
-        ) : orders.isPending ? (
-          <Skeleton className="h-32 w-full" />
         ) : (
-          <>
-            <div className="overflow-x-auto rounded-md border">
+          <QueryResults
+            pending={orders.isPlaceholderData}
+            className="flex flex-col gap-3"
+          >
+            <div className="overflow-x-auto rounded-panel border">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -226,7 +245,7 @@ function PaymentOperations() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {orders.data.orders.map((row) => (
+                  {orders.data?.orders.map((row) => (
                     <TableRow key={row.id}>
                       <TableCell>
                         <button
@@ -253,13 +272,17 @@ function PaymentOperations() {
                       <TableCell>{dateTime(row.created_at * 1000)}</TableCell>
                     </TableRow>
                   ))}
-                  {orders.data.orders.length === 0 && (
+                  {(orders.isPending || orders.data.orders.length === 0) && (
                     <TableRow>
                       <TableCell
                         colSpan={7}
                         className="py-8 text-center text-muted-foreground"
                       >
-                        {t("paymentOps.noOrders")}
+                        {t(
+                          orders.isPending
+                            ? "common.loading"
+                            : "paymentOps.noOrders"
+                        )}
                       </TableCell>
                     </TableRow>
                   )}
@@ -283,7 +306,7 @@ function PaymentOperations() {
               <Button
                 size="sm"
                 variant="outline"
-                disabled={!orders.data.has_more}
+                disabled={!orders.data?.has_more}
                 onClick={() =>
                   setFilters({ ...filters, offset: filters.offset + PAGE })
                 }
@@ -291,7 +314,7 @@ function PaymentOperations() {
                 {t("pager.next")}
               </Button>
             </div>
-          </>
+          </QueryResults>
         )}
       </section>
       <section className="flex flex-col gap-3">
@@ -330,10 +353,11 @@ function PaymentOperations() {
           </p>
         ) : cash.error ? (
           <QueryError error={cash.error} retry={cash.refetch} />
-        ) : cash.isPending ? (
-          <Skeleton className="h-24 w-full" />
         ) : (
-          <div className="overflow-x-auto rounded-md border">
+          <QueryResults
+            pending={cash.isPlaceholderData}
+            className="overflow-x-auto rounded-panel border"
+          >
             <Table>
               <TableHeader>
                 <TableRow>
@@ -345,7 +369,7 @@ function PaymentOperations() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {cash.data.map((row) => (
+                {cash.data?.map((row) => (
                   <TableRow key={row.currency} className="tabular-nums">
                     <TableCell>{row.currency.toUpperCase()}</TableCell>
                     <TableCell>
@@ -366,19 +390,21 @@ function PaymentOperations() {
                     <TableCell>{row.pending_refunds}</TableCell>
                   </TableRow>
                 ))}
-                {cash.data.length === 0 && (
+                {(cash.isPending || cash.data.length === 0) && (
                   <TableRow>
                     <TableCell
                       colSpan={5}
                       className="py-8 text-center text-muted-foreground"
                     >
-                      {t("paymentOps.noCash")}
+                      {t(
+                        cash.isPending ? "common.loading" : "paymentOps.noCash"
+                      )}
                     </TableCell>
                   </TableRow>
                 )}
               </TableBody>
             </Table>
-          </div>
+          </QueryResults>
         )}
       </section>
       <OrderDetail
@@ -437,7 +463,7 @@ function OrderDetail({
         {detail.error ? (
           <QueryError error={detail.error} retry={detail.refetch} />
         ) : detail.isPending ? (
-          <Skeleton className="h-36 w-full" />
+          <LoadingBlock className="h-36 w-full" />
         ) : (
           <OrderActions
             key={id}

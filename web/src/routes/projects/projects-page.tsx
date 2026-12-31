@@ -35,7 +35,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import {
-  Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -58,7 +58,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { errorText } from "@/i18n/errors"
@@ -126,14 +125,8 @@ export function ProjectsPage({
       )}
       {projects.error ? (
         <QueryError error={projects.error} retry={projects.refetch} />
-      ) : !projects.data ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-40" />
-          ))}
-        </div>
-      ) : all.length === 0 ? (
-        <Empty className="border">
+      ) : !projects.data || all.length === 0 ? (
+        <ListState loading={!projects.data}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <FolderKanban />
@@ -150,7 +143,7 @@ export function ProjectsPage({
             )}
           </EmptyHeader>
           <EmptyContent>{create}</EmptyContent>
-        </Empty>
+        </ListState>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -169,7 +162,7 @@ export function ProjectsPage({
             {org && create}
           </div>
           {shown.length === 0 ? (
-            <div className="flex h-24 items-center justify-center rounded-md border bg-card text-sm text-muted-foreground">
+            <div className="flex h-24 items-center justify-center rounded-panel border bg-card text-sm text-muted-foreground">
               {t("projects.noMatch")}
             </div>
           ) : (
@@ -247,7 +240,7 @@ function ProjectCard({
           onOpen()
         }
       }}
-      className="flex min-h-40 cursor-pointer flex-col gap-3 rounded-lg border bg-card p-4 transition-colors outline-none hover:border-foreground/20 hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="flex min-h-40 cursor-pointer flex-col gap-3 rounded-panel border bg-card p-4 transition-colors outline-none hover:border-foreground/20 hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <div className="flex items-start gap-3">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-background">

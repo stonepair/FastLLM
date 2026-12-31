@@ -58,7 +58,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -73,7 +73,6 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
@@ -120,10 +119,8 @@ export function MembersPage() {
       />
       {members.error ? (
         <QueryError error={members.error} retry={members.refetch} />
-      ) : members.isPending ? (
-        <Skeleton className="h-40 w-full" />
-      ) : all.length === 0 ? (
-        <Empty className="border">
+      ) : members.isPending || all.length === 0 ? (
+        <ListState loading={members.isPending}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <UserRound />
@@ -132,7 +129,7 @@ export function MembersPage() {
             <EmptyDescription>{t("members.emptyDescription")}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>{create}</EmptyContent>
-        </Empty>
+        </ListState>
       ) : (
         <div className="flex flex-col gap-3">
           {!canManage && (
@@ -140,7 +137,7 @@ export function MembersPage() {
               {t("members.readOnly")}
             </p>
           )}
-          <div className="rounded-md border bg-card">
+          <div className="overflow-clip rounded-panel border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -619,12 +616,14 @@ function LoginList({
           (l.display_name ?? "").toLowerCase().includes(f)
       )
     : logins
-  if (loading) return <Skeleton className="h-24 w-full" />
-  if (logins.length === 0)
+  if (loading || logins.length === 0)
     return (
-      <p className="rounded-md border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
+      <ListState
+        loading={loading}
+        className="min-h-24 text-sm text-muted-foreground"
+      >
         {t("members.form.noCandidates")}
-      </p>
+      </ListState>
     )
   return (
     <div className="flex flex-col gap-2">

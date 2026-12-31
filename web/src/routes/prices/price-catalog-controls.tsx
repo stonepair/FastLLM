@@ -180,7 +180,7 @@ export function PriceCatalogControls({
                     </p>
                   )}
                   {rows.length > 0 && (
-                    <ul className="divide-y rounded-md border">
+                    <ul className="divide-y rounded-panel border">
                       {rows.map((row) => {
                         const price = row.after ?? row.before
                         const vendor =

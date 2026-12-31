@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 import {
   Rectangle,
@@ -36,9 +36,10 @@ import { UsageDateFilter, UsageFilter } from "./usage-filters"
 import { QueryError } from "./query-error"
 import { Button } from "./ui/button"
 import { Spinner } from "./ui/spinner"
-import { Skeleton } from "./ui/skeleton"
+import { LoadingBlock } from "./ui/empty"
+import { QueryResults } from "./query-results"
 import { ChartContainer, ChartTooltip } from "./ui/chart"
-const panel = "min-w-0 rounded-[16px] bg-muted/80 p-4 @2xl:p-5"
+const panel = "min-w-0 rounded-summary bg-muted/80 p-4 @2xl:p-5"
 const colors = [
   "#fb893b",
   "#f8bc50",
@@ -206,7 +207,9 @@ function UsageSummary({
   metric,
   onChange,
   comparison,
+  loading,
 }: {
+  loading: boolean
   series: ReturnType<typeof usageSeries>
   metric: SummaryMetric
   onChange: (metric: SummaryMetric) => void
@@ -251,14 +254,16 @@ function UsageSummary({
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums">
             <span className="text-2xl font-semibold tracking-tight">
-              {total.toLocaleString(i18n.language)}
+              {loading ? "—" : total.toLocaleString(i18n.language)}
             </span>
             {comparison}
           </div>
-          {total > 0 ? (
+          {loading ? (
+            <LoadingBlock className="mt-5 h-56 @2xl:h-64" />
+          ) : total > 0 ? (
             <Plot data={data} kind="summary" lines={lines} />
           ) : (
-            <p className="py-20 text-center text-sm text-muted-foreground">
+            <p className="mt-5 flex h-56 items-center justify-center text-center text-sm text-muted-foreground @2xl:h-64">
               {t("dashboard.noMetric")}
             </p>
           )}
@@ -311,10 +316,10 @@ function UsageSummary({
 }
 
 export function DashboardUsage({
-  today,
+  today: gatewayDay,
   keys,
 }: {
-  today: string
+  today?: string
   keys: ApiKey[]
 }) {
   const { t, i18n } = useTranslation()
@@ -325,6 +330,8 @@ export function DashboardUsage({
   const [by, setBy] = useState<"model" | "key">("model")
   const [selection, setSelection] = useState<{ scope: string; model: string }>()
   const projects = useQuery(projectsQuery("platform"))
+  // Render the date controls immediately, but only query the gateway's day.
+  const today = gatewayDay ?? new Date().toISOString().slice(0, 10)
   const { from, to } = usageWindow(today, period)
   const [metric, setMetric] = useState<SummaryMetric>("requests")
   const filters = {
@@ -333,30 +340,51 @@ export function DashboardUsage({
   }
   // Only the spend chart and CSV depend on the key breakdown.
   const windowFilters = { from, to, ...filters }
-  const query = useQuery(usageBucketsQuery({ ...windowFilters, by: "model" }))
+  const query = useQuery({
+    ...usageBucketsQuery({ ...windowFilters, by: "model" }),
+    enabled: !!gatewayDay,
+    placeholderData: keepPreviousData,
+  })
   const keyQuery = useQuery({
     ...usageBucketsQuery({ ...windowFilters, by: "key" }),
-    enabled: by === "key",
+    enabled: !!gatewayDay && by === "key",
+    placeholderData: by === "key" ? keepPreviousData : undefined,
   })
-  const exportRows = by === "key" ? keyQuery.data : query.data
+  const exportRows =
+    !gatewayDay ||
+    query.isPlaceholderData ||
+    (by === "key" && keyQuery.isPlaceholderData)
+      ? undefined
+      : by === "key"
+        ? keyQuery.data?.rows
+        : query.data?.rows
   const previous = previousWindow(from, to)
   const prior = useQuery({
     ...usageBucketsQuery({ ...previous, by: "model", ...filters }),
-    select: usageTotals,
+    enabled: !!gatewayDay,
+    select: (data) => usageTotals(data.rows),
   })
-  const labels = useMemo(() => usageLabels(from, to), [from, to])
+  const shownFrom = query.data?.from ?? from
+  const shownTo = query.data?.to ?? to
+  const labels = useMemo(
+    () => usageLabels(shownFrom, shownTo),
+    [shownFrom, shownTo]
+  )
   const series = useMemo(
-    () => usageSeries(query.data ?? [], labels, "model"),
+    () => usageSeries(query.data?.rows ?? [], labels, "model"),
     [query.data, labels]
   )
   const { total, models } = series
-  const keyRows = by === "key" ? keyQuery.data : undefined
+  const keyData = by === "key" ? keyQuery.data : undefined
   const keySpend = useMemo(
-    () => keyRows && spendSeries(keyRows, labels, "key"),
-    [keyRows, labels]
+    () =>
+      keyData &&
+      spendSeries(keyData.rows, usageLabels(keyData.from, keyData.to), "key"),
+    [keyData]
   )
   const { groups, costs, other } = keySpend ?? series
-  const loadingKeys = by === "key" && keyQuery.isPending
+  const loadingKeys =
+    by === "key" && (keyQuery.isPending || keyQuery.isPlaceholderData)
   const baseline = prior.data?.[metric]
   const change = baseline
     ? new Intl.NumberFormat(lang, {
@@ -401,7 +429,11 @@ export function DashboardUsage({
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   }
   return (
-    <div className="@container flex min-w-0 flex-col gap-5">
+    <div
+      className="@container flex min-w-0 flex-col gap-5"
+      inert={!gatewayDay}
+      aria-busy={query.isFetching || !gatewayDay}
+    >
       <div className="flex flex-wrap items-center gap-2.5 @max-xl:[&>*:first-child]:order-first">
         <UsageDateFilter today={today} value={period} onChange={setPeriod} />
         <UsageFilter
@@ -431,19 +463,18 @@ export function DashboardUsage({
             )
             .map((k) => ({ id: String(k.id), name: k.name, detail: k.hint }))}
         />
-        {(period !== 30 || project !== "all" || key !== "all") && (
-          <Button
-            variant="link"
-            className="px-1 text-foreground underline underline-offset-4"
-            onClick={() => {
-              setPeriod(30)
-              setProject("all")
-              setKey("all")
-            }}
-          >
-            {t("dashboard.reset")}
-          </Button>
-        )}
+        <Button
+          disabled={period === 30 && project === "all" && key === "all"}
+          variant="link"
+          className="px-1 text-foreground underline underline-offset-4 disabled:invisible"
+          onClick={() => {
+            setPeriod(30)
+            setProject("all")
+            setKey("all")
+          }}
+        >
+          {t("dashboard.reset")}
+        </Button>
         <Button
           className="ml-auto h-9 rounded-full bg-foreground px-4 text-background hover:bg-foreground/85 @max-xl:order-first"
           onClick={download}
@@ -458,10 +489,11 @@ export function DashboardUsage({
       )}
       {query.error ? (
         <QueryError error={query.error} retry={query.refetch} />
-      ) : query.isPending ? (
-        <Skeleton className="h-96" />
       ) : (
-        <>
+        <QueryResults
+          pending={query.isPlaceholderData}
+          className="flex min-w-0 flex-col gap-5"
+        >
           <div className="grid gap-3 @2xl:grid-cols-3">
             {[
               [t("dashboard.cost"), usd(total.cost, lang), "USD"],
@@ -471,7 +503,7 @@ export function DashboardUsage({
               <div className={panel} key={title}>
                 <div className="text-sm">{title}</div>
                 <div className="mt-3 text-2xl font-semibold tracking-tight wrap-anywhere tabular-nums @4xl:text-3xl">
-                  {value}{" "}
+                  {query.isPending ? "—" : value}{" "}
                   <span className="text-sm font-normal tracking-normal text-muted-foreground">
                     {unit}
                   </span>
@@ -484,7 +516,7 @@ export function DashboardUsage({
               <h2 className="text-sm font-medium">
                 {t("dashboard.cost")} (USD){" "}
                 <span className="ml-2 font-normal text-muted-foreground">
-                  {usd(total.cost, lang)}
+                  {query.isPending ? "—" : usd(total.cost, lang)}
                 </span>
               </h2>
               <div className="flex rounded-full bg-foreground/5 p-0.5">
@@ -500,7 +532,9 @@ export function DashboardUsage({
                 ))}
               </div>
             </div>
-            {by === "key" && keyQuery.error && !keySpend ? (
+            {query.isPending ? (
+              <LoadingBlock className="mt-5 h-56 @2xl:h-64" />
+            ) : by === "key" && keyQuery.error && !keySpend ? (
               <div className="mt-5 h-56 @2xl:h-64">
                 <QueryError error={keyQuery.error} retry={keyQuery.refetch} />
               </div>
@@ -514,18 +548,19 @@ export function DashboardUsage({
                 )}
               </div>
             ) : (
-              <p className="py-20 text-center text-sm text-muted-foreground">
+              <p className="mt-5 flex h-56 items-center justify-center text-center text-sm text-muted-foreground @2xl:h-64">
                 {t("overview.noUsage")}
               </p>
             )}
           </section>
           <UsageSummary
+            loading={query.isPending}
             series={series}
             metric={metric}
             onChange={setMetric}
             comparison={
-              prior.isPending ? (
-                <Skeleton className="h-4 w-28" />
+              prior.isPending || query.isPending || query.isPlaceholderData ? (
+                <span className="text-xs text-muted-foreground">—</span>
               ) : prior.error ? (
                 <button
                   className="text-xs text-muted-foreground underline"
@@ -603,7 +638,7 @@ export function DashboardUsage({
               </div>
             </section>
           )}
-        </>
+        </QueryResults>
       )}
     </div>
   )

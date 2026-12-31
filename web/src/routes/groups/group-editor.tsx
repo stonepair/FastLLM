@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { VendorIcon } from "@/components/vendor-icon"
@@ -114,13 +114,7 @@ export function GroupEditorPage({ fromSetup }: { fromSetup?: boolean }) {
   const upstreams = useQuery(upstreamsQuery)
   if (upstreams.error)
     return <QueryError error={upstreams.error} retry={upstreams.refetch} />
-  if (!upstreams.data)
-    return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    )
+  if (!upstreams.data) return <LoadingBlock className="min-h-64 w-full" />
   return <GroupForm upstreams={upstreams.data} fromSetup={fromSetup} />
 }
 

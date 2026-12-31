@@ -107,7 +107,11 @@ export const usageBucketsQuery = (query: {
 }) =>
   queryOptions({
     queryKey: ["usage", "buckets", query],
-    queryFn: ({ signal }) =>
-      api<UsageBucketView[]>("/usage/buckets", { query, signal }),
+    // Retained rows must keep their original dates while another window loads.
+    queryFn: async ({ signal }) => ({
+      from: query.from,
+      to: query.to,
+      rows: await api<UsageBucketView[]>("/usage/buckets", { query, signal }),
+    }),
     staleTime: 30_000,
   })

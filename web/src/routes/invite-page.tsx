@@ -11,7 +11,7 @@ import { LanguageMenu } from "@/app/language-menu"
 import { ThemeMenu } from "@/app/theme-menu"
 import { AccountKindIcon } from "@/components/account-kind"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { Wordmark } from "@/components/wordmark"
 import { errorText } from "@/i18n/errors"
@@ -63,7 +63,7 @@ export function InvitePage({ code }: { code: string }) {
         <div className="flex w-full max-w-xs flex-col gap-8">
           <Wordmark className="h-9 self-start" />
           {preview.isPending || me.isPending ? (
-            <Skeleton className="h-48 w-full" />
+            <LoadingBlock className="h-48 w-full" />
           ) : preview.error ? (
             <div className="flex flex-col gap-3">
               <p className="text-sm text-destructive">

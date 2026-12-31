@@ -27,7 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import {
-  Empty,
+  ListState,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -41,7 +41,6 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { errorText } from "@/i18n/errors"
@@ -90,10 +89,8 @@ export function AccessTokensDialog({ onClose }: { onClose: () => void }) {
           />
         ) : (
           <div className="flex flex-col gap-4">
-            {tokens.isPending ? (
-              <Skeleton className="h-24 w-full" />
-            ) : (tokens.data ?? []).length === 0 ? (
-              <Empty className="border">
+            {tokens.isPending || (tokens.data ?? []).length === 0 ? (
+              <ListState loading={tokens.isPending}>
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <KeyRound />
@@ -103,9 +100,9 @@ export function AccessTokensDialog({ onClose }: { onClose: () => void }) {
                     {t("pat.emptyDescription")}
                   </EmptyDescription>
                 </EmptyHeader>
-              </Empty>
+              </ListState>
             ) : (
-              <ul className="divide-y rounded-md border bg-card">
+              <ul className="divide-y rounded-panel border bg-card">
                 {(tokens.data ?? []).map((tk) => {
                   const expired =
                     tk.expires_at !== null && tk.expires_at * 1000 <= now
@@ -300,7 +297,7 @@ function CreateForm({
         </Field>
         <Field data-invalid={Boolean(e.access)}>
           <FieldLabel>{t("pat.scopes")}</FieldLabel>
-          <div className="flex flex-col divide-y rounded-md border bg-card">
+          <div className="flex flex-col divide-y rounded-panel border bg-card">
             {areas.map((area) => (
               <div key={area} className="flex items-center gap-3 px-3 py-2">
                 <span className="flex min-w-0 flex-1 flex-col">

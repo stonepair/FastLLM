@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { useCanWrite } from "@/app/can"
+import type { User } from "@/api/types"
 import { usersQuery } from "@/api/accounts"
 import { upstreamsQuery } from "@/api/upstreams"
 import { groupsQuery } from "@/api/groups"
@@ -28,7 +29,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import {
   Tooltip,
   TooltipContent,
@@ -41,11 +42,12 @@ import { statusOf } from "@/routes/api-keys/api-key-status"
 import { offeredModels } from "@/routes/groups/group-models"
 import { PriceDialog } from "@/routes/prices/price-dialog"
 
-const summaryPanel = "min-w-0 rounded-[16px] bg-muted/80 p-4 @2xl/main:p-5"
+const summaryPanel = "min-w-0 rounded-summary bg-muted/80 p-4 @2xl/main:p-5"
 
 /** The console overview and the guide to a first client request. */
 export function DashboardPage() {
   const { t } = useTranslation()
+  const accounts = useQuery(usersQuery)
   const upstreams = useQuery(upstreamsQuery)
   const apiKeys = useQuery(apiKeysQuery)
   const groups = useQuery(groupsQuery)
@@ -72,6 +74,9 @@ export function DashboardPage() {
     enabled: configured,
   })
   const showOverview = Boolean(upstreams.data?.length && apiKeys.data?.length)
+  // Decide between onboarding and the overview before mounting the card grid.
+  const loading =
+    !error && (upstreams.isPending || apiKeys.isPending || groups.isPending)
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 **:data-[slot=card]:[--card-spacing:--spacing(6)]">
@@ -79,22 +84,22 @@ export function DashboardPage() {
         title={t("nav.dashboard")}
         description={t("dashboard.description")}
       />
-      <div className="flex min-w-0 flex-col gap-3 border-b pb-6">
-        <AccountTotals />
-        {showOverview &&
-          (usage.error ? (
-            <QueryError error={usage.error} retry={usage.refetch} />
-          ) : usage.data ? (
-            <section className={summaryPanel}>
-              <h2 className="mb-3 text-sm font-medium">
-                {t("overview.activity")}
-              </h2>
-              <Activity report={usage.data} metric="requests" gridOnly />
-            </section>
-          ) : (
-            <Skeleton className="h-52 rounded-[16px]" />
-          ))}
-      </div>
+      {!loading && (
+        <div className="flex min-w-0 flex-col gap-3 border-b pb-6">
+          <AccountTotals accounts={accounts} />
+          {showOverview &&
+            (usage.error ? (
+              <QueryError error={usage.error} retry={usage.refetch} />
+            ) : (
+              <section className={summaryPanel}>
+                <h2 className="mb-3 text-sm font-medium">
+                  {t("overview.activity")}
+                </h2>
+                <Activity report={usage.data} metric="requests" gridOnly />
+              </section>
+            ))}
+        </div>
+      )}
       {error ? (
         <QueryError
           error={error}
@@ -104,11 +109,8 @@ export function DashboardPage() {
             void groups.refetch()
           }}
         />
-      ) : upstreams.isPending || apiKeys.isPending || groups.isPending ? (
-        <>
-          <Skeleton className="h-80 w-full" />
-          <Skeleton className="h-52 w-full" />
-        </>
+      ) : loading ? (
+        <LoadingBlock className="min-h-80 w-full" />
       ) : (
         <>
           {(!configured ||
@@ -125,9 +127,9 @@ export function DashboardPage() {
               }
             />
           )}
-          {showOverview && usage.data && (
+          {showOverview && !usage.error && (
             <DashboardUsage
-              today={usage.data.today}
+              today={usage.data?.today}
               keys={apiKeys.data ?? []}
             />
           )}
@@ -138,17 +140,15 @@ export function DashboardPage() {
 }
 
 /** Platform-wide account totals stay independent of the usage filters. */
-function AccountTotals() {
+function AccountTotals({ accounts }: { accounts: UseQueryResult<User[]> }) {
   const { t, i18n } = useTranslation()
-  const accounts = useQuery(usersQuery)
   const canTopUp = useCanWrite("accounts")
   if (accounts.error)
     return <QueryError error={accounts.error} retry={accounts.refetch} />
-  if (!accounts.data) return <Skeleton className="h-28 w-full rounded-[16px]" />
 
   let balance = 0
   let spent = 0
-  for (const account of accounts.data) {
+  for (const account of accounts.data ?? []) {
     // A postpaid debt cannot consume another account's credit.
     balance += Math.max(0, account.balance)
     spent += account.spent
@@ -179,7 +179,7 @@ function AccountTotals() {
           </h2>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere tabular-nums @4xl/main:text-3xl">
-              {usd(amount, i18n.language)}{" "}
+              {accounts.data ? usd(amount, i18n.language) : "—"}{" "}
               <span className="text-sm font-normal tracking-normal text-muted-foreground">
                 USD
               </span>
@@ -213,7 +213,7 @@ function FirstRequestStep({
   const [priceModel, setPriceModel] = useState<string | null>(null)
   const [checked, setChecked] = useState(false)
 
-  if (prices.isPending) return <Skeleton className="h-20 w-full" />
+  if (prices.isPending) return <LoadingBlock className="h-20 w-full" />
   if (prices.isError && !prices.data)
     return <QueryError error={prices.error} retry={prices.refetch} />
 

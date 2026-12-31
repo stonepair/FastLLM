@@ -112,7 +112,7 @@ export function GroupsField({
           {t("filter.noMatch")}
         </p>
       ) : (
-        <ul className="flex flex-col divide-y rounded-md border bg-card">
+        <ul className="flex flex-col divide-y rounded-panel border bg-card">
           {shown.map((g) => {
             const row = value.find((v) => v.id === g.id)
             if (!row) return null

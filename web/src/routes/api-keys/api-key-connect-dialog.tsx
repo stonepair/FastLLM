@@ -22,7 +22,7 @@ import {
   InputGroupAddon,
   InputGroupButton,
 } from "@/components/ui/input-group"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import { errorText } from "@/i18n/errors"
 import { copyTextToClipboard } from "@/lib/clipboard"
 import { ModelPicker } from "@/components/model-picker"
@@ -184,7 +184,7 @@ function ApiKeyConnectContent({
         <GatewayAddress id={`${id}-gateway`} />
       </div>
       {secretPending || query.isPending ? (
-        <Skeleton className="h-64 w-full" />
+        <LoadingBlock className="h-64 w-full" />
       ) : (
         <ConnectExamples
           clientTools

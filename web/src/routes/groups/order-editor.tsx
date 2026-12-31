@@ -237,7 +237,7 @@ function Level({
   return (
     <li
       className={cn(
-        "rounded-md border bg-card",
+        "rounded-panel border bg-card",
         invalid && "border-destructive"
       )}
     >

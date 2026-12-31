@@ -7,7 +7,7 @@ import { QueryError } from "@/components/query-error"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ListState } from "@/components/ui/empty"
 import {
   Table,
   TableBody,
@@ -81,12 +81,15 @@ export function WalletSection({
       )}
       {history.error ? (
         <QueryError error={history.error} retry={history.refetch} />
-      ) : history.isPending ? (
-        <Skeleton className="h-16 w-full" />
-      ) : history.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("wallet.noEntries")}</p>
+      ) : history.isPending || history.data.length === 0 ? (
+        <ListState
+          loading={history.isPending}
+          className="min-h-16 border-0 p-2 text-sm text-muted-foreground"
+        >
+          {t("wallet.noEntries")}
+        </ListState>
       ) : (
-        <div className="overflow-x-auto rounded-md border">
+        <div className="overflow-x-auto rounded-panel border">
           <Table>
             <TableHeader>
               <TableRow>

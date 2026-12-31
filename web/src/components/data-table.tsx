@@ -98,7 +98,7 @@ export function DataTable<TData extends RowData>({
           onChange={(e) => setGlobalFilter(e.target.value)}
         />
       )}
-      <div className="rounded-md border bg-card">
+      <div className="overflow-clip rounded-panel border bg-card">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((group) => (

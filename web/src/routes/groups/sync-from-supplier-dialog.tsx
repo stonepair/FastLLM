@@ -46,7 +46,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import {
-  Empty,
+  ListState,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
@@ -66,7 +66,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -107,17 +106,15 @@ export function SyncFromSupplierDialog({
           <Outcome result={result} onClose={() => onOpenChange(false)} />
         ) : suppliers.error ? (
           <QueryError error={suppliers.error} retry={suppliers.refetch} />
-        ) : suppliers.isPending ? (
-          <Skeleton className="h-40 w-full" />
-        ) : chosen === null ? (
-          <Empty className="border">
+        ) : suppliers.isPending || chosen === null ? (
+          <ListState loading={suppliers.isPending} className="min-h-40">
             <EmptyHeader>
               <EmptyTitle>{t("supplierSync.noSuppliers")}</EmptyTitle>
               <EmptyDescription>
                 {t("supplierSync.noSuppliersHint")}
               </EmptyDescription>
             </EmptyHeader>
-          </Empty>
+          </ListState>
         ) : (
           <>
             <Field>
@@ -192,15 +189,15 @@ function Pick({
         </DialogFooter>
       </>
     )
-  if (groups.isPending) return <Skeleton className="h-40 w-full" />
+  if (groups.isPending) return <ListState loading className="min-h-40" />
   if (!shownGroup)
     return (
-      <Empty className="border">
+      <ListState className="min-h-40">
         <EmptyHeader>
           <EmptyTitle>{t("supplierSync.noGroups")}</EmptyTitle>
           <EmptyDescription>{t("supplierSync.noGroupsHint")}</EmptyDescription>
         </EmptyHeader>
-      </Empty>
+      </ListState>
     )
 
   return (
@@ -431,12 +428,13 @@ function PickUpstreams({
           <AlertTitle>{t("supplierSync.readFailed")}</AlertTitle>
           <AlertDescription>{errorText(t, list.error)}</AlertDescription>
         </Alert>
-      ) : list.isPending ? (
-        <Skeleton className="h-60 w-full" />
-      ) : rows.length === 0 ? (
-        <p className="rounded-md border px-3 py-6 text-center text-sm text-muted-foreground">
+      ) : list.isPending || rows.length === 0 ? (
+        <ListState
+          loading={list.isPending}
+          className="min-h-32 text-sm text-muted-foreground"
+        >
           {t(q ? "supplierSync.noMatch" : "supplierSync.groupEmpty")}
-        </p>
+        </ListState>
       ) : (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3 px-3">

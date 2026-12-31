@@ -59,7 +59,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -67,7 +67,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
@@ -265,14 +264,8 @@ function GroupList() {
     <div className="flex flex-col gap-3">
       {groups.error ? (
         <QueryError error={groups.error} retry={groups.refetch} />
-      ) : groups.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-14 w-full" />
-          ))}
-        </div>
-      ) : all.length === 0 ? (
-        <Empty className="border">
+      ) : groups.isPending || all.length === 0 ? (
+        <ListState loading={groups.isPending}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Layers />
@@ -281,7 +274,7 @@ function GroupList() {
             <EmptyDescription>{t("groups.emptyDescription")}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>{canWrite && create}</EmptyContent>
-        </Empty>
+        </ListState>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
@@ -331,7 +324,7 @@ function GroupList() {
           </div>
           {view === "cards" ? (
             shown.length === 0 ? (
-              <div className="flex h-24 items-center justify-center rounded-md border bg-card text-sm text-muted-foreground">
+              <div className="flex h-24 items-center justify-center rounded-panel border bg-card text-sm text-muted-foreground">
                 {t("groups.noMatch")}
               </div>
             ) : (
@@ -350,7 +343,7 @@ function GroupList() {
               </div>
             )
           ) : (
-            <div className="rounded-md border bg-card">
+            <div className="overflow-clip rounded-panel border bg-card">
               <Table>
                 <TableHeader>
                   <TableRow>

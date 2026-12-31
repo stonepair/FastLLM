@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import { QueryError } from "@/components/query-error"
 import { errorText } from "@/i18n/errors"
 
@@ -53,7 +53,7 @@ export function UpstreamCostRatioDialog({ id }: { id: number }) {
 
 function CostRatioSettings({ id, close }: { id: number; close: () => void }) {
   const query = useQuery(upstreamCostRatioQuery(id))
-  if (query.isPending) return <Skeleton className="h-9 w-full" />
+  if (query.isPending) return <LoadingBlock className="h-9 w-full" />
   if (query.isError)
     return <QueryError error={query.error} retry={query.refetch} />
   return (

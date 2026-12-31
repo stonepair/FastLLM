@@ -6,7 +6,7 @@
  * the period picker only slices it, so switching costs no request.
  */
 
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { enUS, zhCN } from "date-fns/locale"
@@ -42,7 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ListState } from "@/components/ui/empty"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   Tooltip,
@@ -104,10 +104,8 @@ export function useFigure(metric: Metric) {
 
 export function UsageOverview({
   report,
-  loading,
 }: {
   report: DailyUsageReport | undefined
-  loading: boolean
 }) {
   const { t } = useTranslation()
   const [metric, setMetric] = useState<Metric>("requests")
@@ -154,11 +152,7 @@ export function UsageOverview({
           </CardAction>
         </CardHeader>
         <CardContent>
-          {loading || !report ? (
-            <Skeleton className="h-72 w-full" />
-          ) : (
-            <Summary report={report} metric={metric} period={period} />
-          )}
+          <Summary report={report} metric={metric} period={period} />
         </CardContent>
       </Card>
       <Card>
@@ -167,11 +161,7 @@ export function UsageOverview({
           <CardDescription>{t("overview.activityHint")}</CardDescription>
         </CardHeader>
         <CardContent>
-          {loading || !report ? (
-            <Skeleton className="h-44 w-full" />
-          ) : (
-            <Activity report={report} metric={metric} showStats />
-          )}
+          <Activity report={report} metric={metric} showStats />
         </CardContent>
       </Card>
     </div>
@@ -184,20 +174,20 @@ function Summary({
   metric,
   period,
 }: {
-  report: DailyUsageReport
+  report: DailyUsageReport | undefined
   metric: Metric
   period: Period
 }) {
   const { t } = useTranslation()
   const fig = useFigure(metric)
-  const from = minusDays(report.today, period - 1)
-  const before = minusDays(from, period)
+  const from = report ? minusDays(report.today, period - 1) : ""
+  const before = report ? minusDays(from, period) : ""
 
   const data = useMemo(() => {
     let total = 0
     let prior = 0
     const byModel = new Map<string, number>()
-    for (const r of report.days) {
+    for (const r of report?.days ?? []) {
       const v = valueOf(r, metric)
       if (r.day >= from) {
         total += v
@@ -220,28 +210,34 @@ function Summary({
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-col gap-1">
           <span className="text-3xl font-semibold tracking-tight tabular-nums">
-            {fig.full(data.total)}
+            {report ? fig.full(data.total) : "—"}
           </span>
           <span className="text-sm text-muted-foreground">
-            {change === null
-              ? t("overview.noPrior")
-              : t("overview.vsPrior", {
-                  change: `${change >= 0 ? "+" : ""}${Math.round(change * 100)}%`,
-                })}
+            {!report
+              ? "—"
+              : change === null
+                ? t("overview.noPrior")
+                : t("overview.vsPrior", {
+                    change: `${change >= 0 ? "+" : ""}${Math.round(change * 100)}%`,
+                  })}
           </span>
         </div>
-        <UsageBars
-          days={report.days}
-          from={from}
-          to={report.today}
-          metric={metric}
-        />
+        {report ? (
+          <UsageBars
+            days={report.days}
+            from={from}
+            to={report.today}
+            metric={metric}
+          />
+        ) : (
+          <UsageBarsState loading />
+        )}
       </div>
       <div className="flex flex-col gap-3 @4xl/main:border-l @4xl/main:pl-6">
         <h3 className="text-sm font-medium">{t("overview.topModels")}</h3>
         {data.ranked.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {t("overview.noUsage")}
+            {report ? t("overview.noUsage") : "—"}
           </p>
         ) : (
           <ul className="flex flex-col gap-3">
@@ -260,6 +256,18 @@ function Summary({
         )}
       </div>
     </div>
+  )
+}
+
+export function UsageBarsState({ loading = false }: { loading?: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <ListState
+      loading={loading}
+      className="h-56 min-h-56 flex-none text-sm text-muted-foreground"
+    >
+      {t("overview.noUsage")}
+    </ListState>
   )
 }
 
@@ -323,12 +331,7 @@ export function UsageBars({
   }, [data.series, t])
   const tick = (d: string) => d.slice(5).replace("-", "/")
 
-  if (data.series.length === 0)
-    return (
-      <div className="flex h-56 items-center justify-center rounded-md border border-dashed text-sm text-muted-foreground">
-        {t("overview.noUsage")}
-      </div>
-    )
+  if (data.series.length === 0) return <UsageBarsState />
   return (
     <ChartContainer config={config} className="aspect-auto h-56 w-full">
       <BarChart data={data.rows} accessibilityLayer>
@@ -368,6 +371,7 @@ export function UsageBars({
         />
         {data.series.map((s, i) => (
           <Bar
+            isAnimationActive={false}
             key={s}
             dataKey={`s${i}`}
             stackId="a"
@@ -387,22 +391,25 @@ export function Activity({
   showStats = false,
   gridOnly = false,
 }: {
-  report: DailyUsageReport
+  report: DailyUsageReport | undefined
   metric: Metric
   showStats?: boolean
   gridOnly?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const fig = useFigure(metric)
-  const start = minusDays(report.today, 364)
+  // Reserve the real grid geometry without displaying dates or values
+  // until the gateway supplies its calendar day.
+  const today = report?.today ?? new Date().toISOString().slice(0, 10)
+  const start = minusDays(today, 364)
 
   const { cells, stats } = useMemo(() => {
     const byDay = new Map<string, number>()
-    for (const r of report.days) {
+    for (const r of report?.days ?? []) {
       if (r.day < start) continue
       byDay.set(r.day, (byDay.get(r.day) ?? 0) + valueOf(r, metric))
     }
-    const days = daysBetween(start, report.today)
+    const days = daysBetween(start, today)
     const cells = days.map((d) => ({ date: d, value: byDay.get(d) ?? 0 }))
     if (!showStats) return { cells, stats: null }
     let total = 0
@@ -422,7 +429,7 @@ export function Activity({
         perWeek: Math.round((total / days.length) * 7),
       },
     }
-  }, [report, metric, start, showStats])
+  }, [report, metric, start, today, showStats])
 
   const zh = i18n.language.startsWith("zh")
   // Date-only ISO strings parse at UTC midnight. Keep the gateway calendar day.
@@ -452,43 +459,52 @@ export function Activity({
   // Fit the 53 weeks after the labels and padding. Narrow cards scroll
   // the heatmap to keep the cells usable.
   const [width, setWidth] = useState(0)
+  const measure = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    setWidth(el.clientWidth)
+    const ro = new ResizeObserver(([entry]) =>
+      setWidth(Math.floor(entry.contentRect.width))
+    )
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const span = Math.max(0, width - 6 - (gridOnly ? 0 : 40))
   const block = width === 0 ? 12 : Math.max(6, Math.floor((span + 3) / 53) - 3)
   const remaining = span - 53 * block
   const gap = width === 0 ? 3 : Math.max(0, remaining / 52)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" aria-busy={!report}>
       {stats && (
         <div className="flex flex-wrap gap-x-8 gap-y-3">
           <Stat
             label={t("overview.streak")}
-            value={t("overview.streakDays", { count: stats.streak })}
+            value={
+              report ? t("overview.streakDays", { count: stats.streak }) : "—"
+            }
           />
           <Separator orientation="vertical" className="h-10" />
-          <Stat label={t("overview.perDay")} value={fig.short(stats.perDay)} />
+          <Stat
+            label={t("overview.perDay")}
+            value={report ? fig.short(stats.perDay) : "—"}
+          />
           <Separator orientation="vertical" className="h-10" />
           <Stat
             label={t("overview.perWeek")}
-            value={fig.short(stats.perWeek)}
+            value={report ? fig.short(stats.perWeek) : "—"}
           />
           <Separator orientation="vertical" className="h-10" />
           <Stat
             label={t("overview.yearTotal")}
-            value={fig.short(stats.total)}
+            value={report ? fig.short(stats.total) : "—"}
           />
         </div>
       )}
       <div
-        className="min-w-0"
-        ref={(el) => {
-          if (!el) return
-          const ro = new ResizeObserver(([e]) =>
-            setWidth(Math.floor(e.contentRect.width))
-          )
-          ro.observe(el)
-          return () => ro.disconnect()
-        }}
+        className={report ? "min-w-0" : "invisible min-w-0"}
+        inert={!report}
+        aria-hidden={!report}
+        ref={measure}
       >
         <CalendarHeatmap
           data={cells}

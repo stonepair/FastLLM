@@ -39,7 +39,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
-  Empty,
+  ListState,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -53,7 +53,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -176,7 +175,7 @@ export function RequestLogsPage({
   // What the model and status chips can offer: counted for the range and
   // scope, before those two filters, which apply after.
   const facets = useQuery({
-    ...logFacetsQuery(where, filters),
+    ...logFacetsQuery(where, { ...filters }),
     enabled: !lookingUp,
   })
   if (!lookingUp) {
@@ -186,7 +185,7 @@ export function RequestLogsPage({
 
   // Keep the last rows on screen while the new query runs, so changing
   // a filter or refreshing updates the table in place instead of
-  // blanking it to a skeleton. See `frozen` below.
+  // blanking it to a skeleton.
   const logs = useInfiniteQuery({
     ...requestLogsQuery(where, filters),
     placeholderData: keepPreviousData,
@@ -197,15 +196,7 @@ export function RequestLogsPage({
     loading: logs.isFetchingNextPage,
     load: logs.fetchNextPage,
   })
-  // A query that replaces the rows freezes the table: the old rows stay
-  // visible, dimmed and unclickable, until the answer arrives. Loading
-  // the next page appends below the rows already shown, so it is not a
-  // replacement and leaves the table alone.
   const refreshing = logs.isFetching && !logs.isFetchingNextPage
-  const frozen = cn(
-    "transition-opacity duration-150",
-    refreshing && "pointer-events-none opacity-60"
-  )
 
   // Where the serving upstream sat for this request's API key: among the
   // enabled upstreams serving the model in the key's groups, each at its
@@ -443,28 +434,36 @@ export function RequestLogsPage({
               </SelectContent>
             </Select>
           )}
-          {filtered && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                pickRange(DEFAULT_RANGE)
-                setModels(new Set())
-                setStatuses(new Set())
-                setAccounts(new Set())
-                setWho(ALL)
-                setRequestId("")
-              }}
-            >
-              <X data-icon="inline-start" />
-              {t("upstreams.filter.clearAll")}
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            disabled={!filtered}
+            onClick={() => {
+              pickRange(DEFAULT_RANGE)
+              setModels(new Set())
+              setStatuses(new Set())
+              setAccounts(new Set())
+              setWho(ALL)
+              setRequestId("")
+            }}
+          >
+            <X data-icon="inline-start" />
+            {t("upstreams.filter.clearAll")}
+          </Button>
           {!lookingUp && <FilterButton sections={sections} />}
           <Button
             variant="outline"
             onClick={() => {
-              setNow(Date.now())
-              void logs.refetch()
+              const next = Date.now()
+              const nextBounds = bounds(range, next)
+              if (
+                lookingUp ||
+                (nextBounds.since === since && nextBounds.until === until)
+              ) {
+                void logs.refetch()
+                if (!lookingUp) void facets.refetch()
+              } else {
+                setNow(next)
+              }
             }}
             disabled={logs.isFetching}
           >
@@ -475,17 +474,14 @@ export function RequestLogsPage({
             {t("logs.refresh")}
           </Button>
         </div>
-        {!lookingUp && <FilterPanel sections={sections} />}
+        {!lookingUp && (
+          <FilterPanel sections={sections} pending={facets.isPending} />
+        )}
       </FilterRoot>
       {logs.error ? (
         <QueryError error={logs.error} retry={logs.refetch} />
-      ) : logs.isPending ? (
-        <Skeleton className="h-64 w-full" />
       ) : rows.length === 0 ? (
-        <Empty
-          className={cn("border", frozen)}
-          aria-busy={refreshing || undefined}
-        >
+        <ListState loading={logs.isPending} aria-busy={refreshing || undefined}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Activity />
@@ -495,13 +491,14 @@ export function RequestLogsPage({
               {t(filtered ? "logs.emptyFiltered" : "logs.emptyDescription")}
             </EmptyDescription>
           </EmptyHeader>
-        </Empty>
+        </ListState>
       ) : (
-        <div className="flex flex-col gap-3">
-          <div
-            className={cn("rounded-md border bg-card", frozen)}
-            aria-busy={refreshing || undefined}
-          >
+        <div
+          className="flex flex-col gap-3"
+          inert={logs.isPlaceholderData}
+          aria-busy={refreshing}
+        >
+          <div className="overflow-clip rounded-panel border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>

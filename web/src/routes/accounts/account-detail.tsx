@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Landmark, Wallet } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -96,6 +96,7 @@ export function AccountDetailPage({
     )
   return (
     <Detail
+      key={account.id}
       account={account}
       now={users.dataUpdatedAt}
       tab={tab}
@@ -135,7 +136,10 @@ function Detail({
   const [hours, setHours] = useState<Period>(7 * 24)
   const [topping, setTopping] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const usage = useQuery(accountUsageQuery(a.id, hours))
+  const usage = useQuery({
+    ...accountUsageQuery(a.id, hours),
+    placeholderData: keepPreviousData,
+  })
   const groups = useQuery(groupsQuery)
   const prepaid = a.billing === "prepaid"
 
@@ -222,12 +226,7 @@ function Detail({
         <TabsContent value="overview" className="flex flex-col gap-6 pt-4">
           <Stats account={a} report={usage.data} />
 
-          <UsageSection
-            report={usage}
-            hours={hours}
-            onHours={setHours}
-            periodInCard
-          />
+          <UsageSection report={usage} hours={hours} onHours={setHours} />
           {isOwner && <PaymentOrders key={a.id} account={a.id} platform />}
         </TabsContent>
         {a.kind === "team" && (

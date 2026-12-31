@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import { errorText } from "@/i18n/errors"
 import { copyTextToClipboard } from "@/lib/clipboard"
 
@@ -89,7 +89,7 @@ export function SecretDialog({
         {examples && (
           <div className="min-h-0 overflow-y-auto">
             {examples.isPending ? (
-              <Skeleton className="h-64 w-full" />
+              <LoadingBlock className="h-64 w-full" />
             ) : examples.error ? (
               <div className="flex flex-wrap items-center gap-2">
                 <p role="alert" className="text-sm text-destructive">

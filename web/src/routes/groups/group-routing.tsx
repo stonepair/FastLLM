@@ -18,7 +18,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ListState } from "@/components/ui/empty"
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { DOT, TONE, healthOf, levelLabel } from "@/routes/upstreams/health"
@@ -150,15 +150,16 @@ export function GroupRouting({
           </Button>
         </CardHeader>
         <CardContent>
-          {recent.isPending ? (
-            <Skeleton className="h-28" />
-          ) : recent.isError && !recent.data ? (
+          {recent.isError && !recent.data ? (
             <QueryError error={recent.error} retry={recent.refetch} />
           ) : !selected ? (
-            <div className="flex items-center gap-2 rounded-md border border-dashed px-4 py-6 text-muted-foreground">
+            <ListState
+              loading={recent.isPending}
+              className="min-h-28 flex-row gap-2 text-muted-foreground"
+            >
               <Route className="size-4 shrink-0" />
               {t("routing.empty")}
-            </div>
+            </ListState>
           ) : (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
               <ul className="flex max-h-80 min-w-0 flex-col gap-1.5 overflow-y-auto p-px">

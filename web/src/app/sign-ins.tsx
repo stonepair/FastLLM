@@ -16,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { errorText } from "@/i18n/errors"
 import { describeBrowser } from "@/lib/user-agent"
@@ -54,13 +54,13 @@ export function SignInsDialog({ onClose }: { onClose: () => void }) {
           <DialogDescription>{t("signIns.description")}</DialogDescription>
         </DialogHeader>
         {list.isPending ? (
-          <Skeleton className="h-24 w-full" />
+          <LoadingBlock className="h-24 w-full" />
         ) : list.error ? (
           <p role="alert" className="text-sm text-destructive">
             {errorText(t, list.error)}
           </p>
         ) : (
-          <ul className="divide-y rounded-md border bg-card">
+          <ul className="divide-y rounded-panel border bg-card">
             {rows.map((s) => {
               const b = describeBrowser(s.user_agent)
               const Icon = b.mobile ? Smartphone : Monitor

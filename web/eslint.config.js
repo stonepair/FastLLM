@@ -20,6 +20,20 @@ export default defineConfig([
     },
     rules: {
       'react-refresh/only-export-components': 'off',
+      // Catch both a single skeleton and a mapped row of skeletons before
+      // an empty state. Leave independent card and chart skeletons alone.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: [
+            'ConditionalExpression[alternate.consequent.openingElement.name.name=/^(Empty|ListState)$/]',
+            'ConditionalExpression[alternate.test.left.property.name="length"][alternate.consequent.openingElement.name.name="p"]',
+          ].map(branch =>
+            branch + ' > .consequent JSXOpeningElement[name.name="Skeleton"]'
+          ).join(', '),
+          message: 'Use one ListState with loading={isPending} for loading and empty results. See web/README.md.',
+        },
+      ],
     },
   },
 ])

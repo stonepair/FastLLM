@@ -8,7 +8,7 @@
  */
 
 import { useState } from "react"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
   FolderKanban,
@@ -51,6 +51,7 @@ import {
 import { QueryError } from "@/components/query-error"
 import {
   Empty,
+  ListState,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
@@ -108,7 +109,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
+
 import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
@@ -181,6 +182,7 @@ export function ProjectDetailPage({
   if (!project.data) return <DetailSkeleton />
   return (
     <Detail
+      key={side + ":" + project.data.id}
       side={side}
       p={project.data}
       now={project.dataUpdatedAt}
@@ -268,6 +270,7 @@ function Detail({
   const [hours, setHours] = useState<Period>(30 * 24)
   const usage = useQuery({
     ...projectUsageQuery(side, p.id, hours),
+    placeholderData: keepPreviousData,
     enabled: p.can_manage,
   })
   const toggle = useMutation({
@@ -377,7 +380,7 @@ function Detail({
             {
               label: t("projects.stat.budget"),
               value: budget ? (
-                <span className="flex items-baseline gap-2">
+                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                   {usd(budget.limit, lang)}
                   <span
                     className={cn(
@@ -432,12 +435,7 @@ function Detail({
             <LimitsCard p={p} onEdit={edit} />
           </div>
           {p.can_manage && (
-            <UsageSection
-              report={usage}
-              hours={hours}
-              onHours={setHours}
-              periodInCard
-            />
+            <UsageSection report={usage} hours={hours} onHours={setHours} />
           )}
         </TabsContent>
         <TabsContent value="teams" className="pt-4">
@@ -801,7 +799,7 @@ function Teams({ side, p }: { side: ProjectSide; p: Project }) {
           {t("projects.noTeams")}
         </p>
       ) : (
-        <ul className="divide-y rounded-md border bg-card">
+        <ul className="divide-y rounded-panel border bg-card">
           {p.teams.map((x) => (
             <li
               key={x.id}
@@ -1074,7 +1072,6 @@ function ApiKeys({ side, p }: { side: ProjectSide; p: Project }) {
   const keys = useQuery(projectApiKeysQuery(side, p.id))
   const teamName = new Map(p.teams.map((x) => [x.id, x.name]))
   if (keys.error) return <QueryError error={keys.error} retry={keys.refetch} />
-  if (!keys.data) return <Skeleton className="h-32 w-full" />
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">
@@ -1084,12 +1081,15 @@ function ApiKeys({ side, p }: { side: ProjectSide; p: Project }) {
             : "projects.keysHintMember"
         )}
       </p>
-      {keys.data.length === 0 ? (
-        <p className="rounded-md border px-3 py-6 text-center text-sm text-muted-foreground">
+      {!keys.data || keys.data.length === 0 ? (
+        <ListState
+          loading={!keys.data}
+          className="min-h-32 text-sm text-muted-foreground"
+        >
           {t("projects.noKeys")}
-        </p>
+        </ListState>
       ) : (
-        <div className="rounded-md border bg-card">
+        <div className="overflow-clip rounded-panel border bg-card">
           <Table>
             <TableHeader>
               <TableRow>

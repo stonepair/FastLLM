@@ -43,14 +43,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
@@ -158,12 +157,11 @@ export function AccountMembers({
 
   if (members.error)
     return <QueryError error={members.error} retry={members.refetch} />
-  if (members.isPending) return <Skeleton className="h-32 w-full" />
 
   return (
     <div className="flex flex-col gap-3">
-      {all.length === 0 ? (
-        <Empty className="border">
+      {members.isPending || all.length === 0 ? (
+        <ListState loading={members.isPending}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <UserRound />
@@ -174,7 +172,7 @@ export function AccountMembers({
             </EmptyDescription>
           </EmptyHeader>
           {add && <EmptyContent>{add}</EmptyContent>}
-        </Empty>
+        </ListState>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -191,7 +189,7 @@ export function AccountMembers({
             </div>
             {add && <div className="ml-auto">{add}</div>}
           </div>
-          <div className="rounded-md border bg-card">
+          <div className="overflow-clip rounded-panel border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
