@@ -254,7 +254,7 @@ function Detail({
               {
                 label: t("groupDetail.spend24h"),
                 value: (
-                  <span className="flex items-baseline gap-2">
+                  <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     {usd(u.cost, lang)}
                     {u.requests > 0 && (
                       <span
@@ -445,7 +445,7 @@ function Upstreams({
             onSync={() => setSyncing(true)}
           />
         ) : (
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y rounded-panel border">
             {sorted.map(({ upstream: c, place, unordered }) => {
               const health = healthOf(c, now)
               // Shares only for one model: the default order is shared

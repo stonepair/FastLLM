@@ -26,7 +26,6 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -153,7 +152,7 @@ export function PaymentOrders({
 
   if (!list.data && list.error)
     return <QueryError error={list.error} retry={list.refetch} />
-  if (!list.data) return <Skeleton className="h-12 w-full" />
+  if (!list.data) return null
   const { orders, enabled, methods, packages, passes, subscriptions } =
     list.data
   const stripeEnabled = methods.includes("stripe")
@@ -172,7 +171,7 @@ export function PaymentOrders({
       {enabled && canPay && !platform && packages.length > 0 && (
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">{t("wallet.packages")}</h3>
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y rounded-panel border">
             {packages.map((offer) => {
               const cnyPrice =
                 !offer.auto_renew && cnyMethods.length
@@ -309,7 +308,7 @@ export function PaymentOrders({
       {subscriptions.length > 0 && (
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">{t("wallet.subscriptions")}</h3>
-          <div className="overflow-x-auto rounded-md border">
+          <div className="overflow-x-auto rounded-panel border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -396,7 +395,7 @@ export function PaymentOrders({
       {passes.length > 0 && (
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">{t("wallet.usagePasses")}</h3>
-          <div className="overflow-x-auto rounded-md border">
+          <div className="overflow-x-auto rounded-panel border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -458,7 +457,7 @@ export function PaymentOrders({
       {orders.length > 0 && (
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">{t("wallet.paymentOrders")}</h3>
-          <div className="overflow-x-auto rounded-md border">
+          <div className="overflow-x-auto rounded-panel border">
             <Table>
               <TableHeader>
                 <TableRow>

@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react"
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query"
 import {
   CircleHelp,
   KeyRound,
@@ -20,7 +24,7 @@ import { Pager, usePages } from "@/components/pager"
 import { QueryError } from "@/components/query-error"
 import { Button } from "@/components/ui/button"
 import {
-  Empty,
+  ListState,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -40,7 +44,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -120,7 +123,10 @@ export function AuditPage() {
     member: actors.map((a) => a.id),
     q: search || undefined,
   }
-  const log = useInfiniteQuery(auditQuery(filters))
+  const log = useInfiniteQuery({
+    ...auditQuery(filters),
+    placeholderData: keepPreviousData,
+  })
   const facets = useQuery(
     auditFacetsQuery({ since, until, q: filters.q, member: filters.member })
   )
@@ -182,30 +188,27 @@ export function AuditPage() {
             onChange={setActors}
           />
           <FilterButton sections={sections} />
-          {filtered && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                pickRange(AUDIT_DEFAULT)
-                setPicked(NONE)
-                setActors([])
-                setQ("")
-                setSearch("")
-              }}
-            >
-              <X data-icon="inline-start" />
-              {t("upstreams.filter.clearAll")}
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            disabled={!filtered}
+            onClick={() => {
+              pickRange(AUDIT_DEFAULT)
+              setPicked(NONE)
+              setActors([])
+              setQ("")
+              setSearch("")
+            }}
+          >
+            <X data-icon="inline-start" />
+            {t("upstreams.filter.clearAll")}
+          </Button>
         </div>
-        <FilterPanel sections={sections} />
+        <FilterPanel sections={sections} pending={facets.isPending} />
       </FilterRoot>
       {log.error ? (
         <QueryError error={log.error} retry={log.refetch} />
-      ) : log.isPending ? (
-        <Skeleton className="h-64 w-full" />
       ) : rows.length === 0 ? (
-        <Empty className="border">
+        <ListState loading={log.isPending} aria-busy={log.isFetching}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <ShieldCheck />
@@ -215,10 +218,14 @@ export function AuditPage() {
               {t(filtered ? "logs.emptyFiltered" : "audit.emptyDescription")}
             </EmptyDescription>
           </EmptyHeader>
-        </Empty>
+        </ListState>
       ) : (
-        <div className="flex flex-col gap-3">
-          <div className="rounded-md border bg-card">
+        <div
+          className="flex flex-col gap-3"
+          inert={log.isPlaceholderData}
+          aria-busy={log.isFetching}
+        >
+          <div className="overflow-clip rounded-panel border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>

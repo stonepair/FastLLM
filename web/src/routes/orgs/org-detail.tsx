@@ -58,6 +58,7 @@ import {
 } from "@/components/ui/dialog"
 import {
   Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -66,7 +67,6 @@ import {
 } from "@/components/ui/empty"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
@@ -268,16 +268,18 @@ function Teams({ org, canWrite }: { org: Org; canWrite: boolean }) {
   })
   if (teams.error)
     return <QueryError error={teams.error} retry={teams.refetch} />
-  if (!teams.data) return <Skeleton className="h-32 w-full" />
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">{t("orgs.teamsHint")}</p>
-      {teams.data.length === 0 ? (
-        <p className="rounded-md border px-3 py-6 text-center text-sm text-muted-foreground">
+      {!teams.data || teams.data.length === 0 ? (
+        <ListState
+          loading={!teams.data}
+          className="min-h-32 text-sm text-muted-foreground"
+        >
           {t("orgs.noTeams")}
-        </p>
+        </ListState>
       ) : (
-        <div className="rounded-md border bg-card">
+        <div className="overflow-clip rounded-panel border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -404,7 +406,6 @@ function Admins({ org, canWrite }: { org: Org; canWrite: boolean }) {
   })
   if (admins.error)
     return <QueryError error={admins.error} retry={admins.refetch} />
-  if (!admins.data) return <Skeleton className="h-32 w-full" />
   const add = canWrite && (
     <Button variant="outline" onClick={() => setAdding(true)}>
       <Plus data-icon="inline-start" />
@@ -415,10 +416,10 @@ function Admins({ org, canWrite }: { org: Org; canWrite: boolean }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{t("orgs.adminsHint")}</p>
-        {admins.data.length > 0 && add}
+        {admins.data && admins.data.length > 0 && add}
       </div>
-      {admins.data.length === 0 ? (
-        <Empty className="border">
+      {!admins.data || admins.data.length === 0 ? (
+        <ListState loading={!admins.data}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <ShieldCheck />
@@ -426,9 +427,9 @@ function Admins({ org, canWrite }: { org: Org; canWrite: boolean }) {
             <EmptyTitle>{t("orgs.noAdmins")}</EmptyTitle>
           </EmptyHeader>
           {add && <EmptyContent>{add}</EmptyContent>}
-        </Empty>
+        </ListState>
       ) : (
-        <div className="rounded-md border bg-card">
+        <div className="overflow-clip rounded-panel border bg-card">
           <Table>
             <TableHeader>
               <TableRow>

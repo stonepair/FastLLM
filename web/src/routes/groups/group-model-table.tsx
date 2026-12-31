@@ -18,7 +18,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
-  Empty,
+  ListState,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -33,7 +33,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
@@ -140,17 +139,10 @@ export function GroupModelTable({
 
   if (prices.error)
     return <QueryError error={prices.error} retry={prices.refetch} />
-  if (prices.isPending)
-    return (
-      <div className="flex flex-col gap-2">
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-12 w-full" />
-        ))}
-      </div>
-    )
+  if (prices.isPending) return <ListState loading />
   if (served.length === 0)
     return (
-      <Empty className="border">
+      <ListState>
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <Boxes />
@@ -160,7 +152,7 @@ export function GroupModelTable({
             {t("groupModels.emptyDescription")}
           </EmptyDescription>
         </EmptyHeader>
-      </Empty>
+      </ListState>
     )
 
   const end = (model: string) =>
@@ -244,7 +236,7 @@ export function GroupModelTable({
           </SelectContent>
         </Select>
       </div>
-      <div className="rounded-md border bg-card">
+      <div className="overflow-clip rounded-panel border bg-card">
         <Table>
           <ModelPriceTableHead
             vendorLabel={t("groupModels.col.channelVendor")}

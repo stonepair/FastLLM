@@ -27,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ListState } from "@/components/ui/empty"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type CustomerRole } from "@/lib/roles"
 import { AccountMembers } from "@/routes/accounts/account-members"
@@ -59,12 +59,13 @@ export function PortalTeamsPage() {
         title={t("nav.portalTeams")}
         description={t("portal.teams.description")}
       />
-      {!me.data ? (
-        <Skeleton className="h-32 w-full" />
-      ) : !team ? (
-        <p className="text-sm text-muted-foreground">
+      {!me.data || !team ? (
+        <ListState
+          loading={!me.data}
+          className="min-h-32 border-0 p-2 text-sm text-muted-foreground"
+        >
           {t("portal.teams.none")}
-        </p>
+        </ListState>
       ) : (
         <Team
           key={team.account_id}

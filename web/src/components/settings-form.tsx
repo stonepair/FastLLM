@@ -38,7 +38,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
@@ -117,13 +117,7 @@ export function SettingsForm({
 }) {
   if (query.error)
     return <QueryError error={query.error} retry={query.refetch} />
-  if (!query.data)
-    return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-24 w-full" />
-      </div>
-    )
+  if (!query.data) return <LoadingBlock className="min-h-64 w-full" />
   // Remounted when the saved values change, so the form starts from them.
   return (
     <Form

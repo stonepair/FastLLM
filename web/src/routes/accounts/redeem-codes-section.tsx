@@ -19,7 +19,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ListState } from "@/components/ui/empty"
 import {
   Table,
   TableBody,
@@ -129,12 +129,15 @@ export function RedeemCodesSection() {
       {revoke.error && !selected && <QueryError error={revoke.error} />}
       {codes.error ? (
         <QueryError error={codes.error} retry={codes.refetch} />
-      ) : codes.isPending ? (
-        <Skeleton className="h-16 w-full" />
-      ) : codes.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("wallet.noCodes")}</p>
+      ) : codes.isPending || codes.data.length === 0 ? (
+        <ListState
+          loading={codes.isPending}
+          className="min-h-16 border-0 p-2 text-sm text-muted-foreground"
+        >
+          {t("wallet.noCodes")}
+        </ListState>
       ) : (
-        <div className="max-h-80 overflow-auto rounded-md border">
+        <div className="max-h-80 overflow-auto rounded-panel border">
           <Table>
             <TableHeader>
               <TableRow>

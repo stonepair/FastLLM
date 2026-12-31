@@ -97,7 +97,7 @@ export function PriceTiers({
       className="w-auto max-w-[min(62rem,calc(100vw-2rem))] gap-3"
     >
       {showTable && (
-        <div className="rounded-md border bg-card">
+        <div className="overflow-clip rounded-panel border bg-card">
           <Table className="text-xs">
             <TableHeader>
               <TableRow>

@@ -384,7 +384,7 @@ function ApprovalDetails({
           )}
         </dl>
         {summary ? (
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y rounded-panel border">
             {summary.tools.map(({ name, verdict }, index) => (
               <li
                 key={index}

@@ -1948,6 +1948,7 @@ const enUS: Messages = {
   },
   filter: {
     title: "Filters",
+    empty: "No filters available",
     more: "+{{count}} more",
     less: "Show less",
     noMatch: "No match",

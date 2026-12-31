@@ -1,16 +1,57 @@
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { useTranslation } from "react-i18next"
+import { Spinner } from "./spinner"
 
 function Empty({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="empty"
       className={cn(
-        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-xl border-dashed p-6 text-center text-balance",
+        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-panel border-dashed p-6 text-center text-balance",
         className
       )}
       {...props}
     />
+  )
+}
+
+function DelayedSpinner() {
+  const { t } = useTranslation()
+  return (
+    <span className="animate-in fill-mode-backwards [animation-delay:180ms] fade-in motion-reduce:animate-none">
+      <Spinner aria-label={t("common.loading")} />
+    </span>
+  )
+}
+
+/** Reserve space without flashing a filled panel on fast responses. */
+function LoadingBlock({ className }: { className: string }) {
+  return (
+    <div
+      aria-busy="true"
+      className={cn("flex items-center justify-center", className)}
+    >
+      <DelayedSpinner />
+    </div>
+  )
+}
+
+/** Keep the same surface while the first page loads and when it is empty. */
+function ListState({
+  loading = false,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & { loading?: boolean }) {
+  return (
+    <Empty
+      aria-busy={loading}
+      className={cn("min-h-64 border", className)}
+      {...props}
+    >
+      {loading ? <DelayedSpinner /> : children}
+    </Empty>
   )
 }
 
@@ -95,6 +136,8 @@ function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
 
 export {
   Empty,
+  ListState,
+  LoadingBlock,
   EmptyHeader,
   EmptyTitle,
   EmptyDescription,

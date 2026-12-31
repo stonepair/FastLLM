@@ -12,7 +12,7 @@ import { QueryError } from "@/components/query-error"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import { REPORT_DAYS, UsageOverview } from "@/components/usage-overview"
 import { balanceText } from "@/lib/balance"
 import { usd } from "@/lib/format"
@@ -42,13 +42,7 @@ export function PortalOverviewPage({
   })
   if (account.error)
     return <QueryError error={account.error} retry={account.refetch} />
-  if (!account.data)
-    return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-40 w-full" />
-      </div>
-    )
+  if (!account.data) return <LoadingBlock className="min-h-64 w-full" />
   const a = account.data
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
@@ -99,7 +93,7 @@ export function PortalOverviewPage({
         (usage.error ? (
           <QueryError error={usage.error} retry={usage.refetch} />
         ) : (
-          <UsageOverview report={usage.data} loading={usage.isPending} />
+          <UsageOverview report={usage.data} />
         ))}
       <Separator />
       <section className="flex flex-col gap-3">
@@ -121,7 +115,7 @@ export function PortalOverviewPage({
             {t("portal.overview.noGroups")}
           </p>
         ) : (
-          <ul className="divide-y rounded-md border bg-card">
+          <ul className="divide-y rounded-panel border bg-card">
             {a.groups.map((g) => (
               <li key={g.id} className="flex items-center gap-3 px-3 py-2.5">
                 <PortalGroupTag group={g} />

@@ -692,7 +692,7 @@ function Extras({
               .join(lang.startsWith("zh") ? "、" : ", "),
           })}
         >
-          <div className="rounded-md border bg-card">
+          <div className="overflow-clip rounded-panel border bg-card">
             <Table className="text-xs">
               <TableHeader>
                 <TableRow>
@@ -823,7 +823,7 @@ function MistralRateDetails({ price }: { price: ModelPrice }) {
       description={t("prices.extra.mistralTerms")}
       className="w-auto max-w-[calc(100vw-2rem)]"
     >
-      <div className="rounded-md border bg-card">
+      <div className="overflow-clip rounded-panel border bg-card">
         <Table className="text-xs">
           <TableHeader>
             <TableRow>

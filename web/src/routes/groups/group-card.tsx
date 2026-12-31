@@ -20,7 +20,7 @@ import { unorderedIn } from "@/routes/upstreams/order"
 import { GroupModelsIcon, GroupModelsList } from "./group-models"
 
 const cardClass =
-  "group/card flex min-h-36 flex-col gap-3 rounded-lg border bg-card p-4 transition-colors outline-none"
+  "group/card flex min-h-36 flex-col gap-3 rounded-panel border bg-card p-4 transition-colors outline-none"
 
 function GroupCardContent({
   row: Row = "div",

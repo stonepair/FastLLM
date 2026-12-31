@@ -72,6 +72,7 @@ export function SearchFilter<T, K extends QueryKey, P>({
     ...query(typed || undefined),
     enabled: open,
   })
+  const stale = typed !== name.trim() || found.isPlaceholderData
   const hits = (found.data?.pages.flat() ?? []).map(toHit)
   const find = text?.find ?? t("upstreams.filter.find", { what: title })
   // A line under the last match: in view, the next page loads.
@@ -113,7 +114,11 @@ export function SearchFilter<T, K extends QueryKey, P>({
   const row = (h: SearchHit, on: boolean) => (
     <li key={h.id}>
       <Label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm font-normal hover:bg-muted">
-        <Checkbox checked={on} onCheckedChange={(v) => toggle(h, v === true)} />
+        <Checkbox
+          disabled={!on && stale}
+          checked={on}
+          onCheckedChange={(v) => toggle(h, v === true)}
+        />
         {icon?.(h)}
         <span className="min-w-0 flex-1 truncate">{h.name}</span>
       </Label>
@@ -164,7 +169,11 @@ export function SearchFilter<T, K extends QueryKey, P>({
             <Spinner className="absolute top-1/2 right-4 size-4 -translate-y-1/2 text-muted-foreground" />
           )}
         </div>
-        <ul ref={list} className="max-h-72 overflow-y-auto p-1">
+        <ul
+          ref={list}
+          aria-busy={found.isFetching}
+          className="max-h-72 min-h-13 overflow-y-auto p-1"
+        >
           {chosen.map((h) => row(h, true))}
           {chosen.length > 0 && matches.length > 0 && (
             <Separator className="my-1" />

@@ -73,7 +73,7 @@ export function ReachTable({
           />
         </div>
       )}
-      <div className="max-h-[28rem] overflow-y-auto rounded-md border">
+      <div className="max-h-[28rem] overflow-y-auto rounded-panel border">
         <Table>
           <TableHeader>
             <TableRow>

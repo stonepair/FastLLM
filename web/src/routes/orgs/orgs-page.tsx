@@ -46,7 +46,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -60,7 +60,6 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { errorText } from "@/i18n/errors"
@@ -113,17 +112,8 @@ export function OrgsPage() {
       />
       {orgs.error ? (
         <QueryError error={orgs.error} retry={orgs.refetch} />
-      ) : orgs.isPending ? (
-        <div
-          aria-hidden="true"
-          className="grid gap-3 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3 @7xl/main:grid-cols-4"
-        >
-          {[0, 1, 2].map((item) => (
-            <Skeleton key={item} className="h-36 rounded-lg" />
-          ))}
-        </div>
-      ) : all.length === 0 ? (
-        <Empty className="border">
+      ) : orgs.isPending || all.length === 0 ? (
+        <ListState loading={orgs.isPending}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Landmark />
@@ -132,7 +122,7 @@ export function OrgsPage() {
             <EmptyDescription>{t("orgs.emptyDescription")}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>{create}</EmptyContent>
-        </Empty>
+        </ListState>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="relative w-full sm:w-64">
@@ -146,7 +136,7 @@ export function OrgsPage() {
             />
           </div>
           {shown.length === 0 ? (
-            <p className="rounded-lg border px-4 py-6 text-center text-sm text-muted-foreground">
+            <p className="flex h-24 items-center justify-center rounded-panel border bg-card text-sm text-muted-foreground">
               {t("orgs.noMatch")}
             </p>
           ) : (
@@ -225,7 +215,7 @@ function OrgCard({
           onOpen()
         }
       }}
-      className="group/card flex h-full min-h-36 cursor-pointer flex-col gap-3 rounded-lg border bg-card p-4 transition-colors outline-none hover:border-foreground/20 hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 has-aria-expanded:border-foreground/20"
+      className="group/card flex h-full min-h-36 cursor-pointer flex-col gap-3 rounded-panel border bg-card p-4 transition-colors outline-none hover:border-foreground/20 hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 has-aria-expanded:border-foreground/20"
     >
       <div className="flex items-center gap-3">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/60 text-muted-foreground">

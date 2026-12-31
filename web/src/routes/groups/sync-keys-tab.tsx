@@ -61,7 +61,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -77,7 +77,6 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
@@ -123,14 +122,8 @@ export function SyncKeysTab() {
     <div className="flex flex-col gap-3">
       {keys.error ? (
         <QueryError error={keys.error} retry={keys.refetch} />
-      ) : keys.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-14 w-full" />
-          ))}
-        </div>
-      ) : all.length === 0 ? (
-        <Empty className="border">
+      ) : keys.isPending || all.length === 0 ? (
+        <ListState loading={keys.isPending}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Share2 />
@@ -141,7 +134,7 @@ export function SyncKeysTab() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>{create}</EmptyContent>
-        </Empty>
+        </ListState>
       ) : (
         <>
           <div className="flex items-center justify-between gap-3">
@@ -150,7 +143,7 @@ export function SyncKeysTab() {
             </p>
             {create}
           </div>
-          <div className="rounded-md border bg-card">
+          <div className="overflow-clip rounded-panel border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>

@@ -6,7 +6,7 @@ import { portalAccountQuery, portalReachQuery } from "@/api/portal"
 import type { PortalAccount } from "@/api/types"
 import { PageHeader } from "@/components/page-header"
 import { QueryError } from "@/components/query-error"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import { PortalGroupCard } from "@/routes/groups/group-card"
 import { ReachTable } from "./reach-table"
 
@@ -20,7 +20,7 @@ export function PortalGroupsPage() {
       {account.error ? (
         <QueryError error={account.error} retry={account.refetch} />
       ) : !account.data ? (
-        <Skeleton className="h-36 w-64 max-w-full" />
+        <LoadingBlock className="h-36 w-64 max-w-full" />
       ) : (
         <AccountGroups key={account.data.id} account={account.data} />
       )}
@@ -84,7 +84,7 @@ function AccountGroups({ account }: { account: PortalAccount }) {
             compact={false}
           />
         ) : (
-          <Skeleton className="h-40 w-full" />
+          <LoadingBlock className="h-40 w-full" />
         )}
       </section>
     </>

@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ListState } from "@/components/ui/empty"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
@@ -226,14 +226,15 @@ export function TopUpPackagesSection() {
       {save.error && <QueryError error={save.error} />}
       {packages.error ? (
         <QueryError error={packages.error} retry={packages.refetch} />
-      ) : packages.isPending ? (
-        <Skeleton className="h-16 w-full" />
-      ) : packages.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+      ) : packages.isPending || packages.data.length === 0 ? (
+        <ListState
+          loading={packages.isPending}
+          className="min-h-16 border-0 p-2 text-sm text-muted-foreground"
+        >
           {t("wallet.noPackages")}
-        </p>
+        </ListState>
       ) : (
-        <div className="overflow-x-auto rounded-md border">
+        <div className="overflow-x-auto rounded-panel border">
           <Table>
             <TableHeader>
               <TableRow>

@@ -7,7 +7,7 @@
  * Each page picks the blocks that suit what it shows.
  */
 
-import { type ReactNode, useState } from "react"
+import { useState } from "react"
 import {
   type UseQueryResult,
   useInfiniteQuery,
@@ -46,7 +46,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
+import { ListState, LoadingBlock } from "@/components/ui/empty"
 import {
   Table,
   TableBody,
@@ -60,6 +61,7 @@ import {
   type Metric,
   minusDays,
   UsageBars,
+  UsageBarsState,
 } from "@/components/usage-overview"
 import { duration } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -82,13 +84,7 @@ const RECENT = 10
 
 /** The loading state of a detail page. */
 export function DetailSkeleton() {
-  return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
-      <Skeleton className="h-10 w-64" />
-      <Skeleton className="h-24 w-full" />
-      <Skeleton className="h-64 w-full" />
-    </div>
-  )
+  return <LoadingBlock className="min-h-96 w-full" />
 }
 
 /** The page's title line: an icon or tile, the name, badges beside it,
@@ -147,17 +143,23 @@ export function StatStrip({ stats }: { stats: Stat[] }) {
   return (
     <div
       className={cn(
-        "grid grid-cols-2 rounded-md border bg-card @3xl/main:divide-x",
-        stats.length >= 4 ? "@3xl/main:grid-cols-4" : "@3xl/main:grid-cols-3"
+        "grid gap-3 @sm/main:grid-cols-2",
+        stats.length === 3 && "@3xl/main:grid-cols-3",
+        stats.length >= 4 && "@3xl/main:grid-cols-4"
       )}
     >
       {stats.map((s) => (
-        <div key={s.label} className="flex flex-col gap-1 px-4 py-3">
-          <span className="text-xs text-muted-foreground">{s.label}</span>
+        <div
+          key={s.label}
+          className="flex min-w-0 flex-col gap-3 rounded-summary bg-muted/80 p-4 @2xl/main:p-5"
+        >
+          <span className="text-sm font-normal">{s.label}</span>
           {s.value === null ? (
-            <Skeleton className="h-7 w-16" />
+            <span className="text-2xl font-semibold text-muted-foreground @4xl/main:text-3xl">
+              —
+            </span>
           ) : (
-            <span className="text-xl font-semibold tabular-nums">
+            <span className="text-2xl font-semibold tracking-tight wrap-anywhere tabular-nums @4xl/main:text-3xl">
               {s.value}
             </span>
           )}
@@ -357,48 +359,15 @@ export function PeriodSelect({
  * The usage section shares a period between its chart and latencies.
  */
 export function UsageSection({
-  report,
+  report: query,
   hours,
   onHours,
-  periodInCard = false,
 }: {
   report: UseQueryResult<UsageReportView>
   hours: Period
   onHours: (p: Period) => void
-  periodInCard?: boolean
 }) {
-  const period = <PeriodSelect value={hours} onChange={onHours} />
-  const data = report.error ? undefined : report.data
-  const placeholder = report.error ? (
-    <QueryError error={report.error} retry={report.refetch} />
-  ) : !data ? (
-    <Skeleton className="h-80 w-full" />
-  ) : null
-
-  return (
-    <section className="flex flex-col gap-4">
-      {periodInCard ? (
-        <Usage report={data} period={period} placeholder={placeholder} />
-      ) : (
-        <>
-          <div className="flex justify-end">{period}</div>
-          {data ? <Usage report={data} /> : placeholder}
-        </>
-      )}
-    </section>
-  )
-}
-
-/** The usage chart and the latencies. */
-function Usage({
-  report,
-  period,
-  placeholder,
-}: {
-  report?: UsageReportView
-  period?: ReactNode
-  placeholder?: ReactNode
-}) {
+  const report = query.data
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const [metric, setMetric] = useState<Metric>("requests")
@@ -419,7 +388,57 @@ function Usage({
     </ToggleGroup>
   )
   return (
-    <div className="flex flex-col gap-4">
+    <section className="flex flex-col gap-4" aria-busy={query.isFetching}>
+      <div className="grid gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("detail.usage")}</CardTitle>
+            <CardDescription>{t("detail.usageHint")}</CardDescription>
+            <CardAction>
+              <PeriodSelect value={hours} onChange={onHours} />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <div className="mb-3 flex items-center justify-end gap-2">
+              {query.isPlaceholderData && (
+                <Spinner
+                  className="size-3.5 text-muted-foreground"
+                  aria-label={t("common.loading")}
+                />
+              )}
+              {metrics}
+            </div>
+            {query.error ? (
+              <QueryError error={query.error} retry={query.refetch} />
+            ) : report ? (
+              <UsageBars
+                days={report.days}
+                from={minusDays(
+                  report.today,
+                  Math.max(0, Math.ceil(report.hours / 24) - 1)
+                )}
+                to={report.today}
+                metric={metric}
+              />
+            ) : (
+              <UsageBarsState loading />
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("detail.latency")}</CardTitle>
+            <CardDescription>
+              {t("detail.latencyHint", {
+                n: report?.sampled.toLocaleString(lang) ?? "—",
+              })}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <LatencyTable latency={report?.latency} />
+          </CardContent>
+        </Card>
+      </div>
       {report &&
         report.retention_days > 0 &&
         report.retention_days * 24 < report.hours && (
@@ -427,71 +446,27 @@ function Usage({
             {t("detail.retention", { days: report.retention_days })}
           </p>
         )}
-      <div className="grid gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("detail.usage")}</CardTitle>
-            <CardDescription>{t("detail.usageHint")}</CardDescription>
-            <CardAction>{period ?? metrics}</CardAction>
-          </CardHeader>
-          <CardContent>
-            {report ? (
-              <>
-                {period && (
-                  <div className="mb-3 flex justify-end">{metrics}</div>
-                )}
-                <UsageBars
-                  days={report.days}
-                  from={minusDays(
-                    report.today,
-                    Math.max(0, Math.ceil(report.hours / 24) - 1)
-                  )}
-                  to={report.today}
-                  metric={metric}
-                />
-              </>
-            ) : (
-              placeholder
-            )}
-          </CardContent>
-        </Card>
-        {report && (
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("detail.latency")}</CardTitle>
-              <CardDescription>
-                {t("detail.latencyHint", {
-                  n: report.sampled.toLocaleString(lang),
-                })}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <LatencyTable latency={report.latency} />
-            </CardContent>
-          </Card>
-        )}
-      </div>
-    </div>
+    </section>
   )
 }
 
-function ms(v: number | null): string {
-  return v === null ? "—" : duration(v)
+function ms(v: number | null | undefined): string {
+  return v == null ? "—" : duration(v)
 }
 
 /** Median and P95, to the first byte and to the end. */
-function LatencyTable({ latency: l }: { latency: LatencyView }) {
+function LatencyTable({ latency: l }: { latency?: LatencyView }) {
   const { t } = useTranslation()
   const rows = [
     {
       label: t("detail.firstByte"),
-      p50: l.first_byte_p50,
-      p95: l.first_byte_p95,
+      p50: l?.first_byte_p50,
+      p95: l?.first_byte_p95,
     },
     {
       label: t("detail.duration"),
-      p50: l.duration_p50,
-      p95: l.duration_p95,
+      p50: l?.duration_p50,
+      p95: l?.duration_p95,
     },
   ]
   return (
@@ -574,14 +549,15 @@ export function RecentRequests({
       <CardContent>
         {logs.error ? (
           <QueryError error={logs.error} retry={logs.refetch} />
-        ) : !logs.data ? (
-          <Skeleton className="h-40 w-full" />
-        ) : rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+        ) : !logs.data || rows.length === 0 ? (
+          <ListState
+            loading={!logs.data}
+            className="min-h-40 border-0 p-2 text-sm text-muted-foreground"
+          >
             {t("detail.noRequests")}
-          </p>
+          </ListState>
         ) : (
-          <div className="rounded-md border">
+          <div className="overflow-clip rounded-panel border">
             <Table>
               <TableHeader>
                 <TableRow>

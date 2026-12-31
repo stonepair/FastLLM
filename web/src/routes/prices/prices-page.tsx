@@ -45,14 +45,13 @@ import {
 } from "@/components/ui/item"
 import { Button } from "@/components/ui/button"
 import {
-  Empty,
+  ListState,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   Table,
@@ -432,12 +431,6 @@ export function PricesPage({
       />
       {prices.error ? (
         <QueryError error={prices.error} retry={prices.refetch} />
-      ) : prices.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
       ) : (
         <div className="flex flex-col gap-3">
           <FilterRoot
@@ -518,7 +511,14 @@ export function PricesPage({
                 </Select>
               </div>
             </div>
-            <FilterPanel sections={sections} />
+            <FilterPanel
+              sections={sections}
+              pending={
+                prices.isPending ||
+                supplierNames.isLoading ||
+                supplierQuotes.isLoading
+              }
+            />
           </FilterRoot>
           {supplierQuotes.error && (
             <QueryError
@@ -532,28 +532,28 @@ export function PricesPage({
               retry={supplierNames.refetch}
             />
           )}
-          {all.length === 0 &&
-            catalogRows.length === 0 &&
-            !supplierQuotes.isLoading && (
-              <Empty className="border">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <CircleDollarSign />
-                  </EmptyMedia>
-                  <EmptyTitle>{t("prices.emptyTitle")}</EmptyTitle>
-                  <EmptyDescription>
-                    {t("prices.emptyDescription")}
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            )}
+          {all.length === 0 && catalogRows.length === 0 && (
+            <ListState
+              loading={
+                prices.isPending ||
+                supplierQuotes.isLoading ||
+                supplierNames.isLoading
+              }
+            >
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <CircleDollarSign />
+                </EmptyMedia>
+                <EmptyTitle>{t("prices.emptyTitle")}</EmptyTitle>
+                <EmptyDescription>
+                  {t("prices.emptyDescription")}
+                </EmptyDescription>
+              </EmptyHeader>
+            </ListState>
+          )}
           <div
-            className="rounded-md border bg-card"
-            hidden={
-              all.length === 0 &&
-              catalogRows.length === 0 &&
-              !supplierQuotes.isLoading
-            }
+            className="overflow-clip rounded-panel border bg-card"
+            hidden={all.length === 0 && catalogRows.length === 0}
           >
             <Table>
               <TableHeader>
@@ -584,11 +584,9 @@ export function PricesPage({
                       colSpan={hasActions ? 9 : 8}
                       className="h-24 text-center text-muted-foreground"
                     >
-                      {supplierQuotes.isLoading ? (
-                        <Skeleton className="h-8 w-full" />
-                      ) : (
-                        t("prices.noMatch")
-                      )}
+                      {supplierQuotes.isLoading
+                        ? t("common.loading")
+                        : t("prices.noMatch")}
                     </TableCell>
                   </TableRow>
                 ) : (

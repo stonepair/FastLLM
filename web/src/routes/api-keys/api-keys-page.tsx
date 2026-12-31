@@ -18,7 +18,7 @@ import { showFrom, stickyEnd } from "@/components/responsive"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
-  Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -26,7 +26,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -175,14 +174,8 @@ export function ApiKeysPage({
       />
       {apiKeys.error ? (
         <QueryError error={apiKeys.error} retry={apiKeys.refetch} />
-      ) : apiKeys.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-14 w-full" />
-          ))}
-        </div>
-      ) : all.length === 0 ? (
-        <Empty className="border">
+      ) : apiKeys.isPending || all.length === 0 ? (
+        <ListState loading={apiKeys.isPending}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <KeyRound />
@@ -191,10 +184,10 @@ export function ApiKeysPage({
             <EmptyDescription>{t("apiKeys.emptyDescription")}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>{canWrite && create}</EmptyContent>
-        </Empty>
+        </ListState>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="grid divide-y rounded-md border bg-card @lg/main:grid-cols-3 @lg/main:divide-x @lg/main:divide-y-0">
+          <div className="grid gap-3 @lg/main:grid-cols-3">
             <Tile
               label={t("apiKeys.tile.requests")}
               value={summary.requests.toLocaleString(lang)}
@@ -276,7 +269,7 @@ export function ApiKeysPage({
               onDone={() => setPicked(new Set())}
             />
           )}
-          <div className="rounded-md border bg-card">
+          <div className="overflow-clip rounded-panel border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -401,10 +394,10 @@ function Tile({
 }) {
   const body = (
     <>
-      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-sm font-normal">{label}</span>
       <span
         className={cn(
-          "text-xl font-semibold tracking-tight wrap-anywhere tabular-nums",
+          "text-2xl font-semibold tracking-tight wrap-anywhere tabular-nums @4xl/main:text-3xl",
           warn && "text-warning"
         )}
       >
@@ -412,12 +405,13 @@ function Tile({
       </span>
     </>
   )
-  const cls = "flex min-w-0 flex-col gap-0.5 px-4 py-3 text-left"
+  const cls =
+    "flex min-w-0 flex-col gap-3 rounded-summary bg-muted/80 p-4 text-left @2xl/main:p-5"
   return onClick ? (
     <button
       type="button"
       onClick={onClick}
-      className={cn(cls, "cursor-pointer hover:bg-muted/50")}
+      className={cn(cls, "cursor-pointer transition-colors hover:bg-muted")}
     >
       {body}
     </button>

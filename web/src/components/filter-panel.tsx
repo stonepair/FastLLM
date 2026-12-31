@@ -106,14 +106,8 @@ export function FilterRoot({
   )
 }
 
-/** Whether any section has a value to offer: else the panel would be an
- * empty card. */
-function offers(sections: FilterSection[]): boolean {
-  return sections.some((s) => available(s).options.length > 0)
-}
-
 /** The toolbar's Filters button: shows or hides the panel, and says how
- * many values are chosen. Disabled while there is nothing to filter by. */
+ * many values are chosen. An open panel can always be closed. */
 export function FilterButton({ sections }: { sections: FilterSection[] }) {
   const { t } = useTranslation()
   const active = sections.reduce((n, s) => n + s.selected.size, 0)
@@ -121,7 +115,6 @@ export function FilterButton({ sections }: { sections: FilterSection[] }) {
     <CollapsibleTrigger asChild>
       <Button
         variant="outline"
-        disabled={!offers(sections)}
         className="font-normal data-[state=open]:bg-muted"
       >
         <ListFilter data-icon="inline-start" />
@@ -136,17 +129,26 @@ export function FilterButton({ sections }: { sections: FilterSection[] }) {
   )
 }
 
-export function FilterPanel({ sections }: { sections: FilterSection[] }) {
-  if (!offers(sections)) return null
+export function FilterPanel({
+  sections,
+  pending = false,
+}: {
+  sections: FilterSection[]
+  pending?: boolean
+}) {
+  const { t } = useTranslation()
+  const visible = sections.map(available).filter((s) => s.options.length > 0)
   return (
     <CollapsibleContent>
       <Card className="py-4">
         <CardContent className="flex flex-col gap-4 px-4">
-          {sections
-            .map(available)
-            .map(
-              (s) => s.options.length > 0 && <Section key={s.key} section={s} />
-            )}
+          {visible.length ? (
+            visible.map((s) => <Section key={s.key} section={s} />)
+          ) : (
+            <p className="text-sm text-muted-foreground" aria-busy={pending}>
+              {t(pending ? "common.loading" : "filter.empty")}
+            </p>
+          )}
         </CardContent>
       </Card>
     </CollapsibleContent>

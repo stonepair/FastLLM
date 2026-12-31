@@ -26,7 +26,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { DEFAULT_SORT, SORTS, type Sort } from "@/routes/prices/filters"
 import { ModelPriceTableHead } from "@/routes/prices/model-price-table"
@@ -117,11 +116,9 @@ export function UpstreamModelTable({
       </div>
       {prices.error ? (
         <QueryError error={prices.error} retry={prices.refetch} />
-      ) : prices.isPending ? (
-        <Skeleton className="h-36 w-full" />
       ) : (
         <>
-          <div className="rounded-md border bg-card">
+          <div className="overflow-clip rounded-panel border bg-card">
             <Table>
               <ModelPriceTableHead
                 vendorLabel={t("groupModels.col.channelVendor")}
@@ -146,7 +143,9 @@ export function UpstreamModelTable({
                       colSpan={canManage ? 10 : 9}
                       className="h-24 text-center text-muted-foreground"
                     >
-                      {t("prices.noMatch")}
+                      {t(
+                        prices.isPending ? "common.loading" : "prices.noMatch"
+                      )}
                     </TableCell>
                   </TableRow>
                 ) : (

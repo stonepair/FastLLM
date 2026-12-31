@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Globe, Plus, RefreshCw, Search, X, Zap } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -32,9 +32,10 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
+
 import {
   Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -119,6 +120,7 @@ export function UpstreamDetailPage({
     )
   return (
     <Detail
+      key={upstream.id}
       upstream={upstream}
       allUpstreams={upstreams.data}
       tab={tab}
@@ -163,6 +165,7 @@ function Detail({
   const [testing, setTesting] = useState(false)
   const usage = useQuery({
     ...upstreamUsageQuery(c.id, hours),
+    placeholderData: keepPreviousData,
     enabled: tab === "overview",
   })
   const health = healthOf(c, now)
@@ -252,12 +255,7 @@ function Detail({
         <TabsContent value="overview" className="flex flex-col gap-6 pt-4">
           <Stats upstream={c} report={usage.data} now={now} />
           <Routing upstream={c} allUpstreams={allUpstreams} now={now} />
-          <UsageSection
-            report={usage}
-            hours={hours}
-            onHours={setHours}
-            periodInCard
-          />
+          <UsageSection report={usage} hours={hours} onHours={setHours} />
         </TabsContent>
         <TabsContent value="models" className="flex flex-col gap-3 pt-4">
           {canWrite && <ModelsToolbar upstream={c} />}
@@ -357,7 +355,7 @@ function Stats({
         {
           label: t("upstreamDetail.now"),
           value: (
-            <span className="flex items-baseline gap-2">
+            <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
               {t("upstreams.inFlight", { count: c.runtime.in_flight })}
               {newest > 0 && (
                 <span className="text-xs font-normal text-muted-foreground">
@@ -429,12 +427,13 @@ function Routing({
       <CardContent>
         {groups.error ? (
           <QueryError error={groups.error} retry={groups.refetch} />
-        ) : groups.isPending ? (
-          <Skeleton className="h-36 w-full" />
-        ) : mine.length === 0 && !canWrite ? (
-          <p className="text-sm text-muted-foreground">
+        ) : groups.isPending || (mine.length === 0 && !canWrite) ? (
+          <ListState
+            loading={groups.isPending}
+            className="min-h-36 border-0 p-2 text-sm text-muted-foreground"
+          >
             {t("upstreamDetail.noGroups")}
-          </p>
+          </ListState>
         ) : (
           <div className="flex flex-col gap-4">
             {mine.length > 0 && (

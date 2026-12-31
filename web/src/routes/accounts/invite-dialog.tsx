@@ -275,7 +275,7 @@ export function PendingInvites({ account }: { account?: number }) {
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-sm font-medium">{t("invites.pending")}</h3>
-      <ul className="divide-y rounded-md border bg-card">
+      <ul className="divide-y rounded-panel border bg-card">
         {pending.map((i) => (
           <li key={i.id} className="flex items-center gap-3 px-3 py-2 text-sm">
             <Badge variant="outline">

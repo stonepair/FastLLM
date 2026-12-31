@@ -71,7 +71,7 @@ export function SubscriptionsCard({ group }: { group: Group }) {
         <CardTitle>{t("subscriptions.title")}</CardTitle>
       </CardHeader>
       <CardContent>
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y rounded-panel border">
           {list.data.map((s) => (
             <Row key={s.id} sub={s} onStop={() => setStopping(s)} />
           ))}

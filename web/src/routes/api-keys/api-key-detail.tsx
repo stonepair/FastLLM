@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { KeyRound, Plus, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -107,6 +107,7 @@ export function ApiKeyDetailPage({
     )
   return (
     <Detail
+      key={apiKey.id}
       apiKey={apiKey}
       now={apiKeys.dataUpdatedAt}
       editing={editing}
@@ -137,7 +138,10 @@ function Detail({
   const navigate = useNavigate()
   const [hours, setHours] = useState<Period>(7 * 24)
   const [deleting, setDeleting] = useState(false)
-  const usage = useQuery(apiKeyUsageQuery(tk.id, hours))
+  const usage = useQuery({
+    ...apiKeyUsageQuery(tk.id, hours),
+    placeholderData: keepPreviousData,
+  })
   const upstreams = useQuery(upstreamsQuery)
   // One way to edit: the button at the top right, opening the form in a
   // dialog (`?edit=1`, so a link can open it).
@@ -177,12 +181,7 @@ function Detail({
 
       <Stats apiKey={tk} report={usage.data} now={now} />
       <Groups apiKey={tk} upstreams={upstreams.data ?? []} now={now} />
-      <UsageSection
-        report={usage}
-        hours={hours}
-        onHours={setHours}
-        periodInCard
-      />
+      <UsageSection report={usage} hours={hours} onHours={setHours} />
 
       <HistorySheet open={history} onOpenChange={onHistory}>
         <History apiKey={tk} />

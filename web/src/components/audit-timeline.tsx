@@ -29,7 +29,7 @@ import { useTranslation } from "react-i18next"
 import type { AuditChange, AuditEntryView } from "@/api/types"
 import { Pager, usePages } from "@/components/pager"
 import { QueryError } from "@/components/query-error"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ListState } from "@/components/ui/empty"
 import { dateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -122,19 +122,15 @@ export function AuditHistory({
   const { t } = useTranslation()
   if (history.error)
     return <QueryError error={history.error} retry={history.refetch} />
-  if (!history.data)
-    return (
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-12 w-full" />
-      </div>
-    )
   const data = history.data
-  if (data.length === 0)
+  if (!data || data.length === 0)
     return (
-      <p className="text-sm text-muted-foreground">
+      <ListState
+        loading={!data}
+        className="min-h-24 border-0 p-2 text-sm text-muted-foreground"
+      >
         {t("upstreams.history.empty")}
-      </p>
+      </ListState>
     )
   return (
     <ol className="@container flex flex-col">

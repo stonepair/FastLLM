@@ -1,16 +1,17 @@
 import { useId, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { BarChart3, ChevronLeft, ChevronRight, Download } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { tagKeysQuery } from "@/api/accounts"
 import { spendCsvUrl, type SpendParams, spendReportQuery } from "@/api/logs"
+import { QueryResults } from "@/components/query-results"
 import { PageHeader } from "@/components/page-header"
 import { Pager, usePages } from "@/components/pager"
 import { QueryError } from "@/components/query-error"
 import { Button } from "@/components/ui/button"
 import {
-  Empty,
+  ListState,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -27,7 +28,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -70,6 +70,10 @@ export function SpendReportPage({
   where: Where
   org?: number
 }) {
+  return <SpendReportContent key={where + ":" + org} where={where} org={org} />
+}
+
+function SpendReportContent({ where, org }: { where: Where; org?: number }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const monthId = useId()
@@ -86,7 +90,10 @@ export function SpendReportPage({
   const params: SpendParams = grouping.startsWith("tag:")
     ? { month, by: "tag", tag: grouping.slice(4) }
     : { month, by: grouping, org }
-  const report = useQuery(spendReportQuery(where, params))
+  const report = useQuery({
+    ...spendReportQuery(where, params),
+    placeholderData: keepPreviousData,
+  })
   const monthlyCost = report.data?.total.cost ?? 0
   const dollars = new Intl.NumberFormat(lang, {
     style: "currency",
@@ -109,11 +116,11 @@ export function SpendReportPage({
     page.setPage(0)
   }
   const fallbackLabel =
-    params.by === "tag"
+    report.data?.by === "tag"
       ? t("reports.untagged")
-      : params.by === "member"
+      : report.data?.by === "member"
         ? t("reports.noMember")
-        : params.by === "project"
+        : report.data?.by === "project"
           ? t("reports.noProject")
           : t("reports.unknown")
 
@@ -138,7 +145,7 @@ export function SpendReportPage({
           {t("reports.orgAttribution")}
         </p>
       )}
-      <section className="min-w-0 rounded-xl border bg-card">
+      <section className="min-w-0 rounded-panel border bg-card">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b px-4 py-4 @2xl/main:px-6">
           <div className="flex w-full min-w-0 flex-col gap-1.5 @lg/main:w-auto">
             <label
@@ -232,26 +239,26 @@ export function SpendReportPage({
           <div className="p-4 @2xl/main:p-6">
             <QueryError error={report.error} retry={report.refetch} />
           </div>
-        ) : !report.data ? (
-          <div className="grid gap-4 p-4 @2xl/main:p-6" aria-busy="true">
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-32 w-full" />
-          </div>
         ) : (
-          <>
+          <QueryResults pending={report.isPlaceholderData}>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-3 px-4 py-4 @min-[21rem]/main:grid-cols-3 @2xl/main:px-6">
               {[
-                [t("reports.totalSpend"), formatCost(monthlyCost)],
+                [
+                  t("reports.totalSpend"),
+                  report.data ? formatCost(monthlyCost) : "—",
+                ],
                 [
                   t("reports.requests"),
-                  report.data.total.requests.toLocaleString(lang),
+                  report.data?.total.requests.toLocaleString(lang) ?? "—",
                 ],
                 [
                   t("reports.tokens"),
-                  (
-                    report.data.total.input_tokens +
-                    report.data.total.output_tokens
-                  ).toLocaleString(lang),
+                  report.data
+                    ? (
+                        report.data.total.input_tokens +
+                        report.data.total.output_tokens
+                      ).toLocaleString(lang)
+                    : "—",
                 ],
               ].map(([label, value]) => (
                 <div key={label} className="flex min-w-0 flex-col gap-1">
@@ -264,18 +271,23 @@ export function SpendReportPage({
                 </div>
               ))}
             </dl>
-            {report.data.rows.length === 0 ? (
-              <Empty className="rounded-none border-t">
+            {!report.data || report.data.rows.length === 0 ? (
+              <ListState
+                loading={!report.data}
+                className="rounded-none border-0 border-t"
+              >
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <BarChart3 />
                   </EmptyMedia>
                   <EmptyTitle>{t("reports.emptyTitle")}</EmptyTitle>
                   <EmptyDescription>
-                    {t("reports.emptyDescription", { month })}
+                    {t("reports.emptyDescription", {
+                      month: report.data?.month ?? month,
+                    })}
                   </EmptyDescription>
                 </EmptyHeader>
-              </Empty>
+              </ListState>
             ) : (
               <>
                 <div className="border-t">
@@ -288,11 +300,11 @@ export function SpendReportPage({
                         >
                           <span
                             className="block truncate"
-                            title={params.by === "tag" ? params.tag : undefined}
+                            title={report.data.tag ?? undefined}
                           >
-                            {params.by === "tag"
-                              ? params.tag
-                              : groupName(grouping as Grouping)}
+                            {report.data.by === "tag"
+                              ? report.data.tag
+                              : groupName(report.data.by as Grouping)}
                           </span>
                         </TableHead>
                         <TableHead scope="col" className="text-right">
@@ -389,7 +401,7 @@ export function SpendReportPage({
                 <Pager pages={page} className="px-4 py-3 @2xl/main:px-6" />
               </>
             )}
-          </>
+          </QueryResults>
         )}
       </section>
     </div>

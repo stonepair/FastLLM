@@ -23,7 +23,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingBlock } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { errorText } from "@/i18n/errors"
 
@@ -80,7 +80,7 @@ export function LoginPage({ redirect }: { redirect?: string }) {
             </p>
           </div>
           {state.isPending ? (
-            <Skeleton className="h-48 w-full" />
+            <LoadingBlock className="h-48 w-full" />
           ) : state.isError && !state.data ? (
             <QueryError error={state.error} retry={state.refetch} />
           ) : firstRun ? (

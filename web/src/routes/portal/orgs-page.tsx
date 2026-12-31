@@ -43,7 +43,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ListState } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { errorText } from "@/i18n/errors"
@@ -74,10 +74,13 @@ export function PortalOrgsPage() {
       />
       {orgs.error ? (
         <QueryError error={orgs.error} retry={orgs.refetch} />
-      ) : !orgs.data ? (
-        <Skeleton className="h-32 w-full" />
-      ) : !org ? (
-        <p className="text-sm text-muted-foreground">{t("portal.orgs.none")}</p>
+      ) : !orgs.data || !org ? (
+        <ListState
+          loading={!orgs.data}
+          className="min-h-32 border-0 p-2 text-sm text-muted-foreground"
+        >
+          {t("portal.orgs.none")}
+        </ListState>
       ) : (
         <OrgView
           key={org.id}
@@ -161,12 +164,13 @@ function OrgView({
         <TabsContent value="teams" className="flex flex-col gap-4 pt-4">
           {teams.error ? (
             <QueryError error={teams.error} retry={teams.refetch} />
-          ) : !teams.data ? (
-            <Skeleton className="h-24 w-full" />
-          ) : list.length === 0 ? (
-            <p className="rounded-md border px-3 py-6 text-center text-sm text-muted-foreground">
+          ) : !teams.data || list.length === 0 ? (
+            <ListState
+              loading={!teams.data}
+              className="min-h-24 border-0 p-2 text-sm text-muted-foreground"
+            >
               {t("portal.orgs.noTeams")}
-            </p>
+            </ListState>
           ) : (
             <>
               <ul className="grid gap-2 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3">

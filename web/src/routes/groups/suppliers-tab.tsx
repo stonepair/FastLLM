@@ -57,7 +57,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -72,7 +72,6 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
@@ -121,14 +120,8 @@ export function SuppliersTab() {
     <div className="flex flex-col gap-3">
       {list.error ? (
         <QueryError error={list.error} retry={list.refetch} />
-      ) : list.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-14 w-full" />
-          ))}
-        </div>
-      ) : all.length === 0 ? (
-        <Empty className="border">
+      ) : list.isPending || all.length === 0 ? (
+        <ListState loading={list.isPending}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Globe />
@@ -139,7 +132,7 @@ export function SuppliersTab() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>{create}</EmptyContent>
-        </Empty>
+        </ListState>
       ) : (
         <>
           <div className="flex items-center justify-between gap-3">
@@ -148,7 +141,7 @@ export function SuppliersTab() {
             </p>
             {create}
           </div>
-          <div className="rounded-md border bg-card">
+          <div className="overflow-clip rounded-panel border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>

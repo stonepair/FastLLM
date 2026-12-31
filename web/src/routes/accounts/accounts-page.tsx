@@ -21,7 +21,7 @@ import { Pager, usePages } from "@/components/pager"
 import { QueryError } from "@/components/query-error"
 import { Button } from "@/components/ui/button"
 import {
-  Empty,
+  ListState,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -29,7 +29,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -224,14 +223,8 @@ export function AccountsPage({
       )}
       {users.error ? (
         <QueryError error={users.error} retry={users.refetch} />
-      ) : users.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-14 w-full" />
-          ))}
-        </div>
-      ) : mine.length === 0 ? (
-        <Empty className="border">
+      ) : users.isPending || mine.length === 0 ? (
+        <ListState loading={users.isPending}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <IdCard />
@@ -250,7 +243,7 @@ export function AccountsPage({
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>{canWrite && create}</EmptyContent>
-        </Empty>
+        </ListState>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
@@ -273,7 +266,7 @@ export function AccountsPage({
               />
             )}
           </div>
-          <div className="rounded-md border bg-card">
+          <div className="overflow-clip rounded-panel border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
